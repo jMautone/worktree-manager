@@ -7,7 +7,7 @@ Defines the hooks `wt` runs on its own around its commands: which events exist a
 ## Requirements
 
 ### Requirement: Events
-`wt` SHALL run hooks on exactly these eight events, each fired only by the command named:
+`wt` SHALL run hooks on exactly these ten events, each fired only by the command named:
 
 | Event | Fired by | When | Runs in | Kind |
 |---|---|---|---|---|
@@ -17,12 +17,14 @@ Defines the hooks `wt` runs on its own around its commands: which events exist a
 | `post-cd` | `wt cd` | once the directive is written | the destination's worktree | background |
 | `pre-remove` | `wt remove`, `wt merge` | once every check passes, before anything is removed | the worktree to remove, or the main worktree when that worktree's directory does not exist | blocking |
 | `post-remove` | `wt remove`, `wt merge` | once the worktree is removed, its branch deleted or kept, and the directive written | the main worktree | background |
-| `pre-merge` | `wt merge` | once the branch is rebased, before the target is moved | the worktree being merged | blocking |
-| `post-merge` | `wt merge` | once the target is moved and, unless `--no-remove`, the worktree removed | the main worktree | background |
+| `pre-merge` | `wt merge`, `wt step push` | once the branch is rebased, before the target is moved | the worktree being merged | blocking |
+| `post-merge` | `wt merge`, `wt step push` | once the target is moved and, unless `--no-remove`, the worktree removed | the main worktree | background |
+| `pre-commit` | `wt step commit`, `wt step squash`, `wt merge` | once every check passes, before the message is asked for and before anything is staged | the worktree committed | blocking |
+| `post-commit` | `wt step commit`, `wt step squash`, `wt merge` | once the commit is made; under a `wt merge` that removes the worktree, once it is removed | the worktree committed, or the main worktree when `wt merge` removed it | background |
 
 The main worktree SHALL be the one the `git-worktrees` capability defines: for a bare repository, the bare repository itself. The destination's worktree SHALL be the worktree that contains the destination of `wt cd`, and the hook SHALL run at its root. When that destination is inside no worktree, as the previous directory of `wt cd -` can be, `wt cd` SHALL fire neither `pre-cd` nor `post-cd`. When a command operates on a worktree of another repository (see the `cross-repo-resolution` capability), its events SHALL concern that worktree and run in that repository. An event with no commands SHALL do nothing.
 
-`wt create`, `wt remove` and `wt merge` SHALL NOT fire `pre-cd` or `post-cd`, even when they move the shell. `wt merge` SHALL fire `pre-remove` and `post-remove` as `wt remove` does, for the worktree it removes (see the `merge-worktree` capability). No other command SHALL run hooks.
+`wt create`, `wt remove` and `wt merge` SHALL NOT fire `pre-cd` or `post-cd`, even when they move the shell. `wt merge` SHALL fire `pre-remove` and `post-remove` as `wt remove` does, for the worktree it removes (see the `merge-worktree` capability). `wt merge` SHALL fire `pre-commit` and `post-commit` only when it commits or squashes (see the `merge-worktree` capability). No other command SHALL run hooks.
 
 #### Scenario: Order of the create events
 - **WHEN** `hooks.pre-create` is `["git branch --list feat > pre.txt"]`, `hooks.post-create` is `["git branch --show-current > post.txt"]`, and the user runs `wt create feat` in a repository whose main worktree is `/src/repo`
@@ -52,6 +54,10 @@ The main worktree SHALL be the one the `git-worktrees` capability defines: for a
 #### Scenario: Order of the merge events
 - **WHEN** every event of `wt merge` and `wt remove` has a command that appends its event's name to the file `<sandbox>/events.txt`, and from inside the clean worktree `feat` the user runs `wt merge`
 - **THEN** once the background commands finish, `events.txt` contains `pre-merge`, `pre-remove`, then `post-remove` and `post-merge` in either order
+
+#### Scenario: Order of the commit events
+- **WHEN** `hooks.pre-commit` is `["git log -1 --format=%s > pre.txt"]`, `hooks.post-commit` is `["git log -1 --format=%s > post.txt"]`, `feat` has a modified tracked file and its HEAD has the message `old`, and from inside `feat` the user runs `wt step commit -m "new"`
+- **THEN** once the background command finishes, `pre.txt` contains `old` and `post.txt` contains `new`
 
 ### Requirement: Hook configuration
 The commands of an event SHALL be, in this order, the elements of the configuration key `hooks.<event>` of the user's configuration (see the `config-layers` capability), and then the elements of `hooks.<event>` in the `[hooks]` table of the repository's `.wt.toml` (see the `project-hooks-approval` capability). They SHALL run as one list: a failure of a command of either SHALL stop the event. A repository's commands SHALL replace none of the user's, and SHALL run only once approved; an event with a repository command not approved SHALL fail the command with exit code 8 before anything is done, as the `project-hooks-approval` capability specifies.
@@ -85,7 +91,7 @@ Each command SHALL be a template, with the syntax and filters of the `path-templ
 | `{base}` | the base the new branch starts at, as written in the `created worktree` line | `pre-create`, `post-create` |
 | `{target}` | the branch the worktree's branch is merged into | `pre-merge`, `post-merge` |
 
-The worktree SHALL be the one the event concerns: for `pre-create` and `post-create`, the new worktree, whose path and `NAME` are known before it is created; for `pre-cd` and `post-cd`, the destination's worktree; for `pre-remove` and `post-remove`, the worktree removed; for `pre-merge` and `post-merge`, the worktree merged. Paths SHALL be absolute and in the operating system's native form. Values SHALL be inserted as they are, without quoting: a command that needs quotes around a value SHALL write them.
+The worktree SHALL be the one the event concerns: for `pre-create` and `post-create`, the new worktree, whose path and `NAME` are known before it is created; for `pre-cd` and `post-cd`, the destination's worktree; for `pre-remove` and `post-remove`, the worktree removed; for `pre-merge` and `post-merge`, the worktree merged; for `pre-commit` and `post-commit`, the worktree committed, also when `post-commit` runs in the main worktree. Paths SHALL be absolute and in the operating system's native form. Values SHALL be inserted as they are, without quoting: a command that needs quotes around a value SHALL write them.
 
 `{name}` in a hook is the `NAME` of the worktree, the last component of its path, while `{name}` in `worktree_path` is the `<name>` given to `wt create`, as typed. A command that uses a variable not available for its event SHALL be an invalid template (see the `path-templates` capability).
 
@@ -139,7 +145,7 @@ The commands of an event SHALL run one at a time, in the order of their key, eac
 - **THEN** no recorded environment contains `WT_DIRECTIVE_CD_FILE` or `WT_PREVIOUS_DIR`
 
 ### Requirement: Blocking hooks
-`pre-create`, `post-create`, `pre-cd`, `pre-remove` and `pre-merge` SHALL be blocking: `wt` SHALL wait until the event's commands are done before it goes on. Without `--json`, before each command `wt` SHALL write to stderr the line `==> <event>  <command>`, with the command as rendered, and the command SHALL use `wt`'s standard input and write both its output and its errors to `wt`'s standard error, so that `wt`'s standard output carries only what `wt` itself prints. These lines SHALL never contain color sequences. With `--json`, see "JSON output with hooks".
+`pre-create`, `post-create`, `pre-cd`, `pre-remove`, `pre-merge` and `pre-commit` SHALL be blocking: `wt` SHALL wait until the event's commands are done before it goes on. Without `--json`, before each command `wt` SHALL write to stderr the line `==> <event>  <command>`, with the command as rendered, and the command SHALL use `wt`'s standard input and write both its output and its errors to `wt`'s standard error, so that `wt`'s standard output carries only what `wt` itself prints. These lines SHALL never contain color sequences. With `--json`, see "JSON output with hooks".
 
 #### Scenario: Output on stderr
 - **WHEN** `hooks.post-create` is `["echo hello"]` and the user runs `wt create feat` in a repository whose default branch is `origin/main`
@@ -161,7 +167,8 @@ When a command of a blocking event fails, `wt` SHALL stop the operation and exit
 - `post-create`: the branch and the worktree SHALL remain created, the shell SHALL move as it would have (see the `create-worktree` capability, "Moving the shell"), the `-x` command SHALL NOT run, and nothing SHALL be written to stdout. A hint SHALL name the new worktree's path, stating that it was created.
 - `pre-cd`: the directive SHALL NOT be written, so the shell SHALL NOT move, and `post-cd` SHALL NOT run. A hint SHALL name `--no-hooks`.
 - `pre-remove`: no worktree, directory or branch SHALL be removed, the shell SHALL NOT move, and `post-remove` SHALL NOT run. A hint SHALL name `--no-hooks`. Under `wt merge`, the target SHALL stay moved and `post-merge` SHALL NOT run.
-- `pre-merge`: the target SHALL NOT be moved, the worktree SHALL NOT be removed, the shell SHALL NOT move, and no later event SHALL run; the branch SHALL stay rebased. A hint SHALL name `--no-hooks`.
+- `pre-merge`: the target SHALL NOT be moved, the worktree SHALL NOT be removed, the shell SHALL NOT move, and no later event SHALL run; the branch SHALL stay rebased, and a commit made before SHALL stay. A hint SHALL name `--no-hooks`.
+- `pre-commit`: nothing SHALL be staged or committed, no message SHALL be asked for, and no later event SHALL run; under `wt merge`, nothing SHALL be rebased or moved. A hint SHALL name `--no-hooks`.
 
 #### Scenario: pre-create fails
 - **WHEN** `hooks.pre-create` is `["exit 1"]` and the user runs `wt create feat`
@@ -194,8 +201,14 @@ When a command of a blocking event fails, `wt` SHALL stop the operation and exit
 - **AND** the worktree `feat` and the branch `feat` still exist
 - **AND** the exit code is 7
 
+#### Scenario: pre-commit fails in a merge
+- **WHEN** `hooks.pre-commit` is `["exit 1"]`, `feat` has a modified tracked file, and from inside `feat` the user runs `wt merge -m "x"`
+- **THEN** the file is still modified and not staged
+- **AND** `feat` and the target point to the commits they pointed to before
+- **AND** the exit code is 7
+
 ### Requirement: Background hooks
-`post-cd`, `post-remove` and `post-merge` SHALL run in the background: `wt` SHALL start a process, detached from the terminal, that runs the event's commands as "Running hook commands" specifies, and SHALL NOT wait for it. The commands SHALL get an empty standard input and SHALL write their output and errors to the event's log (see "Logs"). What they do and how they exit SHALL NOT change `wt`'s standard output or its exit code.
+`post-cd`, `post-remove`, `post-merge` and `post-commit` SHALL run in the background: `wt` SHALL start a process, detached from the terminal, that runs the event's commands as "Running hook commands" specifies, and SHALL NOT wait for it. The commands SHALL get an empty standard input and SHALL write their output and errors to the event's log (see "Logs"). What they do and how they exit SHALL NOT change `wt`'s standard output or its exit code.
 
 The commands SHALL keep running after `wt` exits, and SHALL NOT be ended by an interrupt from the terminal (Ctrl-C) or by closing the terminal: on macOS and Linux they SHALL NOT receive a SIGINT or SIGHUP sent to the process group `wt` ran in; on Windows they SHALL NOT receive the Ctrl-C, Ctrl-Break or close events of `wt`'s console.
 
@@ -258,7 +271,7 @@ An interrupt from the terminal (Ctrl-C) while a command of a blocking event runs
 - **AND** `$LASTEXITCODE` is 130
 
 ### Requirement: Skipping hooks
-`wt create`, `wt cd` and `wt remove` SHALL accept the flag `--no-hooks`, which SHALL make that run fire no event; everything else SHALL happen as without it. `--no-hooks` SHALL be a usage error (exit 2) on every other command.
+`wt create`, `wt cd`, `wt remove`, `wt merge`, `wt step commit`, `wt step squash` and `wt step push` SHALL accept the flag `--no-hooks`, which SHALL make that run fire no event; everything else SHALL happen as without it. `--no-hooks` SHALL be a usage error (exit 2) on every other command.
 
 #### Scenario: Create without hooks
 - **WHEN** `hooks.pre-create` is `["exit 1"]` and the user runs `wt create feat --no-hooks`
@@ -273,6 +286,11 @@ An interrupt from the terminal (Ctrl-C) while a command of a blocking event runs
 - **WHEN** the user runs `wt list --no-hooks`
 - **THEN** stderr names `--no-hooks` as an unknown flag
 - **AND** the exit code is 2
+
+#### Scenario: Commit without hooks
+- **WHEN** `hooks.pre-commit` is `["exit 1"]`, `feat` has a modified tracked file, and from inside `feat` the user runs `wt step commit -m "x" --no-hooks`
+- **THEN** the branch `feat` has a new commit with the message `x`
+- **AND** the exit code is 0
 
 ### Requirement: Dry run with hooks
 Under `--dry-run`, no hook command SHALL run, no log SHALL be written, and no background process SHALL start. Without `--json`, the command SHALL print to stdout, for each command of each event it would fire, the user's and the repository's in the order they would run, and at the place the command's own dry run specifies, the line `would run <event> hook: <command>` for a blocking event, or `would run <event> hook in the background: <command>` for a background event, with the command as rendered with the real values. With `--no-hooks` it SHALL print none of these lines. With `--json`, the document SHALL be the same as without hooks. A repository command not approved SHALL fail the dry run as it fails the command (see the `project-hooks-approval` capability).
