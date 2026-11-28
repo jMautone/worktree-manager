@@ -7,6 +7,8 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-11-28
+
 ### Added
 
 - Hooks: a `[hooks]` table in the user configuration file sets, for each of
