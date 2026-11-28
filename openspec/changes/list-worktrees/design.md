@@ -39,7 +39,7 @@ type Upstream struct {
 	Counts Counts // cero si Gone
 }
 
-type Integration int // NotIntegrated, Merged, Integrated
+type Integration int // NotIntegrated, CommitsMerged, ContentIntegrated
 
 type State struct {
 	Changes     *Changes  // nil: no se pudo leer o no aplica
@@ -50,7 +50,7 @@ type State struct {
 	Subject     string
 	Operation   string    // "rebase", "merge", "cherry-pick", "revert", ""
 	Integration Integration
-	Diff        *Counts   // solo con --full: Ahead=agregadas, Behind=borradas
+	Diff        *Diff     // solo con --full: líneas agregadas y borradas
 }
 
 func ChangesText(c *Changes) string             // "+1 ~2 ?3", "" si limpio
@@ -58,7 +58,7 @@ func CountsText(c *Counts, up, down string) string // "↑3 ↓1", "=", ""
 func UpstreamText(u *Upstream) string           // "⇡1", "=", "gone", ""
 func Age(now, t time.Time) string               // "now", "3h", "2w", "4mo", "1y"
 func StateWords(w Worktree, s State) []string   // locked, prunable, rebasing, merged...
-func DiffText(d *Counts) string                 // "+12 -3", ""
+func DiffText(d *Diff) string                   // "+12 -3", ""
 ```
 
 `listRows` pasa a recibir `[]State` junto a `[]Worktree` y solo arma celdas. Los textos y `Age` son tests de tabla puros. `Age` recibe `now` para que los tests no dependan del reloj.
@@ -87,11 +87,11 @@ integrated = !merged && tree(merge-tree --write-tree base tip) == tree(base)
 
 `git merge-tree --write-tree --no-messages <base> <tip>` hace el merge de tres vías en memoria y escribe solo objetos (el tree del resultado) en la base de objetos: no toca ramas, index ni archivos. Sale con 0 y el id del tree si no hay conflictos, y con 1 si los hay (no integrada). Si el tree es el de la base, mergear la rama no cambiaría nada: su contenido ya está. Eso reconoce el squash, el rebase y el cherry-pick aunque la base haya seguido, y da "no integrada" si la base revirtió el cambio o si falta una parte.
 
-Atajos: si `ahead == 0`, la rama ya es ancestro (`merged`) y no hace falta el merge de prueba; si el tree del tip es el tree de la base, está integrada sin correrlo.
+Atajos: si `ahead == 0`, la rama ya es ancestro y no hace falta el merge de prueba; si el tree del tip es el tree de la base, está integrada sin correrlo. En `wt list`, una rama parada en el commit mismo de la base no dice `merged`: puede ser una recién creada, y su `BASE` ya dice `=`.
 
 `worktree.Merged` suma `Integrated bool`, y `BranchOutcome` la cuenta como mergeada. `a.readMerged` la llena con la misma función, así `wt remove` y `wt list` no pueden discrepar.
 
-**git viejo**: `merge-tree --write-tree` es de git 2.38. `git.Version(ctx)` corre `git version` una vez por proceso (con `sync.Once`) y lo parsea (`git version 2.43.0`, `git version 2.45.1.windows.1`, `git version 2.39.3 (Apple Git-146)`). Con menos de 2.38, `Integrated` queda en falso y el comando avisa una vez: `cannot tell integrated branches: git 2.37.1 is older than 2.38`.
+**git viejo**: `merge-tree --write-tree` es de git 2.38. `git.Versions.Get` corre `git version` una vez por corrida (con `sync.Once`, guardado en el `app`) y lo parsea (`git version 2.43.0`, `git version 2.45.1.windows.1`, `git version 2.39.3 (Apple Git-146)`). Con menos de 2.38, `Integrated` queda en falso y el comando avisa una vez: `cannot tell integrated branches: git 2.37.1 is older than 2.38`.
 
 Alternativas descartadas:
 - `git cherry` (patch-id): reconoce un cherry-pick commit por commit, pero no un squash de varios commits en uno.
@@ -100,7 +100,7 @@ Alternativas descartadas:
 
 ### D4. En paralelo, con un tope
 
-En `internal/cli/state.go`, `a.readStates(ctx, repo, ws, base, full) ([]worktree.State, []string)` lanza una goroutine por worktree, con un semáforo de `min(8, runtime.NumCPU())` lecturas a la vez, y devuelve los estados en el orden de entrada y los avisos ordenados por worktree, para que la salida sea estable. Sin dependencias nuevas: un canal con buffer como semáforo y un `sync.WaitGroup`. `--all-repos` comparte el mismo semáforo entre repos, así veinte repos no lanzan ciento sesenta gits.
+En `internal/cli/state.go`, `a.readStates(ctx, jobs, full, integrated) ([]worktree.State, []string)` recibe un `stateJob` por worktree (el directorio del repo, el worktree y su base), así `--all-repos` lee los worktrees de todos los repos en el mismo lote; lanza una goroutine por worktree, con un semáforo de `min(8, runtime.NumCPU())` lecturas a la vez, y devuelve los estados en el orden de entrada y los avisos ordenados por worktree, para que la salida sea estable. Sin dependencias nuevas: un canal con buffer como semáforo y un `sync.WaitGroup`. `--all-repos` comparte el mismo semáforo entre repos, así veinte repos no lanzan ciento sesenta gits.
 
 La base se resuelve una vez por repo, antes de lanzar las lecturas, con el código de `a.readMerged` extraído a `a.readBase(ctx, dir, cfg, main) (base string, ok bool)`, que hace el aviso.
 

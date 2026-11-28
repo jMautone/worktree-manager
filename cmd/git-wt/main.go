@@ -13,6 +13,7 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
+	"time"
 
 	"github.com/jMautone/worktree-manager/internal/cli"
 	"github.com/jMautone/worktree-manager/internal/term"
@@ -35,6 +36,7 @@ func main() {
 		GOOS:     runtime.GOOS,
 		IsTTY:    term.IsTerminal(os.Stdout) && term.EnableANSI(os.Stdout),
 		StdinTTY: term.IsTerminal(os.Stdin),
+		Now:      time.Now,
 		Version:  cli.ResolveVersion(version, moduleVersion()),
 	}))
 }

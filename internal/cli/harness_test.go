@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jMautone/worktree-manager/internal/cli"
 	"github.com/jMautone/worktree-manager/internal/testutil"
@@ -31,6 +32,8 @@ type harness struct {
 	// combined writes stderr to stdout, as 2>&1 does; result.stderr is
 	// then empty.
 	combined bool
+	// now is the clock of Env.Now; zero leaves Env.Now nil (time.Now).
+	now time.Time
 }
 
 type result struct {
@@ -59,6 +62,10 @@ func (h *harness) run(args ...string) result {
 	if h.combined {
 		errOut = &stdout
 	}
+	var now func() time.Time
+	if !h.now.IsZero() {
+		now = func() time.Time { return h.now }
+	}
 	code := cli.Run(context.Background(), cli.Env{
 		Args:     args,
 		Stdin:    strings.NewReader(""),
@@ -72,6 +79,7 @@ func (h *harness) run(args ...string) result {
 		IsTTY:    h.tty,
 		StdinTTY: h.stdinTTY,
 		Version:  "1.2.3-test",
+		Now:      now,
 	})
 	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }

@@ -103,17 +103,18 @@ type Merged struct {
 	Base       string // the base as written; "" when there is none
 	InBase     bool   // the branch's tip is the base's commit or an ancestor of it
 	InUpstream bool   // the same, with the branch's upstream
+	Integrated bool   // merging the branch into the base would change nothing
 }
 
 // BranchOutcome decides what wt remove does with the worktree's branch:
 // --keep-branch keeps it, -D deletes it, and otherwise it is deleted only
-// when merged. keepReason says why a branch is kept when that was not asked
-// for. A detached worktree (branch "") has no branch to delete.
+// when merged or integrated. keepReason says why a branch is kept when that
+// was not asked for. A detached worktree (branch "") has no branch to delete.
 func BranchOutcome(branch string, keep, forceDelete bool, m Merged) (del bool, keepReason string) {
 	switch {
 	case branch == "" || keep:
 		return false, ""
-	case forceDelete || m.InBase || m.InUpstream:
+	case forceDelete || m.InBase || m.InUpstream || m.Integrated:
 		return true, ""
 	case m.Base == "":
 		return false, "not merged"

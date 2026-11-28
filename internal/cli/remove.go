@@ -34,11 +34,12 @@ are not checked: they are deleted with the worktree, as git does.
 
 The branch is deleted when it is merged: when its last commit is in the
 base (default_base, else the repository's default branch, as in "wt
-create") or in the branch's upstream. For a worktree of another
-repository, default_base is read from that repository's .wt.toml. Only the references already here
-count; nothing is fetched. A squash merge does not count, because the
-branch's commits are not in the base: such a branch is kept, and -D deletes
-it. A branch pushed to its upstream counts as merged even while its pull
+create") or in the branch's upstream, or when it is integrated: merging it
+into the base would change nothing, as after a squash merge on a forge
+(this needs git 2.38). For a worktree of another repository, default_base
+is read from that repository's .wt.toml. Only the references already here
+count; nothing is fetched, so fetch first to see a merge made on a forge.
+A branch pushed to its upstream counts as merged even while its pull
 request is open; its commits stay on the remote, and --keep-branch keeps
 the local branch.
 
@@ -220,50 +221,30 @@ func mainWorktree(repo *repository) worktree.Worktree {
 }
 
 // readMerged reads what BranchOutcome needs to know whether the branch of w
-// is merged: whether its tip is in the base and in its upstream. A base
-// that cannot be used is a warning, not an error: only the upstream counts
-// then. An upstream that no longer exists does not count, without a
-// warning: a forge deletes the branch of a merged pull request.
+// is merged: whether its tip is in the base and in its upstream, and
+// whether it is integrated into the base. A base that cannot be used is a
+// warning, not an error: only the upstream counts then. An upstream that no
+// longer exists does not count, without a warning: a forge deletes the
+// branch of a merged pull request.
 func (a *app) readMerged(ctx context.Context, dir string, cfg *config.Config, main, w worktree.Worktree) (worktree.Merged, error) {
 	var m worktree.Merged
-	cannotTell := func(why string) {
-		a.warn(fmt.Sprintf("cannot tell whether branch %s is merged: %s", w.Branch, why))
+	b, err := a.readBase(ctx, dir, cfg, main)
+	if err != nil {
+		return m, err
 	}
-	in := func(rev string) (bool, error) {
-		commit, err := git.ResolveCommit(ctx, a.git, dir, rev)
-		if errors.Is(err, git.ErrNoRevision) {
-			return false, err
-		}
-		if err != nil {
-			return false, gitError(err)
-		}
-		ok, err := git.IsAncestor(ctx, a.git, dir, w.Head, commit)
-		if err != nil {
-			return false, gitError(err)
-		}
-		return ok, nil
+	if b.why != "" {
+		a.warn(fmt.Sprintf("cannot tell whether branch %s is merged: %s", w.Branch, b.why))
 	}
-
-	base := configString(cfg, "default_base")
-	if base == "" {
-		branch, ok, err := a.readDefaultBranch(ctx, dir, main)
+	if b.commit != "" {
+		in, err := git.IsAncestor(ctx, a.git, dir, w.Head, b.commit)
 		if err != nil {
-			return m, err
+			return m, gitError(err)
 		}
-		if !ok {
-			cannotTell("the repository has no default branch")
-		}
-		base = branch
-	}
-	if base != "" {
-		ok, err := in(base)
-		switch {
-		case errors.Is(err, git.ErrNoRevision):
-			cannotTell("base not found: " + base)
-		case err != nil:
-			return m, err
-		default:
-			m.Base, m.InBase = base, ok
+		m.Base, m.InBase = b.name, in
+		if !in && a.canTellIntegrated(ctx, dir) {
+			if m.Integrated, err = git.Integrated(ctx, a.git, dir, b.commit, w.Head); err != nil {
+				return m, gitError(err)
+			}
 		}
 	}
 
@@ -272,13 +253,68 @@ func (a *app) readMerged(ctx context.Context, dir string, cfg *config.Config, ma
 		return m, gitError(err)
 	}
 	if up != "" {
-		ok, err := in(up)
-		if err != nil && !errors.Is(err, git.ErrNoRevision) {
-			return m, err
+		commit, err := git.ResolveCommit(ctx, a.git, dir, up)
+		switch {
+		case errors.Is(err, git.ErrNoRevision):
+		case err != nil:
+			return m, gitError(err)
+		default:
+			if m.InUpstream, err = git.IsAncestor(ctx, a.git, dir, w.Head, commit); err != nil {
+				return m, gitError(err)
+			}
 		}
-		m.InUpstream = ok
 	}
 	return m, nil
+}
+
+// base is the base a repository's branches are compared with: its name as
+// written, the commit it resolves to, or why there is none to use.
+type base struct {
+	name, commit string
+	why          string // set when name or commit is empty
+}
+
+// readBase resolves the base of the repository: default_base when it is
+// set, otherwise the default branch. It does not warn: each command says
+// what it could not do without one.
+func (a *app) readBase(ctx context.Context, dir string, cfg *config.Config, main worktree.Worktree) (base, error) {
+	name := configString(cfg, "default_base")
+	if name == "" {
+		branch, ok, err := a.readDefaultBranch(ctx, dir, main)
+		if err != nil {
+			return base{}, err
+		}
+		if !ok {
+			return base{why: "the repository has no default branch"}, nil
+		}
+		name = branch
+	}
+	commit, err := git.ResolveCommit(ctx, a.git, dir, name)
+	if errors.Is(err, git.ErrNoRevision) {
+		return base{name: name, why: "base not found: " + name}, nil
+	}
+	if err != nil {
+		return base{}, gitError(err)
+	}
+	return base{name: name, commit: commit}, nil
+}
+
+// canTellIntegrated reports whether git can judge integrated branches
+// (merge-tree --write-tree, git 2.38), and warns once per run when it
+// cannot.
+func (a *app) canTellIntegrated(ctx context.Context, dir string) bool {
+	v, err := a.gitVersion.Get(ctx, a.git, dir)
+	if err == nil && v.AtLeast(2, 38) {
+		return true
+	}
+	a.oldGit.Do(func() {
+		if err != nil {
+			a.warn("cannot tell integrated branches: " + err.Error())
+			return
+		}
+		a.warn(fmt.Sprintf("cannot tell integrated branches: git %s is older than 2.38", v.Text))
+	})
+	return false
 }
 
 // previewRemove prints what wt remove would do, from the same plan.

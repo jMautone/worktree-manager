@@ -13,7 +13,7 @@ Without `--json`, `wt list` SHALL print a header row followed by one row per wor
 | `UPSTREAM` | the commits ahead of and behind the upstream (see "Upstream column") |
 | `HEAD` | the first 7 characters of the HEAD commit id, or `-` for a bare repository |
 | `AGE` | how long ago the HEAD commit was made (see "Age column") |
-| `STATE` | the words of "State column", separated by commas, or blank |
+| `STATE` | the words of "State column", separated by commas without spaces, or blank |
 | `PATH` | the worktree's native absolute path |
 
 Columns SHALL be aligned by their visible width, whether or not color is enabled.
@@ -168,11 +168,16 @@ The state columns SHALL describe the worktree as git sees it when the command ru
 - **THEN** its `AGE` column reads `2w`
 
 ### Requirement: State column
-`STATE` SHALL list, in this order, the words that apply: `locked`; `prunable`; `rebasing`, `merging`, `cherry-picking` or `reverting`, for an operation stopped in the worktree; and `merged` when its branch's tip is in the base, or else `integrated` when its branch is integrated into the base (see the `git-worktrees` capability). `merged` and `integrated` SHALL NOT be shown for the main worktree or a detached HEAD.
+`STATE` SHALL list, in this order, the words that apply: `locked`; `prunable`; `rebasing`, `merging`, `cherry-picking` or `reverting`, for an operation stopped in the worktree; and `merged` when its branch's tip is an ancestor of the base other than the base's own commit, or else `integrated` when its branch is integrated into the base (see the `git-worktrees` capability). Neither SHALL be shown for a branch at the base's own commit, the main worktree, or a detached HEAD.
 
 #### Scenario: Merged branch
-- **WHEN** the tip of `feat` is an ancestor of the base
+- **WHEN** the tip of `feat` is an ancestor of the base and the base has commits that `feat` does not
 - **THEN** its `STATE` column contains `merged`
+
+#### Scenario: Branch just created
+- **WHEN** `feat` points to the base's own commit
+- **THEN** its `STATE` column is blank
+- **AND** its `BASE` column reads `=`
 
 #### Scenario: Squash-merged branch
 - **WHEN** the changes of `feat` reached the base through a squash commit
@@ -181,7 +186,7 @@ The state columns SHALL describe the worktree as git sees it when the command ru
 
 #### Scenario: Rebase stopped
 - **WHEN** a rebase stopped with a conflict in a locked worktree
-- **THEN** its `STATE` column reads `locked, rebasing`
+- **THEN** its `STATE` column reads `locked,rebasing`
 
 ### Requirement: State that cannot be read
 When the state of one worktree cannot be read, its state columns SHALL be blank, the other rows SHALL be listed as usual, and the exit code SHALL be 0. A prunable worktree, whose directory is gone, SHALL have `CHANGES` blank without a warning. Any other failure SHALL write a warning to stderr naming the worktree and git's message.

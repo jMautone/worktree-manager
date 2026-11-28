@@ -1,0 +1,127 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"runtime"
+	"sync"
+
+	"github.com/jMautone/worktree-manager/internal/git"
+	"github.com/jMautone/worktree-manager/internal/worktree"
+)
+
+// stateJob is one worktree whose state wt list reads: dir is a directory of
+// its repository, where git reads what does not need the worktree's own
+// directory, and base is its repository's base.
+type stateJob struct {
+	dir  string
+	w    worktree.Worktree
+	base base
+}
+
+// stateReads is how many worktrees have their state read at once, across
+// every repository of the run.
+func stateReads() int { return min(8, runtime.NumCPU()) }
+
+// readStates reads the state of every job, several at once, and returns the
+// states in the order of jobs and the warnings in the same order, so that
+// the output does not depend on which read ends first. integrated says
+// whether git can tell integrated branches.
+func (a *app) readStates(ctx context.Context, jobs []stateJob, full, integrated bool) ([]worktree.State, []string) {
+	states := make([]worktree.State, len(jobs))
+	warnings := make([]string, len(jobs))
+	sem := make(chan struct{}, stateReads())
+	var wg sync.WaitGroup
+	for i, j := range jobs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			s, err := a.readState(ctx, j, full, integrated)
+			if err != nil {
+				warnings[i] = fmt.Sprintf("cannot read the state of worktree %s: %s", j.w.Name, oneLine(gitMessage(err)))
+				return
+			}
+			states[i] = s
+		}()
+	}
+	wg.Wait()
+	var out []string
+	for _, w := range warnings {
+		if w != "" {
+			out = append(out, w)
+		}
+	}
+	return states, out
+}
+
+// readState reads the state of one worktree. A prunable worktree has no
+// directory: what needs one (its changes, its upstream as git status
+// reports it, an operation in progress) is left out, and the rest is read
+// from the repository with the HEAD git worktree list reported.
+func (a *app) readState(ctx context.Context, j stateJob, full, integrated bool) (worktree.State, error) {
+	var s worktree.State
+	w := j.w
+	if w.Bare || w.Head == "" {
+		return s, nil
+	}
+	if !w.Prunable {
+		st, err := git.StatusV2(ctx, a.git, w.Path)
+		if err != nil {
+			return worktree.State{}, err
+		}
+		s.Changes = &worktree.Changes{Staged: st.Staged, Modified: st.Modified, Untracked: st.Untracked, Conflicted: st.Conflicted}
+		if w.Branch != "" && st.Upstream != "" {
+			s.Upstream = &worktree.Upstream{Name: st.Upstream, Gone: !st.HasAB}
+			if st.HasAB {
+				s.Upstream.Counts = worktree.Counts{Ahead: st.Ahead, Behind: st.Behind}
+			}
+		}
+		if s.Operation, err = git.InProgress(ctx, a.git, w.Path); err != nil {
+			return worktree.State{}, err
+		}
+	}
+
+	when, subject, err := git.LastCommit(ctx, a.git, j.dir, w.Head)
+	if err != nil {
+		return worktree.State{}, err
+	}
+	s.CommitTime, s.Subject = when, subject
+
+	if j.base.commit == "" {
+		return s, nil
+	}
+	ahead, behind, err := git.AheadBehind(ctx, a.git, j.dir, w.Head, j.base.commit)
+	if err != nil {
+		return worktree.State{}, err
+	}
+	s.Base, s.BaseCounts = j.base.name, &worktree.Counts{Ahead: ahead, Behind: behind}
+
+	if !w.Main && w.Branch != "" {
+		// A branch at the base's own commit is neither: it may be one
+		// just created. Its BASE column, =, already says it.
+		switch {
+		case ahead == 0 && behind > 0:
+			s.Integration = worktree.CommitsMerged
+		case ahead == 0:
+		case integrated:
+			ok, err := git.Integrated(ctx, a.git, j.dir, j.base.commit, w.Head)
+			if err != nil {
+				return worktree.State{}, err
+			}
+			if ok {
+				s.Integration = worktree.ContentIntegrated
+			}
+		}
+	}
+
+	if full {
+		added, deleted, err := git.DiffStat(ctx, a.git, j.dir, j.base.commit, w.Head)
+		if err != nil {
+			return worktree.State{}, err
+		}
+		s.Diff = &worktree.Diff{Added: added, Deleted: deleted}
+	}
+	return s, nil
+}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jMautone/worktree-manager/internal/cli"
 	"github.com/jMautone/worktree-manager/internal/testutil"
 )
 
@@ -309,38 +310,62 @@ type mergedCase struct {
 var mergedCases = []mergedCase{
 	{name: "no commits of its own", merged: true},
 	{name: "merged into the base", merged: true, setup: func(h *harness, repo, feat string) {
-		h.sb.Commit(feat, "feat work")
+		h.commitFile(feat, "feat-work.txt", "feat work\n")
 		h.sb.Push(feat, "origin", "HEAD:main")
 		h.sb.PushFromAnotherClone(h.sb.Path("origin.git"), "main")
 		h.sb.Git(repo, "fetch", "-q", "origin")
 	}},
 	{name: "commit not in the base", keep: "branch feat: not merged into origin/main", setup: func(h *harness, repo, feat string) {
-		h.sb.Commit(feat, "feat work")
+		h.commitFile(feat, "feat-work.txt", "feat work\n")
 	}},
 	{name: "pushed to its upstream", merged: true, setup: func(h *harness, repo, feat string) {
-		h.sb.Commit(feat, "feat work")
+		h.commitFile(feat, "feat-work.txt", "feat work\n")
 		h.sb.Push(feat, "origin", "feat")
 		h.sb.SetUpstream(feat, "feat", "origin/feat")
 	}},
 	{name: "ahead of its upstream", keep: "branch feat: not merged into origin/main", setup: func(h *harness, repo, feat string) {
-		h.sb.Commit(feat, "feat work")
+		h.commitFile(feat, "feat-work.txt", "feat work\n")
 		h.sb.Push(feat, "origin", "feat")
 		h.sb.SetUpstream(feat, "feat", "origin/feat")
-		h.sb.Commit(feat, "more work")
+		h.commitFile(feat, "more-work.txt", "more work\n")
 	}},
 	{name: "upstream deleted", keep: "branch feat: not merged into origin/main", setup: func(h *harness, repo, feat string) {
-		h.sb.Commit(feat, "feat work")
+		h.commitFile(feat, "feat-work.txt", "feat work\n")
 		h.sb.Push(feat, "origin", "feat")
 		h.sb.SetUpstream(feat, "feat", "origin/feat")
 		h.sb.Push(feat, "origin", "--delete", "feat")
 	}},
-	{name: "squash merge", keep: "branch feat: not merged into origin/main", setup: func(h *harness, repo, feat string) {
+	{name: "squash merge", merged: true, setup: func(h *harness, repo, feat string) {
 		h.commitFile(feat, "feat.txt", "feat\n")
 		h.sb.SquashMerge(repo, "feat")
 		h.sb.Push(repo, "origin", "main")
 	}},
+	{name: "squash merge after the base moved on", merged: true, setup: func(h *harness, repo, feat string) {
+		h.commitFile(feat, "feat.txt", "feat\n")
+		h.sb.SquashMerge(repo, "feat")
+		h.commitFile(repo, "later.txt", "later\n")
+		h.sb.Push(repo, "origin", "main")
+	}},
+	{name: "partly integrated", keep: "branch feat: not merged into origin/main", setup: func(h *harness, repo, feat string) {
+		h.commitFile(feat, "one.txt", "one\n")
+		h.commitFile(feat, "two.txt", "two\n")
+		h.sb.Git(repo, "checkout", "-q", "feat~1", "--", "one.txt")
+		h.sb.Git(repo, "commit", "-q", "-m", "only the first")
+		h.sb.Push(repo, "origin", "main")
+	}},
+	{name: "changes reverted in the base", keep: "branch feat: not merged into origin/main", setup: func(h *harness, repo, feat string) {
+		h.commitFile(feat, "feat.txt", "feat\n")
+		squash := h.sb.SquashMerge(repo, "feat")
+		h.sb.Git(repo, "revert", "--no-edit", squash)
+		h.sb.Push(repo, "origin", "main")
+	}},
+	{name: "merge that would conflict", keep: "branch feat: not merged into origin/main", setup: func(h *harness, repo, feat string) {
+		h.commitFile(feat, "same.txt", "feat\n")
+		h.commitFile(repo, "same.txt", "main\n")
+		h.sb.Push(repo, "origin", "main")
+	}},
 	{name: "base from the configuration", merged: true, setup: func(h *harness, repo, feat string) {
-		h.sb.Commit(feat, "feat work")
+		h.commitFile(feat, "feat-work.txt", "feat work\n")
 		h.sb.Git(repo, "branch", "develop", "feat")
 		h.userConfig("default_base = \"develop\"\n")
 	}},
@@ -522,7 +547,7 @@ func TestRemoveDirectoryAlreadyGone(t *testing.T) {
 func TestRemoveForced(t *testing.T) {
 	h := newHarness(t)
 	repo, feat := removeRepo(h)
-	h.sb.Commit(feat, "not merged")
+	h.commitFile(feat, "not-merged.txt", "not merged\n")
 	h.sb.WriteFile(filepath.Join(feat, "new.txt"), "")
 	h.sb.WriteFile(filepath.Join(feat, "deep", "er.txt"), "")
 	r := h.run("remove", "feat", "--force")
@@ -562,7 +587,7 @@ func TestRemoveBranchFlags(t *testing.T) {
 	t.Run("unmerged branch is kept", func(t *testing.T) {
 		h := newHarness(t)
 		repo, feat := removeRepo(h)
-		h.sb.Commit(feat, "not merged")
+		h.commitFile(feat, "not-merged.txt", "not merged\n")
 		r := h.run("remove", "feat")
 		r.mustCode(t, 0)
 		h.mustBeRemoved(repo, feat)
@@ -582,7 +607,7 @@ func TestRemoveBranchFlags(t *testing.T) {
 	t.Run("deleting an unmerged branch", func(t *testing.T) {
 		h := newHarness(t)
 		repo, feat := removeRepo(h)
-		h.sb.Commit(feat, "not merged")
+		h.commitFile(feat, "not-merged.txt", "not merged\n")
 		r := h.run("remove", "feat", "-D")
 		r.mustCode(t, 0)
 		if h.branchHead(repo, "feat") != "" || !strings.HasSuffix(r.stdout, "\ndeleted branch feat\n") {
@@ -787,5 +812,23 @@ func TestRemoveDirectoryInUseByAnotherProcess(t *testing.T) {
 	r.mustCode(t, 1)
 	if !strings.Contains(r.stderr, "git worktree remove") || !strings.Contains(r.stderr, "\nhint: the directory is still there: "+testutil.Comparable(t, feat)+"\n") {
 		t.Errorf("stderr %q, want git's message and a hint naming the directory", r.stderr)
+	}
+}
+
+func TestRemoveWithOldGit(t *testing.T) {
+	defer cli.FakeGitVersion("2.37.1")()
+	h := newHarness(t)
+	repo, feat := removeRepo(h)
+	h.commitFile(feat, "feat.txt", "feat\n")
+	h.sb.SquashMerge(repo, "feat")
+	h.sb.Push(repo, "origin", "main")
+	r := h.run("remove", "feat")
+	r.mustCode(t, 0)
+	if h.branchHead(repo, "feat") == "" {
+		t.Error("an old git deleted a squash-merged branch")
+	}
+	want := "wt: warning: cannot tell integrated branches: git 2.37.1 is older than 2.38\n"
+	if strings.Count(r.stderr, want) != 1 {
+		t.Errorf("stderr %q, want the warning %q once", r.stderr, want)
 	}
 }
