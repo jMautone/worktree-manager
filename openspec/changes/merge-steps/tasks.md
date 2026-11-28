@@ -45,7 +45,7 @@ Las tareas **[Windows]** se cierran con el CI de `windows-latest` o a mano en Wi
 
 ## 6. Windows
 
-- [ ] 6.1 **[Windows]** Correr en el CI de `windows-latest` los tests de 2.x, 4.x y 5.x con el mismo `GIT_EDITOR`. Verificar que pasan sin tests salteados en Windows salvo el e2e de SIGINT.
+- [x] 6.1 _(CI de `windows-latest` en verde en el PR #32.)_ **[Windows]** Correr en el CI de `windows-latest` los tests de 2.x, 4.x y 5.x con el mismo `GIT_EDITOR`. Verificar que pasan sin tests salteados en Windows salvo el e2e de SIGINT.
 - [ ] 6.2 **[Windows]** Verificar a mano en Windows Terminal con PowerShell 7.4, a través de la función de shell, que `wt step commit` sin `-m` abre el editor que tiene configurado Git for Windows, que guardar vacío no commitea nada, y que `wt merge` desde un worktree sucio commitea, mergea y deja el shell en el principal. Anotar el resultado en el PR.
 
 ## 7. Docs e integración
