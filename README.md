@@ -85,15 +85,21 @@ wt remove api:auth-fix        # done: worktree gone, merged branch deleted
 
 ```console
 $ wt list --all-repos
-   REPO  NAME        BRANCH      HEAD     STATE  PATH
-^  api   api         main        bdf20cc         ~/code/api
-   api   auth-fix    auth-fix    bdf20cc         ~/code/api.worktrees/auth-fix
-   api   rate-limit  rate-limit  bdf20cc         ~/code/api.worktrees/rate-limit
-^  web   web         main        bdf20cc         ~/code/web
-   web   dark-mode   dark-mode   bdf20cc         ~/code/web.worktrees/dark-mode
+   REPO  NAME        BRANCH      CHANGES  BASE   UPSTREAM  HEAD     AGE  STATE       PATH
+^  api   api         main                 =      =         bdf20cc  2h               ~/code/api
+   api   auth-fix    auth-fix    ~2 ?1    ↑3     ⇡1        9c1e4a7  15m              ~/code/api.worktrees/auth-fix
+   api   rate-limit  rate-limit           ↑2 ↓4  gone      51d0b3e  3d   integrated  ~/code/api.worktrees/rate-limit
+^  web   web         main                 =      =         e7a9f02  1d               ~/code/web
+   web   dark-mode   dark-mode   +1       ↑5 ↓1            3f8b2c1  4h   rebasing    ~/code/web.worktrees/dark-mode
 ```
 
-`^` marks the main worktree and `@` the one you are in.
+`^` marks the main worktree and `@` the one you are in. `CHANGES` counts
+uncommitted files (`+` staged, `~` modified, `?` untracked, `!` conflicted),
+`BASE` the commits ahead of and behind the base, and `UPSTREAM` the same
+against the upstream. `integrated` means the branch's changes are already in
+the base, as after a squash merge on a forge, so `wt remove` deletes it.
+`wt list` never fetches; `--full` adds the diff against the base and the
+last commit's subject.
 
 ### Run something everywhere
 
@@ -116,7 +122,7 @@ several words reach the program as you typed them.
 |---|---|
 | `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>]` | Create a worktree on a new branch and move into it |
 | `wt cd [<name>\|<repo>\|<repo>:<name>\|-\|^\|@]` | Move the shell to a worktree or a repository |
-| `wt list [--all-repos]` | List worktrees, of this repository or of all of them |
+| `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
 | `wt repos` | List the repositories under your roots |
 | `wt each [--all-repos] <cmd>...` | Run a command in every worktree |
 | `wt sync [<name>...] [--all] [--base <ref>] [--no-fetch]` | Rebase worktrees onto their base, skipping dirty ones |

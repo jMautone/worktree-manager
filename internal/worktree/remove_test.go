@@ -179,6 +179,8 @@ func TestBranchOutcome(t *testing.T) {
 		{"-D, in both", "feat", false, true, base(true, true), out{true, ""}},
 		{"no base, not in the upstream", "feat", false, false, Merged{}, out{false, "not merged"}},
 		{"no base, in the upstream", "feat", false, false, Merged{InUpstream: true}, out{true, ""}},
+		{"default, integrated", "feat", false, false, Merged{Base: "origin/main", Integrated: true}, out{true, ""}},
+		{"keep, integrated", "feat", true, false, Merged{Base: "origin/main", Integrated: true}, out{false, ""}},
 		{"detached", "", false, false, base(true, true), out{false, ""}},
 		{"detached with -D", "", false, true, base(false, false), out{false, ""}},
 		{"detached with --keep-branch", "", true, false, base(false, false), out{false, ""}},

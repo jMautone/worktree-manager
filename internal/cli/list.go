@@ -4,17 +4,38 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/jMautone/worktree-manager/internal/config"
 	"github.com/jMautone/worktree-manager/internal/git"
 	"github.com/jMautone/worktree-manager/internal/worktree"
 )
 
-const listLong = `List every worktree of the repository that contains the working directory.
+const listLong = `List every worktree of the repository that contains the working directory,
+with its state.
 
 The first column marks the current worktree with @ and the main one with ^.
+The state columns compare against the references already in the repository:
+wt list never fetches.
+
+  CHANGES   uncommitted files: +staged ~modified ?untracked !conflicted
+  BASE      commits ahead (↑) and behind (↓) the base: default_base, or
+            the default branch; = when even
+  UPSTREAM  the same against the branch's upstream (⇡ ⇣), or gone when
+            the upstream no longer exists
+  AGE       how long ago the HEAD commit was made
+  STATE     locked, prunable, an operation stopped (rebasing, merging,
+            cherry-picking, reverting), and merged (its commits are in
+            the base) or integrated (its changes are, as after a squash
+            merge), which wt remove also takes as merged
+
+--full adds DIFF, the lines the branch adds and deletes compared with the
+base, and SUBJECT, the subject of the HEAD commit.
 
 --all-repos lists, from anywhere, the worktrees of every repository under
 the roots in repos_root (as in "wt repos"), with the REPO column naming
@@ -22,7 +43,7 @@ each one's repository as "wt cd <repo>:<name>" takes it. A repository
 that git cannot read is left out with a warning.`
 
 func (a *app) listCommand() *cobra.Command {
-	var allRepos bool
+	var allRepos, full bool
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the worktrees of the current repository",
@@ -34,7 +55,7 @@ func (a *app) listCommand() *cobra.Command {
 				return err
 			}
 			if allRepos {
-				return a.listAll(cmd.Context(), dir)
+				return a.listAll(cmd.Context(), dir, full)
 			}
 			repo, err := a.loadRepository(cmd.Context(), dir)
 			var notRepo *git.NotRepoError
@@ -48,41 +69,106 @@ func (a *app) listCommand() *cobra.Command {
 			if err != nil {
 				return gitError(err)
 			}
-			if _, err := a.loadConfig(repo.root()); err != nil {
+			cfg, err := a.loadConfig(repo.root())
+			if err != nil {
+				return err
+			}
+			states, err := a.listStates(cmd.Context(), []listRepo{{dir: dir, cfg: cfg, worktrees: repo.worktrees}}, full)
+			if err != nil {
 				return err
 			}
 			if a.json {
-				return a.writeJSON(listDocument(repo.worktrees))
+				return a.writeJSON(listDocument(repo.worktrees, states, full))
 			}
-			return a.writeTable(listRows(repo.worktrees, nil))
+			return a.writeTable(listRows(repo.worktrees, states, nil, full, a.now()))
 		}),
 	}
 	cmd.Flags().BoolVar(&allRepos, "all-repos", false, "list the worktrees of every repository under the roots")
+	cmd.Flags().BoolVar(&full, "full", false, "add the DIFF and SUBJECT columns")
 	return cmd
 }
 
 // listAll is wt list --all-repos: the worktrees of every repository under
 // the roots, which need no current repository.
-func (a *app) listAll(ctx context.Context, dir string) error {
+func (a *app) listAll(ctx context.Context, dir string, full bool) error {
 	scanned, names, err := a.workspaceWorktrees(ctx, dir)
 	if err != nil {
 		return err
 	}
+	var repos []listRepo
+	for i, sc := range scanned {
+		if sc.Err != nil {
+			continue
+		}
+		r := &repository{worktrees: sc.Worktrees}
+		cfg, err := a.loadConfigQuiet(otherRoot(r))
+		if err != nil {
+			return err
+		}
+		repos = append(repos, listRepo{dir: sc.Repo.Path, cfg: cfg, worktrees: sc.Worktrees, name: names.names[i]})
+	}
+	states, err := a.listStates(ctx, repos, full)
+	if err != nil {
+		return err
+	}
 	if a.json {
-		return a.writeJSON(listAllDocument(scanned))
+		return a.writeJSON(listAllDocument(scanned, states, full))
 	}
 	var ws []worktree.Worktree
 	var repoNames []string
-	for i, s := range scanned {
-		for _, w := range s.Worktrees {
+	for _, r := range repos {
+		for _, w := range r.worktrees {
 			ws = append(ws, w)
-			repoNames = append(repoNames, names.names[i])
+			repoNames = append(repoNames, r.name)
 		}
 	}
 	if len(ws) == 0 {
 		return nil
 	}
-	return a.writeTable(listRows(ws, repoNames))
+	return a.writeTable(listRows(ws, states, repoNames, full, a.now()))
+}
+
+// listRepo is one repository whose worktrees wt list shows: a directory of
+// it, its configuration (for its base) and its display name.
+type listRepo struct {
+	dir       string
+	cfg       *config.Config
+	worktrees []worktree.Worktree
+	name      string
+}
+
+// listStates reads the state of the worktrees of repos, in their order:
+// the base of each repository, warning once per repository when there is
+// none to use, and then every worktree at once.
+func (a *app) listStates(ctx context.Context, repos []listRepo, full bool) ([]worktree.State, error) {
+	var jobs []stateJob
+	for _, r := range repos {
+		rr := &repository{worktrees: r.worktrees}
+		main := rr.main()
+		if main == nil {
+			continue
+		}
+		b, err := a.readBase(ctx, r.dir, r.cfg, *main)
+		if err != nil {
+			return nil, err
+		}
+		if b.why != "" {
+			if r.name != "" {
+				a.warn(fmt.Sprintf("cannot compare the worktrees of %s with the base: %s", r.name, b.why))
+			} else {
+				a.warn("cannot compare with the base: " + b.why)
+			}
+		}
+		for _, w := range r.worktrees {
+			jobs = append(jobs, stateJob{dir: r.dir, w: w, base: b})
+		}
+	}
+	integrated := len(jobs) > 0 && a.canTellIntegrated(ctx, repos[0].dir)
+	states, warnings := a.readStates(ctx, jobs, full, integrated)
+	for _, w := range warnings {
+		a.warn(w)
+	}
+	return states, nil
 }
 
 // workspaceWorktrees reads the worktrees of every repository under the
@@ -123,22 +209,31 @@ func (a *app) writeTable(rows [][]cell) error {
 	return err
 }
 
-// listRows builds the table of `wt list`: markers, NAME, BRANCH, HEAD,
-// STATE, PATH. With repos, the REPO of each worktree, aligned with ws, it
-// is the table of --all-repos, with REPO after the markers.
-func listRows(ws []worktree.Worktree, repos []string) [][]cell {
+// listRows builds the table of `wt list`: markers, NAME, BRANCH, CHANGES,
+// BASE, UPSTREAM, (DIFF,) HEAD, AGE, STATE, PATH (, SUBJECT). states is
+// aligned with ws. With repos, the REPO of each worktree, aligned with ws,
+// it is the table of --all-repos, with REPO after the markers. With full it
+// has DIFF and SUBJECT.
+func listRows(ws []worktree.Worktree, states []worktree.State, repos []string, full bool, now time.Time) [][]cell {
+	bold := func(s string) cell { return cell{text: s, style: styleBold} }
 	header := []cell{{}}
 	if repos != nil {
-		header = append(header, cell{text: "REPO", style: styleBold})
+		header = append(header, bold("REPO"))
 	}
-	rows := [][]cell{append(header, []cell{
-		{text: "NAME", style: styleBold},
-		{text: "BRANCH", style: styleBold},
-		{text: "HEAD", style: styleBold},
-		{text: "STATE", style: styleBold},
-		{text: "PATH", style: styleBold},
-	}...)}
+	header = append(header, bold("NAME"), bold("BRANCH"), bold("CHANGES"), bold("BASE"), bold("UPSTREAM"))
+	if full {
+		header = append(header, bold("DIFF"))
+	}
+	header = append(header, bold("HEAD"), bold("AGE"), bold("STATE"), bold("PATH"))
+	if full {
+		header = append(header, bold("SUBJECT"))
+	}
+	rows := [][]cell{header}
 	for i, w := range ws {
+		var s worktree.State
+		if i < len(states) {
+			s = states[i]
+		}
 		markers := cell{}
 		switch {
 		case w.Current && w.Main:
@@ -167,23 +262,67 @@ func listRows(ws []worktree.Worktree, repos []string) [][]cell {
 			head.text = w.Head[:min(7, len(w.Head))]
 		}
 
-		state := cell{}
-		switch {
-		case w.Locked && w.Prunable:
-			state = cell{text: "locked,prunable", style: styleError}
-		case w.Locked:
-			state = cell{text: "locked", style: styleWarn}
-		case w.Prunable:
-			state = cell{text: "prunable", style: styleError}
-		}
-
 		row := []cell{markers}
 		if repos != nil {
 			row = append(row, cell{text: repos[i]})
 		}
-		rows = append(rows, append(row, name, branch, head, state, cell{text: w.Path}))
+		row = append(row, name, branch,
+			cell{text: worktree.ChangesText(s.Changes), style: styleWarn},
+			countsCell(worktree.BaseText(s.BaseCounts), s.BaseCounts),
+			upstreamCell(s.Upstream))
+		if full {
+			row = append(row, cell{text: worktree.DiffText(s.Diff), style: styleDim})
+		}
+		row = append(row, head, cell{text: worktree.Age(now, s.CommitTime), style: styleDim},
+			stateCell(w, s), cell{text: w.Path})
+		if full {
+			row = append(row, cell{text: s.Subject})
+		}
+		rows = append(rows, row)
 	}
 	return rows
+}
+
+// countsCell colors a comparison: green when only ahead, red when only
+// behind, yellow when both, plain when even.
+func countsCell(text string, c *worktree.Counts) cell {
+	switch {
+	case c == nil || (c.Ahead == 0 && c.Behind == 0):
+		return cell{text: text}
+	case c.Behind == 0:
+		return cell{text: text, style: styleCurrent}
+	case c.Ahead == 0:
+		return cell{text: text, style: styleError}
+	}
+	return cell{text: text, style: styleWarn}
+}
+
+func upstreamCell(u *worktree.Upstream) cell {
+	text := worktree.UpstreamText(u)
+	if u != nil && u.Gone {
+		return cell{text: text, style: styleError}
+	}
+	if u == nil {
+		return cell{text: text}
+	}
+	return countsCell(text, &u.Counts)
+}
+
+// stateCell is the STATE column: red when the worktree needs attention
+// (prunable, an operation stopped), yellow when locked, dim when it only
+// says that the branch is in the base.
+func stateCell(w worktree.Worktree, s worktree.State) cell {
+	words := worktree.StateWords(w, s)
+	style := ""
+	switch {
+	case w.Prunable || s.Operation != "":
+		style = styleError
+	case w.Locked:
+		style = styleWarn
+	case len(words) > 0:
+		style = styleDim
+	}
+	return cell{text: strings.Join(words, ","), style: style}
 }
 
 // listJSON is the wt.list.v1 document.
@@ -205,18 +344,63 @@ type worktreeJSON struct {
 	LockedReason   *string `json:"locked_reason"`
 	Prunable       bool    `json:"prunable"`
 	PrunableReason *string `json:"prunable_reason"`
+
+	Changes     *changesJSON    `json:"changes"`
+	Base        *countsJSON     `json:"base"`
+	Upstream    *upstreamJSON   `json:"upstream"`
+	LastCommit  *lastCommitJSON `json:"last_commit"`
+	Operation   *string         `json:"operation"`
+	Integration *string         `json:"integration"`
+	Diff        *diffJSON       `json:"diff"`
 }
 
-func listDocument(ws []worktree.Worktree) listJSON {
+type changesJSON struct {
+	Staged     int `json:"staged"`
+	Modified   int `json:"modified"`
+	Untracked  int `json:"untracked"`
+	Conflicted int `json:"conflicted"`
+}
+
+type countsJSON struct {
+	Name   string `json:"name"`
+	Ahead  int    `json:"ahead"`
+	Behind int    `json:"behind"`
+}
+
+type upstreamJSON struct {
+	Name   string `json:"name"`
+	Gone   bool   `json:"gone"`
+	Ahead  *int   `json:"ahead"`
+	Behind *int   `json:"behind"`
+}
+
+type lastCommitJSON struct {
+	Time    string `json:"time"`
+	Subject string `json:"subject"`
+}
+
+type diffJSON struct {
+	Added   int `json:"added"`
+	Deleted int `json:"deleted"`
+}
+
+func listDocument(ws []worktree.Worktree, states []worktree.State, full bool) listJSON {
 	doc := listJSON{Schema: "wt.list.v1", Worktrees: make([]worktreeJSON, 0, len(ws))}
-	for _, w := range ws {
-		doc.Worktrees = append(doc.Worktrees, toWorktreeJSON(w))
+	for i, w := range ws {
+		doc.Worktrees = append(doc.Worktrees, toWorktreeJSON(w, stateAt(states, i), full))
 	}
 	return doc
 }
 
-func toWorktreeJSON(w worktree.Worktree) worktreeJSON {
-	return worktreeJSON{
+func stateAt(states []worktree.State, i int) worktree.State {
+	if i < len(states) {
+		return states[i]
+	}
+	return worktree.State{}
+}
+
+func toWorktreeJSON(w worktree.Worktree, s worktree.State, full bool) worktreeJSON {
+	j := worktreeJSON{
 		Name:           w.Name,
 		Path:           w.Path,
 		Branch:         nullable(w.Branch),
@@ -229,7 +413,31 @@ func toWorktreeJSON(w worktree.Worktree) worktreeJSON {
 		LockedReason:   nullable(w.LockedReason),
 		Prunable:       w.Prunable,
 		PrunableReason: nullable(w.PrunableReason),
+		Operation:      nullable(s.Operation),
 	}
+	if c := s.Changes; c != nil {
+		j.Changes = &changesJSON{c.Staged, c.Modified, c.Untracked, c.Conflicted}
+	}
+	if c := s.BaseCounts; c != nil {
+		j.Base = &countsJSON{s.Base, c.Ahead, c.Behind}
+	}
+	if u := s.Upstream; u != nil {
+		j.Upstream = &upstreamJSON{Name: u.Name, Gone: u.Gone}
+		if !u.Gone {
+			ahead, behind := u.Counts.Ahead, u.Counts.Behind
+			j.Upstream.Ahead, j.Upstream.Behind = &ahead, &behind
+		}
+	}
+	if !s.CommitTime.IsZero() {
+		j.LastCommit = &lastCommitJSON{s.CommitTime.UTC().Format(time.RFC3339), s.Subject}
+	}
+	if !w.Main && w.Branch != "" {
+		j.Integration = nullable(s.Integration.String())
+	}
+	if full && s.Diff != nil {
+		j.Diff = &diffJSON{s.Diff.Added, s.Diff.Deleted}
+	}
+	return j
 }
 
 // listAllJSON is the wt.list.v1 document of --all-repos: a separate type,
@@ -252,7 +460,8 @@ type unreadableJSON struct {
 	Message string `json:"message"`
 }
 
-func listAllDocument(scanned []repoWorktrees) listAllJSON {
+func listAllDocument(scanned []repoWorktrees, states []worktree.State, full bool) listAllJSON {
+	i := 0
 	doc := listAllJSON{Schema: "wt.list.v1", Worktrees: []worktreeAllJSON{}, Unreadable: []unreadableJSON{}}
 	for _, s := range scanned {
 		if s.Err != nil {
@@ -260,7 +469,8 @@ func listAllDocument(scanned []repoWorktrees) listAllJSON {
 			continue
 		}
 		for _, w := range s.Worktrees {
-			doc.Worktrees = append(doc.Worktrees, worktreeAllJSON{toWorktreeJSON(w), s.Repo.Name, s.Repo.Path})
+			doc.Worktrees = append(doc.Worktrees, worktreeAllJSON{toWorktreeJSON(w, stateAt(states, i), full), s.Repo.Name, s.Repo.Path})
+			i++
 		}
 	}
 	return doc

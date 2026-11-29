@@ -9,6 +9,8 @@ import (
 	"io"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -39,6 +41,8 @@ type Env struct {
 	// editor to ask for a commit message.
 	StdinTTY bool
 	Version  string
+	// Now is the clock that ages are measured against; nil means time.Now.
+	Now func() time.Time
 }
 
 // app holds the state of one run: the environment and the global flags.
@@ -51,6 +55,9 @@ type app struct {
 	dir     string // -C
 	noColor bool
 	version bool // --version
+
+	gitVersion git.Versions // `git version`, asked at most once per run
+	oldGit     sync.Once    // the warning that git cannot tell integrated branches
 }
 
 // gitRunner builds the git.Runner of a run from the environment for git;
@@ -319,6 +326,13 @@ func (a *app) warn(msg string) {
 
 // color reports whether this run's output may carry ANSI color. JSON output
 // never goes through it.
+func (a *app) now() time.Time {
+	if a.env.Now != nil {
+		return a.env.Now()
+	}
+	return time.Now()
+}
+
 func (a *app) color() bool {
 	return term.UseColor(a.env.IsTTY, a.env.Getenv("NO_COLOR"), a.noColor)
 }

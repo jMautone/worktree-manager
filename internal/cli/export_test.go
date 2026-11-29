@@ -77,3 +77,25 @@ func RunBackgroundInProcess() (restore func()) {
 	}
 	return func() { startBackground = saved }
 }
+
+// oldGit is a git.Runner that answers `git version` with version and runs
+// everything else.
+type oldGit struct {
+	git.Runner
+	version string
+}
+
+func (r oldGit) Run(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	if len(args) == 1 && args[0] == "version" {
+		return []byte("git version " + r.version + "\n"), nil
+	}
+	return r.Runner.Run(ctx, dir, args...)
+}
+
+// FakeGitVersion makes `git version` report version until restore is
+// called, as an older git would.
+func FakeGitVersion(version string) (restore func()) {
+	saved := gitRunner
+	gitRunner = func(environ []string) git.Runner { return oldGit{saved(environ), version} }
+	return func() { gitRunner = saved }
+}

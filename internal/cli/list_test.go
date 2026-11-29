@@ -10,7 +10,7 @@ import (
 	"github.com/jMautone/worktree-manager/internal/testutil"
 )
 
-var listColumns = []string{"NAME", "BRANCH", "HEAD", "STATE", "PATH"}
+var listColumns = []string{"NAME", "BRANCH", "CHANGES", "BASE", "UPSTREAM", "HEAD", "AGE", "STATE", "PATH"}
 
 type row struct {
 	markers string
@@ -25,24 +25,26 @@ func parseTable(t *testing.T, out string) []row {
 }
 
 // parseColumns is parseTable for a table with the given columns after the
-// markers.
+// markers. Offsets count runes, as the table aligns them: the arrows of BASE
+// and UPSTREAM take several bytes and one column.
 func parseColumns(t *testing.T, out string, columns []string) []row {
 	t.Helper()
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	header := lines[0]
+	header := []rune(lines[0])
 	offsets := make([]int, len(columns))
 	for i, c := range columns {
-		offsets[i] = strings.Index(header, c)
+		offsets[i] = runeIndex(header, c)
 		if offsets[i] < 0 || (i > 0 && offsets[i] <= offsets[i-1]) {
-			t.Fatalf("header %q: column %s missing or out of order", header, c)
+			t.Fatalf("header %q: column %s missing or out of order", lines[0], c)
 		}
 	}
-	if strings.TrimSpace(header[:offsets[0]]) != "" {
-		t.Errorf("header of the markers column is not blank: %q", header)
+	if strings.TrimSpace(string(header[:offsets[0]])) != "" {
+		t.Errorf("header of the markers column is not blank: %q", lines[0])
 	}
 	var rows []row
-	for _, line := range lines[1:] {
-		r := row{markers: strings.TrimSpace(line[:offsets[0]]), cols: map[string]string{}}
+	for _, text := range lines[1:] {
+		line := []rune(text)
+		r := row{markers: strings.TrimSpace(string(line[:min(offsets[0], len(line))])), cols: map[string]string{}}
 		for i, c := range columns {
 			end := len(line)
 			if i+1 < len(offsets) && offsets[i+1] < end {
@@ -51,15 +53,27 @@ func parseColumns(t *testing.T, out string, columns []string) []row {
 			if offsets[i] >= len(line) {
 				continue
 			}
-			cell := line[offsets[i]:end]
-			if i+1 < len(offsets) && !strings.HasSuffix(cell, " ") {
-				t.Errorf("row %q: column %s runs into the next one", line, c)
+			cell := string(line[offsets[i]:end])
+			if i+1 < len(offsets) && end < len(line) && !strings.HasSuffix(cell, " ") {
+				t.Errorf("row %q: column %s runs into the next one", text, c)
 			}
 			r.cols[c] = strings.TrimSpace(cell)
 		}
 		rows = append(rows, r)
 	}
 	return rows
+}
+
+// runeIndex is strings.Index counted in runes, for a whole word: BASE is
+// not found inside DATABASE.
+func runeIndex(s []rune, word string) int {
+	w := []rune(word)
+	for i := 0; i+len(w) <= len(s); i++ {
+		if string(s[i:i+len(w)]) == word && (i == 0 || s[i-1] == ' ') && (i+len(w) == len(s) || s[i+len(w)] == ' ') {
+			return i
+		}
+	}
+	return -1
 }
 
 func findRow(t *testing.T, rows []row, name string) row {
@@ -187,7 +201,7 @@ func TestListJSON(t *testing.T) {
 	raw := doc["worktrees"].([]any)
 	byPath := map[string]map[string]any{}
 	var names []string
-	wantKeys := []string{"bare", "branch", "current", "detached", "head", "locked", "locked_reason", "main", "name", "path", "prunable", "prunable_reason"}
+	wantKeys := []string{"bare", "base", "branch", "changes", "current", "detached", "diff", "head", "integration", "last_commit", "locked", "locked_reason", "main", "name", "operation", "path", "prunable", "prunable_reason", "upstream"}
 	for _, w := range raw {
 		w := w.(map[string]any)
 		var keys []string

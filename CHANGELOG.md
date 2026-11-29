@@ -31,12 +31,27 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   asked for, and `post-commit`, which runs in the background, in the main
   worktree when `wt merge` removes the worktree, with the keys
   `hooks.pre-commit` and `hooks.post-commit`.
+- `wt list` shows the state of every worktree, read in parallel and never
+  from the network: `CHANGES` (`+` staged, `~` modified, `?` untracked, `!`
+  conflicted), `BASE` (`↑` ahead and `↓` behind the base), `UPSTREAM` (`⇡`
+  and `⇣`, or `gone`), `AGE` of the last commit, and in `STATE` the
+  operation stopped (`rebasing`, `merging`, `cherry-picking`, `reverting`)
+  and `merged` or `integrated`, for a branch whose changes are in the base
+  through other commits, as after a squash merge. `--all-repos` has the
+  same columns, each worktree compared with its own repository's base.
+- `wt list --full` adds `DIFF`, the lines the branch adds and deletes
+  compared with the base, and `SUBJECT`, the subject of the last commit.
+- `wt.list.v1` gains `changes`, `base`, `upstream`, `last_commit`,
+  `operation`, `integration` and, with `--full`, `diff`.
 
 ### Changed
 
 - `wt merge` commits the pending changes of the worktree, between
   `pre-commit` and `post-commit`, instead of stopping with exit 5.
   `--no-commit` stops as before.
+- `wt remove` deletes a branch integrated into the base, such as one
+  squash-merged on a forge, without `-D`; it kept it before. Telling needs
+  git 2.38: with an older git, `wt` warns and such a branch is kept.
 
 ## [0.3.0] — 2026-11-28
 
