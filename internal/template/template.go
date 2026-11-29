@@ -49,6 +49,46 @@ type part struct {
 // ignored. {{ is a literal { and }} a literal }, read from left to right, so
 // {{{name}}} is a literal {, the expression {name} and a literal }.
 func Parse(src string, vars []string) (*Template, error) {
+	return ParseVars(src, Vars{Names: vars})
+}
+
+// Vars are the variables a template may use: the names in Names, and, for
+// each prefix in Prefixes, every name made of that prefix and a key its
+// function accepts, as {var.ticket} for the prefix "var.".
+type Vars struct {
+	Names    []string
+	Prefixes map[string]func(key string) error
+}
+
+// available lists v for a message: the names, then <prefix><key> per prefix.
+func (v Vars) available() string {
+	list := slices.Clone(v.Names)
+	var prefixes []string
+	for p := range v.Prefixes {
+		prefixes = append(prefixes, p+"<key>")
+	}
+	slices.Sort(prefixes)
+	return strings.Join(append(list, prefixes...), ", ")
+}
+
+// check reports whether name is one of v.
+func (v Vars) check(name string) error {
+	if slices.Contains(v.Names, name) {
+		return nil
+	}
+	for prefix, valid := range v.Prefixes {
+		if key, ok := strings.CutPrefix(name, prefix); ok {
+			if err := valid(key); err != nil {
+				return syntaxError(name, "invalid variable %q: "+strings.ReplaceAll(err.Error(), "%", "%%"))
+			}
+			return nil
+		}
+	}
+	return syntaxError(name, "unknown variable %q (available: "+v.available()+")")
+}
+
+// ParseVars is Parse with variables that may also be families with a prefix.
+func ParseVars(src string, vars Vars) (*Template, error) {
 	t := &Template{}
 	var lit strings.Builder // the current literal text, with braces unescaped
 	start := 0              // where the current literal text starts in src
@@ -91,7 +131,7 @@ func Parse(src string, vars []string) (*Template, error) {
 }
 
 // parseExpr parses one expression, braces included.
-func parseExpr(expr string, vars []string) (part, error) {
+func parseExpr(expr string, vars Vars) (part, error) {
 	names := strings.Split(expr[1:len(expr)-1], "|")
 	for i := range names {
 		names[i] = strings.TrimSpace(names[i])
@@ -100,8 +140,9 @@ func parseExpr(expr string, vars []string) (part, error) {
 	switch {
 	case p.variable == "":
 		return part{}, syntaxError(expr, "no variable in %q")
-	case !slices.Contains(vars, p.variable):
-		return part{}, syntaxError(p.variable, "unknown variable %q (available: "+strings.Join(vars, ", ")+")")
+	}
+	if err := vars.check(p.variable); err != nil {
+		return part{}, err
 	}
 	for _, name := range names[1:] {
 		if name == "" {
