@@ -155,6 +155,8 @@ var (
 	canRemove = func(w worktree.Worktree) bool { return !w.Main && !w.Locked }
 	// isLocked: wt unlock.
 	isLocked = func(w worktree.Worktree) bool { return w.Locked }
+	// anyWorktree: wt mark and wt var.
+	anyWorktree = func(worktree.Worktree) bool { return true }
 )
 
 // completeTargets offers, for a command's first argument, what resolve

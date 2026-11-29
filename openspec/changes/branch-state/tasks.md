@@ -16,11 +16,11 @@ Los tests in-process corren contra repos git reales en directorios temporales, c
 
 ## 3. Comandos (`branch-state`)
 
-- [ ] 3.1 Implementar `wt mark` según D4, con su help. Verificar con tests in-process de cada escenario de "Worktree record", "Record format", "Reading a record", "Target of mark and var", "Marking a worktree", "Reading a marker" y "Clearing a marker".
-- [ ] 3.2 Implementar `wt var` según D4, con su help. Verificar con tests in-process de cada escenario de "Variable names and values", "Listing variables", "Reading a variable" y "Setting and unsetting variables", y "Concurrent writes" con dos invocaciones in-process en goroutines.
-- [ ] 3.3 Implementar `--json` y `--dry-run` de los dos. Verificar con tests in-process "Mark as JSON", "Variables as JSON", "Preview a marker", el dry-run de `wt var` sin escribir, y que `--dry-run` con un registro ilegible falla con exit 1.
-- [ ] 3.4 Implementar las completions según D4. Verificar con tests in-process "Keys of a worktree", "Main worktree offered", un worktree de otro repo con su descripción, y que un registro ilegible no escribe nada en la terminal.
-- [ ] 3.5 Verificar "Marking runs no hook" con un test in-process.
+- [x] 3.1 Implementar `wt mark` según D4, con su help. Verificar con tests in-process de cada escenario de "Worktree record", "Record format", "Reading a record", "Target of mark and var", "Marking a worktree", "Reading a marker" y "Clearing a marker".
+- [x] 3.2 Implementar `wt var` según D4, con su help. Verificar con tests in-process de cada escenario de "Variable names and values", "Listing variables", "Reading a variable" y "Setting and unsetting variables", y "Concurrent writes" con dos invocaciones in-process en goroutines.
+- [x] 3.3 Implementar `--json` y `--dry-run` de los dos. Verificar con tests in-process "Mark as JSON", "Variables as JSON", "Preview a marker", el dry-run de `wt var` sin escribir, y que `--dry-run` con un registro ilegible falla con exit 1.
+- [x] 3.4 Implementar las completions según D4. Verificar con tests in-process "Keys of a worktree", "Main worktree offered", un worktree de otro repo con su descripción, y que un registro ilegible no escribe nada en la terminal.
+- [x] 3.5 Verificar "Marking runs no hook" con un test in-process.
 
 ## 4. `wt list` (`list-worktrees`)
 

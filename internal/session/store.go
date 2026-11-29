@@ -265,4 +265,3 @@ func (s Store) IDs() ([]string, error) {
 	}
 	return ids, nil
 }
-
