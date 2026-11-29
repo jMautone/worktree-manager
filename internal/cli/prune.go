@@ -45,6 +45,9 @@ func (a *app) pruneCommand() *cobra.Command {
 					return gitError(err)
 				}
 			}
+			if !a.dryRun {
+				a.archiveOrphans(ctx, dir)
+			}
 			return a.printPruned(pruned)
 		}),
 	}

@@ -35,9 +35,9 @@ Los tests in-process corren contra repos git reales en directorios temporales, c
 
 ## 6. Ciclo de vida (`remove-worktree`, `create-worktree`)
 
-- [ ] 6.1 Archivar en `wt remove` y en el camino de `wt merge` según D8. Verificar con tests in-process "Archive of a removed worktree", "Remove a marked worktree", "Same name again", "Merge that removes", "Preview a removal", y que un fallo de git al borrar deja el registro.
-- [ ] 6.2 Archivar en `wt prune` los podados y los huérfanos según D8. Verificar con tests in-process "Prune a marked worktree", "Record of a worktree removed by git", que `main` nunca se archiva y que `--dry-run` no archiva.
-- [ ] 6.3 Archivar en `wt create` el registro sobrante del id nuevo según D8. Verificar con un test in-process "Record left by git" y que `--dry-run` no archiva.
+- [x] 6.1 Archivar en `wt remove` y en el camino de `wt merge` según D8. Verificar con tests in-process "Archive of a removed worktree", "Remove a marked worktree", "Same name again", "Merge that removes", "Preview a removal", y que un fallo de git al borrar deja el registro.
+- [x] 6.2 Archivar en `wt prune` los podados y los huérfanos según D8. Verificar con tests in-process "Prune a marked worktree", "Record of a worktree removed by git", que `main` nunca se archiva y que `--dry-run` no archiva.
+- [x] 6.3 Archivar en `wt create` el registro sobrante del id nuevo según D8. Verificar con un test in-process "Record left by git" y que `--dry-run` no archiva.
 
 ## 7. Docs e integración
 

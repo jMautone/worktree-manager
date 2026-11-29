@@ -374,6 +374,9 @@ func (a *app) remove(ctx context.Context, plan worktree.RemovePlan, main worktre
 		return err
 	}
 	path := plan.Worktree.Path
+	// The record's id comes from git's entry of the worktree, which the
+	// removal deletes.
+	record := a.recordOf(ctx, main.Path, plan.Worktree)
 	// On Windows a directory that is a process's working directory cannot
 	// be deleted, and wt may have started inside the worktree. Elsewhere it
 	// is not needed, but one code path is tested on every OS. A failure is
@@ -410,6 +413,7 @@ func (a *app) remove(ctx context.Context, plan worktree.RemovePlan, main worktre
 	if failed == nil {
 		failed = report(plan)
 	}
+	a.archive(record)
 	a.background(plan.PostHook)
 	return failed
 }

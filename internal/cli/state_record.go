@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/jMautone/worktree-manager/internal/git"
@@ -77,4 +78,81 @@ func toMarkerJSON(m *session.Marker) *markerJSON {
 // command that reads the state of many worktrees or a hook's values.
 func recordWarning(w worktree.Worktree, err error) string {
 	return fmt.Sprintf("ignoring the state of worktree %s: %s", w.Name, err)
+}
+
+// pendingArchive is the record of a worktree about to stop existing,
+// found while git still knows the worktree's id.
+type pendingArchive struct {
+	store session.Store
+	w     worktree.Worktree // with its id; "" when it has none
+}
+
+// recordOf finds the record of w, of the repository git runs in at gitDir,
+// before w is removed. A failure warns, and nothing is archived.
+func (a *app) recordOf(ctx context.Context, gitDir string, w worktree.Worktree) pendingArchive {
+	st, err := a.stateStore(ctx, gitDir)
+	if err != nil {
+		a.warn(fmt.Sprintf("cannot find the state of worktree %s: %s", w.Name, err))
+		return pendingArchive{}
+	}
+	ws := []worktree.Worktree{w}
+	if err := a.assignIDs(st, ws); err != nil {
+		a.warn(fmt.Sprintf("cannot find the state of worktree %s: %s", w.Name, err))
+		return pendingArchive{}
+	}
+	return pendingArchive{store: st, w: ws[0]}
+}
+
+// archive archives the record, if any. A failure warns and changes no exit
+// code: the worktree is already gone.
+func (a *app) archive(p pendingArchive) {
+	if p.w.ID == "" || p.w.Main {
+		return
+	}
+	if _, err := p.store.Archive(p.w.ID); err != nil {
+		a.warn(fmt.Sprintf("cannot archive the state of worktree %s (%s): %s", p.w.Name, p.store.Dir(p.w.ID), err))
+	}
+}
+
+// archiveOrphans archives every record of the repository git runs in at
+// gitDir whose id is neither the main worktree's nor one git still knows:
+// the records of the worktrees just pruned, and those of worktrees removed
+// without wt. Failures warn.
+func (a *app) archiveOrphans(ctx context.Context, gitDir string) {
+	st, err := a.stateStore(ctx, gitDir)
+	if err != nil {
+		a.warn(fmt.Sprintf("cannot archive the state of pruned worktrees: %s", err))
+		return
+	}
+	ids, err := st.IDs()
+	if err != nil || len(ids) == 0 {
+		if err != nil {
+			a.warn(fmt.Sprintf("cannot archive the state of pruned worktrees: %s", err))
+		}
+		return
+	}
+	live, err := git.AdminIDs(st.Common)
+	if err != nil {
+		a.warn(fmt.Sprintf("cannot archive the state of pruned worktrees: %s", err))
+		return
+	}
+	known := map[string]bool{worktree.MainID: true}
+	for _, id := range live {
+		known[id] = true
+	}
+	for _, id := range ids {
+		if !known[id] {
+			a.archive(pendingArchive{store: st, w: worktree.Worktree{Name: id, ID: id}})
+		}
+	}
+}
+
+// archiveLeftover archives a record found for the id git just gave the
+// worktree created at path: one left by an earlier worktree with the same
+// id, removed without wt. The new worktree starts without state.
+func (a *app) archiveLeftover(ctx context.Context, gitDir, path string) {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	a.archive(a.recordOf(ctx, gitDir, worktree.Worktree{Name: filepath.Base(path), Path: path}))
 }

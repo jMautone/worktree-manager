@@ -61,3 +61,22 @@ func AdminEntries(common string) ([]AdminEntry, error) {
 	}
 	return out, nil
 }
+
+// AdminIDs are the ids of every directory of <common>/worktrees, also of
+// those AdminEntries leaves out: the ids git still knows.
+func AdminIDs(common string) ([]string, error) {
+	des, err := os.ReadDir(filepath.Join(common, "worktrees"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, de := range des {
+		if de.IsDir() {
+			ids = append(ids, de.Name())
+		}
+	}
+	return ids, nil
+}
