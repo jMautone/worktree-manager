@@ -15,7 +15,9 @@ exists: those "wt list" shows as prunable. Locked worktrees are kept.
 
 Only git's record of each worktree is removed; branches are not touched.
 "wt remove" also forgets such a worktree, and deletes its branch when it is
-merged.`
+merged. The marker and variables ("wt mark", "wt var") of the worktrees
+pruned, and of those removed with git, are archived under the
+repository's .git/wt/archive.`
 
 func (a *app) pruneCommand() *cobra.Command {
 	return &cobra.Command{
@@ -44,6 +46,9 @@ func (a *app) pruneCommand() *cobra.Command {
 				if err := git.PruneWorktrees(ctx, a.git, dir); err != nil {
 					return gitError(err)
 				}
+			}
+			if !a.dryRun {
+				a.archiveOrphans(ctx, dir)
 			}
 			return a.printPruned(pruned)
 		}),

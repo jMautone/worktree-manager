@@ -181,7 +181,7 @@ func (a *app) planCD(hooks *hookPlanner, t cdTarget) (pre, post hook.Run, err er
 	}
 	main := repo.main()
 	hooks.gitDir = main.Path
-	values := worktree.HookVars(*main, *w, "", a.env.GOOS)
+	values := hooks.withState(*w, worktree.HookVars(*main, *w, "", a.env.GOOS), hook.PreCD, hook.PostCD)
 	if pre, err = hooks.plan(hook.PreCD, values, w.Path); err != nil {
 		return pre, post, err
 	}

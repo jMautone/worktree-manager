@@ -260,7 +260,7 @@ func validateCommands(e hook.Event) func(any) (any, error) {
 			if strings.TrimSpace(s) == "" {
 				return nil, fmt.Errorf("element %d is empty", i+1)
 			}
-			if _, err := template.Parse(s, hook.Vars(e)); err != nil {
+			if _, err := template.ParseVars(s, hook.TemplateVars(e)); err != nil {
 				return nil, fmt.Errorf("element %d: %w", i+1, err)
 			}
 			commands = append(commands, s)

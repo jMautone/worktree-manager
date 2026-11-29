@@ -89,7 +89,7 @@ Toda diferencia de comportamiento entre OS es **explícita**, nunca emergente: s
 
 | Comando | Qué hace |
 |---|---|
-| `wt mark <name> <text>` / `wt var <name> <k>=<v>` | Estado por worktree, guardado en su registro de sesión (`<git-common-dir>/wt/sessions/<id>/session.toml`). Visible en `list` y en plantillas. |
+| `wt mark <name> [<text>] [--clear]` / `wt var <name> [<k>[=<v>]...] [--unset <k>]` | Estado por worktree: un marcador de texto libre y variables `clave=valor`, guardados en su registro de sesión (`<git-common-dir>/wt/sessions/<id>/session.toml`) y archivados con el worktree. El marcador se ve en la columna `MARK` de `list`; los dos, en `--json` y en las plantillas de los hooks (`{marker}`, `{var.<k>}`). |
 | `wt hook list [--json]` / `wt hook approve [<evento>...]` | Los hooks que correrían en el repo actual, del usuario y del repo, con su estado de aprobación; y la aprobación de los del repo que falten. `--dry-run` muestra qué aprobaría. |
 | `wt config get\|set\|list\|path` | Config. |
 | `wt shell init <zsh\|bash\|fish\|pwsh>` / `wt shell install` | Shell integration y completions. |

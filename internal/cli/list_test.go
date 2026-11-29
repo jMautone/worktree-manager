@@ -10,7 +10,7 @@ import (
 	"github.com/jMautone/worktree-manager/internal/testutil"
 )
 
-var listColumns = []string{"NAME", "BRANCH", "CHANGES", "BASE", "UPSTREAM", "HEAD", "AGE", "STATE", "PATH"}
+var listColumns = []string{"NAME", "BRANCH", "MARK", "CHANGES", "BASE", "UPSTREAM", "HEAD", "AGE", "STATE", "PATH"}
 
 type row struct {
 	markers string
@@ -201,7 +201,7 @@ func TestListJSON(t *testing.T) {
 	raw := doc["worktrees"].([]any)
 	byPath := map[string]map[string]any{}
 	var names []string
-	wantKeys := []string{"bare", "base", "branch", "changes", "current", "detached", "diff", "head", "integration", "last_commit", "locked", "locked_reason", "main", "name", "operation", "path", "prunable", "prunable_reason", "upstream"}
+	wantKeys := []string{"bare", "base", "branch", "changes", "current", "detached", "diff", "head", "integration", "last_commit", "locked", "locked_reason", "main", "marker", "name", "operation", "path", "prunable", "prunable_reason", "upstream", "vars"}
 	for _, w := range raw {
 		w := w.(map[string]any)
 		var keys []string

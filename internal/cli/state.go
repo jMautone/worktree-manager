@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/jMautone/worktree-manager/internal/git"
+	"github.com/jMautone/worktree-manager/internal/session"
 	"github.com/jMautone/worktree-manager/internal/worktree"
 )
 
@@ -17,6 +18,8 @@ type stateJob struct {
 	dir  string
 	w    worktree.Worktree
 	base base
+	// store holds the worktree's record; nil reads no record.
+	store *session.Store
 }
 
 // stateReads is how many worktrees have their state read at once, across
@@ -30,6 +33,7 @@ func stateReads() int { return min(8, runtime.NumCPU()) }
 func (a *app) readStates(ctx context.Context, jobs []stateJob, full, integrated bool) ([]worktree.State, []string) {
 	states := make([]worktree.State, len(jobs))
 	warnings := make([]string, len(jobs))
+	recordWarnings := make([]string, len(jobs))
 	sem := make(chan struct{}, stateReads())
 	var wg sync.WaitGroup
 	for i, j := range jobs {
@@ -41,16 +45,26 @@ func (a *app) readStates(ctx context.Context, jobs []stateJob, full, integrated 
 			s, err := a.readState(ctx, j, full, integrated)
 			if err != nil {
 				warnings[i] = fmt.Sprintf("cannot read the state of worktree %s: %s", j.w.Name, oneLine(gitMessage(err)))
-				return
+				s = worktree.State{}
+			}
+			if j.store != nil {
+				rec, err := loadState(*j.store, j.w)
+				if err != nil {
+					recordWarnings[i] = recordWarning(j.w, err)
+				} else {
+					s.Session = &rec
+				}
 			}
 			states[i] = s
 		}()
 	}
 	wg.Wait()
 	var out []string
-	for _, w := range warnings {
-		if w != "" {
-			out = append(out, w)
+	for i := range warnings {
+		for _, w := range []string{warnings[i], recordWarnings[i]} {
+			if w != "" {
+				out = append(out, w)
+			}
 		}
 	}
 	return states, out
