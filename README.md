@@ -132,6 +132,8 @@ several words reach the program as you typed them.
 | `wt path <target>` | Print a worktree's path, for scripts |
 | `wt lock <target> [<reason>]` / `wt unlock <target>` | Protect a worktree from removal |
 | `wt prune` | Forget worktrees whose directory is gone |
+| `wt mark <target> [<text>] [--clear]` | Set, print or clear a worktree's marker, shown by `wt list` |
+| `wt var <target> [<key>[=<value>]...] [--unset <key>]` | List, print, set or unset a worktree's variables, for scripts and hooks |
 | `wt config list\|get\|path` | Inspect the configuration and where each value comes from |
 
 Every command takes `--json`, `--dry-run`, `--no-color` and `-C <dir>`.

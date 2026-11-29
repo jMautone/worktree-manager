@@ -49,6 +49,9 @@ and -D never removes a worktree with modified or untracked files.
 When the shell is inside the worktree, it ends up in the main worktree,
 through the wt shell function (see "wt shell init --help").
 
+The worktree's marker and variables ("wt mark", "wt var") are archived
+under the repository's .git/wt/archive.
+
 Hooks: wt remove runs the commands of pre-remove in the worktree, and waits
 for them, before it removes anything; when one fails, nothing is removed
 and wt exits with 7. Once the worktree is removed, it starts those of
@@ -180,7 +183,7 @@ func (a *app) planRemoveOf(ctx context.Context, res resolved, cfg *config.Config
 	// directory is already gone; post-remove, once it is gone, in the main
 	// worktree.
 	hooks := &hookPlanner{a: a, ctx: ctx, cfg: cfg, noHooks: f.noHooks, gitDir: main.Path}
-	values := worktree.HookVars(main, w, "", a.env.GOOS)
+	values := hooks.withState(w, worktree.HookVars(main, w, "", a.env.GOOS), hook.PreRemove, hook.PostRemove)
 	preDir := main.Path
 	if info, err := os.Stat(w.Path); err == nil && info.IsDir() {
 		preDir = w.Path
@@ -374,6 +377,9 @@ func (a *app) remove(ctx context.Context, plan worktree.RemovePlan, main worktre
 		return err
 	}
 	path := plan.Worktree.Path
+	// The record's id comes from git's entry of the worktree, which the
+	// removal deletes.
+	record := a.recordOf(ctx, main.Path, plan.Worktree)
 	// On Windows a directory that is a process's working directory cannot
 	// be deleted, and wt may have started inside the worktree. Elsewhere it
 	// is not needed, but one code path is tested on every OS. A failure is
@@ -410,6 +416,7 @@ func (a *app) remove(ctx context.Context, plan worktree.RemovePlan, main worktre
 	if failed == nil {
 		failed = report(plan)
 	}
+	a.archive(record)
 	a.background(plan.PostHook)
 	return failed
 }

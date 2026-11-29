@@ -16,7 +16,9 @@ import (
 	"github.com/jMautone/worktree-manager/internal/git"
 	"github.com/jMautone/worktree-manager/internal/hook"
 	"github.com/jMautone/worktree-manager/internal/process"
+	"github.com/jMautone/worktree-manager/internal/session"
 	"github.com/jMautone/worktree-manager/internal/shell"
+	"github.com/jMautone/worktree-manager/internal/worktree"
 )
 
 // runHook runs one command of a hook; tests replace it.
@@ -350,4 +352,41 @@ func previewHook(b io.Writer, r hook.Run) {
 	for _, line := range hook.PreviewLines(r) {
 		fmt.Fprintln(b, line)
 	}
+}
+
+// withState adds to values the variables of w's state, {marker} and
+// {var.<key>}, as its record says now, when one of events has commands to
+// render: the values are read once, when the command starts, so that an
+// event after the record is archived (post-remove) sees them too. An
+// unreadable record warns and leaves them empty, and the hooks run.
+func (p *hookPlanner) withState(w worktree.Worktree, values map[string]string, events ...hook.Event) map[string]string {
+	if !p.configured(events...) {
+		return values
+	}
+	if p.common == "" {
+		common, err := git.CommonDir(p.ctx, p.a.git, p.gitDir)
+		if err != nil {
+			p.a.warn(recordWarning(w, gitError(err)))
+			return values
+		}
+		p.common = common
+	}
+	st := session.Store{Common: p.common}
+	ws := []worktree.Worktree{w}
+	if err := p.a.assignIDs(st, ws); err != nil {
+		p.a.warn(recordWarning(w, err))
+		return values
+	}
+	s, err := loadState(st, ws[0])
+	if err != nil {
+		p.a.warn(recordWarning(w, err))
+		return values
+	}
+	if s.Marker != nil {
+		values["marker"] = s.Marker.Text
+	}
+	for k, v := range s.Vars {
+		values[hook.VarPrefix+k] = v
+	}
+	return values
 }

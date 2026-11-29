@@ -13,6 +13,7 @@ import (
 
 	"github.com/jMautone/worktree-manager/internal/config"
 	"github.com/jMautone/worktree-manager/internal/git"
+	"github.com/jMautone/worktree-manager/internal/session"
 	"github.com/jMautone/worktree-manager/internal/worktree"
 )
 
@@ -23,6 +24,7 @@ The first column marks the current worktree with @ and the main one with ^.
 The state columns compare against the references already in the repository:
 wt list never fetches.
 
+  MARK      the worktree's marker, set with "wt mark"
   CHANGES   uncommitted files: +staged ~modified ?untracked !conflicted
   BASE      commits ahead (↑) and behind (↓) the base: default_base, or
             the default branch; = when even
@@ -35,7 +37,8 @@ wt list never fetches.
             merge), which wt remove also takes as merged
 
 --full adds DIFF, the lines the branch adds and deletes compared with the
-base, and SUBJECT, the subject of the HEAD commit.
+base, and SUBJECT, the subject of the HEAD commit. The variables of
+"wt var" are in --json only.
 
 --all-repos lists, from anywhere, the worktrees of every repository under
 the roots in repos_root (as in "wt repos"), with the REPO column naming
@@ -159,8 +162,18 @@ func (a *app) listStates(ctx context.Context, repos []listRepo, full bool) ([]wo
 				a.warn("cannot compare with the base: " + b.why)
 			}
 		}
+		var store *session.Store
+		if st, err := a.stateStore(ctx, r.dir); err == nil {
+			if err := a.assignIDs(st, r.worktrees); err == nil {
+				store = &st
+			} else {
+				a.warn(fmt.Sprintf("cannot read the markers of %s: %s", r.dir, err))
+			}
+		} else {
+			a.warn(fmt.Sprintf("cannot read the markers of %s: %s", r.dir, oneLine(gitMessage(err))))
+		}
 		for _, w := range r.worktrees {
-			jobs = append(jobs, stateJob{dir: r.dir, w: w, base: b})
+			jobs = append(jobs, stateJob{dir: r.dir, w: w, base: b, store: store})
 		}
 	}
 	integrated := len(jobs) > 0 && a.canTellIntegrated(ctx, repos[0].dir)
@@ -209,7 +222,7 @@ func (a *app) writeTable(rows [][]cell) error {
 	return err
 }
 
-// listRows builds the table of `wt list`: markers, NAME, BRANCH, CHANGES,
+// listRows builds the table of `wt list`: markers, NAME, BRANCH, MARK, CHANGES,
 // BASE, UPSTREAM, (DIFF,) HEAD, AGE, STATE, PATH (, SUBJECT). states is
 // aligned with ws. With repos, the REPO of each worktree, aligned with ws,
 // it is the table of --all-repos, with REPO after the markers. With full it
@@ -220,7 +233,7 @@ func listRows(ws []worktree.Worktree, states []worktree.State, repos []string, f
 	if repos != nil {
 		header = append(header, bold("REPO"))
 	}
-	header = append(header, bold("NAME"), bold("BRANCH"), bold("CHANGES"), bold("BASE"), bold("UPSTREAM"))
+	header = append(header, bold("NAME"), bold("BRANCH"), bold("MARK"), bold("CHANGES"), bold("BASE"), bold("UPSTREAM"))
 	if full {
 		header = append(header, bold("DIFF"))
 	}
@@ -266,7 +279,11 @@ func listRows(ws []worktree.Worktree, states []worktree.State, repos []string, f
 		if repos != nil {
 			row = append(row, cell{text: repos[i]})
 		}
-		row = append(row, name, branch,
+		mark := cell{}
+		if s.Session != nil && s.Session.Marker != nil {
+			mark.text = s.Session.Marker.Text
+		}
+		row = append(row, name, branch, mark,
 			cell{text: worktree.ChangesText(s.Changes), style: styleWarn},
 			countsCell(worktree.BaseText(s.BaseCounts), s.BaseCounts),
 			upstreamCell(s.Upstream))
@@ -345,13 +362,15 @@ type worktreeJSON struct {
 	Prunable       bool    `json:"prunable"`
 	PrunableReason *string `json:"prunable_reason"`
 
-	Changes     *changesJSON    `json:"changes"`
-	Base        *countsJSON     `json:"base"`
-	Upstream    *upstreamJSON   `json:"upstream"`
-	LastCommit  *lastCommitJSON `json:"last_commit"`
-	Operation   *string         `json:"operation"`
-	Integration *string         `json:"integration"`
-	Diff        *diffJSON       `json:"diff"`
+	Changes     *changesJSON      `json:"changes"`
+	Base        *countsJSON       `json:"base"`
+	Upstream    *upstreamJSON     `json:"upstream"`
+	LastCommit  *lastCommitJSON   `json:"last_commit"`
+	Operation   *string           `json:"operation"`
+	Integration *string           `json:"integration"`
+	Diff        *diffJSON         `json:"diff"`
+	Marker      *markerJSON       `json:"marker"`
+	Vars        map[string]string `json:"vars"`
 }
 
 type changesJSON struct {
@@ -436,6 +455,13 @@ func toWorktreeJSON(w worktree.Worktree, s worktree.State, full bool) worktreeJS
 	}
 	if full && s.Diff != nil {
 		j.Diff = &diffJSON{s.Diff.Added, s.Diff.Deleted}
+	}
+	if s.Session != nil {
+		j.Marker = toMarkerJSON(s.Session.Marker)
+		j.Vars = s.Session.Vars
+		if j.Vars == nil {
+			j.Vars = map[string]string{}
+		}
 	}
 	return j
 }

@@ -18,7 +18,7 @@ import (
 // sgr matches the color sequences wt writes.
 var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
 
-var listFullColumns = []string{"NAME", "BRANCH", "CHANGES", "BASE", "UPSTREAM", "DIFF", "HEAD", "AGE", "STATE", "PATH", "SUBJECT"}
+var listFullColumns = []string{"NAME", "BRANCH", "MARK", "CHANGES", "BASE", "UPSTREAM", "DIFF", "HEAD", "AGE", "STATE", "PATH", "SUBJECT"}
 
 // listState runs wt list in h.cwd and returns the row of the worktree name.
 func (h *harness) listState(name string, args ...string) (row, result) {

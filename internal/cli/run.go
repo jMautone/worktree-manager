@@ -79,6 +79,8 @@ func Run(ctx context.Context, env Env) int {
 		// the wt function, whose stderr reaches the terminal: cobra's
 		// "Completion ended with directive" line would print on every TAB.
 		root.SetErr(io.Discard)
+		// Nor do the warnings wt itself writes while it reads what to offer.
+		a.env.Stderr = io.Discard
 	}
 
 	err := root.ExecuteContext(ctx)
@@ -164,7 +166,7 @@ func (a *app) rootCommand() *cobra.Command {
 	root.Flags().BoolVar(&a.version, "version", false, "print the version")
 
 	root.SetHelpCommand(a.helpCommand())
-	root.AddCommand(a.listCommand(), a.cdCommand(), a.pathCommand(), a.reposCommand(), a.createCommand(), a.removeCommand(), a.lockCommand(), a.unlockCommand(), a.pruneCommand(), a.eachCommand(), a.syncCommand(), a.mergeCommand(), a.stepCommand(), a.configCommand(), a.hookCommand(), a.shellCommand(), a.versionCommand(), a.runHooksCommand())
+	root.AddCommand(a.listCommand(), a.cdCommand(), a.pathCommand(), a.reposCommand(), a.createCommand(), a.removeCommand(), a.lockCommand(), a.unlockCommand(), a.markCommand(), a.varCommand(), a.pruneCommand(), a.eachCommand(), a.syncCommand(), a.mergeCommand(), a.stepCommand(), a.configCommand(), a.hookCommand(), a.shellCommand(), a.versionCommand(), a.runHooksCommand())
 	return root
 }
 

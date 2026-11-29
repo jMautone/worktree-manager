@@ -28,6 +28,37 @@ type Worktree struct {
 	LockedReason   string
 	Prunable       bool
 	PrunableReason string
+	// ID is the administrative id git gave the worktree, the name of its
+	// directory under <git-common-dir>/worktrees, and MainID for the main
+	// one. "" until AssignIDs fills it, or when git has no entry for it.
+	ID string
+}
+
+// MainID is the administrative id of a repository's main worktree.
+const MainID = "main"
+
+// AssignIDs fills the ID of every worktree in ws: MainID for the main one,
+// and for each linked one the id of the entry whose path is its own,
+// compared by components and ignoring case on darwin and windows, as Build
+// compares the working directory. Entry paths are expected as git writes
+// them (forward slashes) with symbolic links resolved, like Build's.
+func AssignIDs(ws []Worktree, entries []git.AdminEntry, goos string) {
+	fold := goos == "darwin" || goos == "windows"
+	for i := range ws {
+		ws[i].ID = ""
+		if ws[i].Main {
+			ws[i].ID = MainID
+			continue
+		}
+		parts := components(ws[i].Path, goos)
+		for _, e := range entries {
+			ep := components(native(e.Path, goos), goos)
+			if len(ep) == len(parts) && contains(ep, parts, fold) {
+				ws[i].ID = e.ID
+				break
+			}
+		}
+	}
 }
 
 // Build decides main, current, native paths and order.

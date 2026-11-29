@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jMautone/worktree-manager/internal/session"
 	"github.com/jMautone/worktree-manager/internal/template"
 )
 
@@ -38,10 +39,11 @@ func (e Event) Key() string {
 	return "hooks." + string(e)
 }
 
-// Vars are the variables the event's commands may use: {base} only in the
+// Vars are the variables the event's commands may use, besides the {var.<key>}
+// of TemplateVars: {marker} in every event, {base} only in the
 // events of wt create, {target} only in those of wt merge.
 func Vars(e Event) []string {
-	vars := []string{"repo", "repo_parent", "repo_path", "name", "branch", "path"}
+	vars := []string{"repo", "repo_parent", "repo_path", "name", "branch", "path", "marker"}
 	if e == PreCreate || e == PostCreate {
 		vars = append(vars, "base")
 	}
@@ -49,6 +51,19 @@ func Vars(e Event) []string {
 		vars = append(vars, "target")
 	}
 	return vars
+}
+
+// VarPrefix is the prefix of the variables of a worktree's state:
+// {var.<key>} is its variable <key> (the branch-state capability).
+const VarPrefix = "var."
+
+// TemplateVars are the variables of the event's commands as the template
+// language takes them: Vars, and {var.<key>} for every valid key.
+func TemplateVars(e Event) template.Vars {
+	return template.Vars{
+		Names:    Vars(e),
+		Prefixes: map[string]func(string) error{VarPrefix: session.ValidKey},
+	}
 }
 
 // Run is what an event is going to do, already decided.
@@ -65,7 +80,7 @@ type Run struct {
 func Plan(e Event, templates []string, values map[string]string, dir, log string) (Run, error) {
 	r := Run{Event: e, Dir: dir, Log: log}
 	for _, src := range templates {
-		t, err := template.Parse(src, Vars(e))
+		t, err := template.ParseVars(src, TemplateVars(e))
 		if err != nil {
 			return Run{}, fmt.Errorf("%s: %w", e.Key(), err)
 		}

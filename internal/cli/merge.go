@@ -197,7 +197,7 @@ func (a *app) planMerge(ctx context.Context, target string, f mergeFlags) (merge
 		}
 		p.commit = &cp
 	}
-	values := worktree.HookVars(main, w, "", a.env.GOOS)
+	values := hooks.withState(w, worktree.HookVars(main, w, "", a.env.GOOS), hook.PreMerge, hook.PostMerge)
 	values["target"] = target
 	if p.pre, err = hooks.plan(hook.PreMerge, values, w.Path); err != nil {
 		return p, err

@@ -62,7 +62,7 @@ func TestListRowsState(t *testing.T) {
 	for _, h := range rows[0][1:] {
 		headers = append(headers, h.text)
 	}
-	if got := fmt.Sprint(headers); got != "[NAME BRANCH CHANGES BASE UPSTREAM DIFF HEAD AGE STATE PATH SUBJECT]" {
+	if got := fmt.Sprint(headers); got != "[NAME BRANCH MARK CHANGES BASE UPSTREAM DIFF HEAD AGE STATE PATH SUBJECT]" {
 		t.Errorf("headers with --full: %s", got)
 	}
 }

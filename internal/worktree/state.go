@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jMautone/worktree-manager/internal/session"
 )
 
 // Changes counts the uncommitted changes of a worktree, as git status lists
@@ -61,6 +63,10 @@ type State struct {
 	Operation   string // "rebase", "merge", "cherry-pick", "revert" or ""
 	Integration Integration
 	Diff        *Diff // only with --full
+	// Session is the worktree's record (the branch-state capability): its
+	// marker and variables. nil when the record could not be read, or was
+	// not read.
+	Session *session.State
 }
 
 // Diff is the lines added and deleted by the branch's own commits.

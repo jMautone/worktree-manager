@@ -183,7 +183,7 @@ func (a *app) planStep(ctx context.Context, kind worktree.StepKind, target strin
 		if err := hooks.check(hook.PreMerge, hook.PostMerge); err != nil {
 			return p, err
 		}
-		values := worktree.HookVars(c.main, c.w, "", a.env.GOOS)
+		values := hooks.withState(c.w, worktree.HookVars(c.main, c.w, "", a.env.GOOS), hook.PreMerge, hook.PostMerge)
 		values["target"] = c.target
 		if p.pre, err = hooks.plan(hook.PreMerge, values, c.w.Path); err != nil {
 			return p, err
@@ -236,7 +236,7 @@ func (a *app) planCommit(ctx context.Context, hooks *hookPlanner, c closing, s w
 			cp.initial = worktree.SquashMessage(c.w.Branch, msgs)
 		}
 	}
-	values := worktree.HookVars(c.main, c.w, "", a.env.GOOS)
+	values := hooks.withState(c.w, worktree.HookVars(c.main, c.w, "", a.env.GOOS), hook.PreCommit, hook.PostCommit)
 	var err error
 	if cp.pre, err = hooks.plan(hook.PreCommit, values, c.w.Path); err != nil {
 		return cp, err
