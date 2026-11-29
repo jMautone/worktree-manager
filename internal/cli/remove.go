@@ -180,7 +180,7 @@ func (a *app) planRemoveOf(ctx context.Context, res resolved, cfg *config.Config
 	// directory is already gone; post-remove, once it is gone, in the main
 	// worktree.
 	hooks := &hookPlanner{a: a, ctx: ctx, cfg: cfg, noHooks: f.noHooks, gitDir: main.Path}
-	values := worktree.HookVars(main, w, "", a.env.GOOS)
+	values := hooks.withState(w, worktree.HookVars(main, w, "", a.env.GOOS), hook.PreRemove, hook.PostRemove)
 	preDir := main.Path
 	if info, err := os.Stat(w.Path); err == nil && info.IsDir() {
 		preDir = w.Path

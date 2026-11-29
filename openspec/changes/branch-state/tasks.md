@@ -30,8 +30,8 @@ Los tests in-process corren contra repos git reales en directorios temporales, c
 
 ## 5. Hooks (`hooks`)
 
-- [ ] 5.1 Pasar `hook.Vars` a `template.Vars` y validar la config con `ParseVars` según D5. Verificar con un test in-process "Invalid variable name" y los tests existentes de config y hooks en verde.
-- [ ] 5.2 Sumar `a.stateVars` a los valores de los hooks en `cd`, `create`, `merge`, `remove` y `step` según D6. Verificar con tests in-process "Marker and variable in a hook", "Variable not set", "Values after the archive" y un registro ilegible que avisa y deja correr el hook.
+- [x] 5.1 Pasar `hook.Vars` a `template.Vars` y validar la config con `ParseVars` según D5. Verificar con un test in-process "Invalid variable name" y los tests existentes de config y hooks en verde.
+- [x] 5.2 Sumar `a.stateVars` a los valores de los hooks en `cd`, `create`, `merge`, `remove` y `step` según D6. Verificar con tests in-process "Marker and variable in a hook", "Variable not set", "Values after the archive" y un registro ilegible que avisa y deja correr el hook.
 
 ## 6. Ciclo de vida (`remove-worktree`, `create-worktree`)
 
