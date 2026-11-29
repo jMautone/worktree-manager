@@ -41,9 +41,9 @@ Los tests in-process corren contra repos git reales en directorios temporales, c
 
 ## 7. Docs e integración
 
-- [ ] 7.1 Actualizar `docs/design/product.md` §4 (la fila de `wt mark` / `wt var` con la forma final: `wt mark <name> [<text>] [--clear]`, `wt var <name> [<k>[=<v>]...] [--unset <k>]`) y la lista de comandos de `README.md`. Verificar con `grep -n "wt mark\|wt var" docs/design/product.md README.md`.
-- [ ] 7.2 Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows`), `go test -race ./...`, `openspec validate --all --strict` (CLI 1.13.0) y la cross-compilación de los 5 targets de `.goreleaser.yaml`. Verificar que gofmt no imprime nada y que no hay fallos nuevos.
-- [ ] 7.3 Integrar el change:
+- [x] 7.1 Actualizar `docs/design/product.md` §4 (la fila de `wt mark` / `wt var` con la forma final: `wt mark <name> [<text>] [--clear]`, `wt var <name> [<k>[=<v>]...] [--unset <k>]`) y la lista de comandos de `README.md`. Verificar con `grep -n "wt mark\|wt var" docs/design/product.md README.md`.
+- [x] 7.2 _(Corrido en Linux: gofmt, vet (también con `GOOS=windows`), `go test -race`, validate 1.13.0 sin fallos y la cross-compilación. macOS y Windows los cubre el CI.)_ Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows`), `go test -race ./...`, `openspec validate --all --strict` (CLI 1.13.0) y la cross-compilación de los 5 targets de `.goreleaser.yaml`. Verificar que gofmt no imprime nada y que no hay fallos nuevos.
+- [x] 7.3 _(El PR #38 ya tiene el título.)_ Integrar el change:
   - Sumar en `## [Unreleased]` de `CHANGELOG.md`, en *Added*: `wt mark` y `wt var`, la columna `MARK` de `wt list`, los campos `marker` y `vars` de `wt.list.v1`, y las variables `{marker}` y `{var.<key>}` de los hooks; en *Changed*: que `wt remove`, `wt merge`, `wt prune` y `wt create` archivan el estado del worktree.
   - Abrir el PR titulado `feat(branch-state): add wt mark and wt var [v0.4.0-alpha.3]`.
 

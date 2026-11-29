@@ -43,6 +43,18 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   compared with the base, and `SUBJECT`, the subject of the last commit.
 - `wt.list.v1` gains `changes`, `base`, `upstream`, `last_commit`,
   `operation`, `integration` and, with `--full`, `diff`.
+- `wt mark <target> [<text>] [--clear]` sets, prints or clears a worktree's
+  marker, a line of free text such as `🤖 refactor`, and
+  `wt var <target> [<key>[=<value>]...] [--unset <key>]` lists, prints,
+  sets and unsets its `key=value` variables. Both keep the state per
+  worktree, in `<git-common-dir>/wt/sessions/<id>/session.toml` (schema
+  `wt.session.v1`), never inside the worktree, and keep the keys a newer
+  `wt` writes there. With `--json`, the schemas `wt.mark.v1` and
+  `wt.var.v1`.
+- `wt list` shows the marker in a `MARK` column after `BRANCH`, measuring
+  emoji as two columns, and `wt.list.v1` gains `marker` and `vars`.
+- Hook commands can use `{marker}` and `{var.<key>}`, the state of the
+  worktree of their event when the command started.
 
 ### Changed
 
@@ -52,6 +64,11 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 - `wt remove` deletes a branch integrated into the base, such as one
   squash-merged on a forge, without `-D`; it kept it before. Telling needs
   git 2.38: with an older git, `wt` warns and such a branch is kept.
+- `wt remove`, and `wt merge` when it removes the worktree, archive the
+  worktree's marker and variables in `<git-common-dir>/wt/archive/`.
+  `wt prune` archives those of the worktrees it prunes and of worktrees
+  removed with git, and `wt create` those an earlier worktree with the same
+  id left, so a new worktree starts without state.
 
 ## [0.3.0] — 2026-11-28
 

@@ -49,6 +49,9 @@ and -D never removes a worktree with modified or untracked files.
 When the shell is inside the worktree, it ends up in the main worktree,
 through the wt shell function (see "wt shell init --help").
 
+The worktree's marker and variables ("wt mark", "wt var") are archived
+under the repository's .git/wt/archive.
+
 Hooks: wt remove runs the commands of pre-remove in the worktree, and waits
 for them, before it removes anything; when one fails, nothing is removed
 and wt exits with 7. Once the worktree is removed, it starts those of
