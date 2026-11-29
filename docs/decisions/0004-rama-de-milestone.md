@@ -45,7 +45,7 @@ macOS y Windows corren una vez por milestone, en el PR de `release/vX.Y.0`, más
 
 - Mergear a `mN` no publica nada.
 - Un final ya no necesita una alpha antes: los changes del milestone llegan juntos en el PR que lo cierra. El resto de 0002 no cambia: los finales en orden, las alphas de `fix/` en `main`, el minor abierto.
-- Las alphas de M4 ya publicadas (`v0.4.0-alpha.1` y `.2`) quedan como están. M4 pasa a este flujo desde `branch-state`.
+- Las alphas de M4 ya publicadas (`v0.4.0-alpha.1` a `.3`) quedan como están. M4 pasa a este flujo desde `picker`: `m4` se creó desde `main` después de `branch-state`.
 
 ### `relcheck`
 
