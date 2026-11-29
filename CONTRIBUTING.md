@@ -183,6 +183,11 @@ git switch main && git pull
 git switch -c mN && git push -u origin mN
 ```
 
+The `milestone-branches` ruleset protects every `mN`: pull request with squash
+only, no force-push, and the checks of [CI](#ci). It is defined in
+[.github/rulesets/milestone-branches.json](.github/rulesets/milestone-branches.json)
+and loaded once in the repository settings.
+
 ### Steps
 
 1. **Branch** from an up-to-date milestone branch. The branch name is the

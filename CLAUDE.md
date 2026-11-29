@@ -24,9 +24,15 @@ mN -> release/vX.Y.0 -> PR into main (full CI matrix) -> squash merge
 
 - Never commit to `main` or to a milestone branch `mN`. Pick the branch
   prefix from `CONTRIBUTING.md`.
-- A change's pull request goes into its milestone branch (`v0.4/` into `m4`),
-  with no version in the title. Only `release/vX.Y.0`, fixes and work outside
-  the milestone go to `main`. See `docs/decisions/0004-rama-de-milestone.md`.
+- This holds for every milestone, not only M4. `N` is the milestone that
+  ships as `X.Y` (table in `CONTRIBUTING.md`, Versions): `v0.4/` goes into
+  `m4`, `v1.0/` into `m5`, `v1.1/` into `m6`.
+- A change branches from its milestone branch and its pull request goes back
+  into it, with no version in the title. If `mN` does not exist yet when the
+  milestone's first change starts, create it from an up-to-date `main` and
+  push it. Only `release/vX.Y.0` (cut from `mN` when the milestone is done),
+  fixes of published code and work outside the milestone go to `main`. See
+  `docs/decisions/0004-rama-de-milestone.md`.
 - After `/opsx:propose`, stop and wait for the author to approve the
   artifacts. Do not start `/opsx:apply` on your own.
 - Archive in the change's own pull request, before the merge, always syncing

@@ -59,7 +59,7 @@ macOS y Windows corren una vez por milestone, en el PR de `release/vX.Y.0`, más
 
 ### Protecciones
 
-`mN` no hereda el ruleset de `main`. Se recomienda un ruleset `milestone-branches` para `m*`: sin borrar ni force-push mientras dure el milestone, PR obligatorio, y los checks `test (ubuntu-latest)`, `cross-build` y `pr-conventions`. Lo configura el autor desde los settings del repo.
+`mN` no hereda el ruleset de `main`. El ruleset `milestone-branches` cubre `m*` (sin `main`): sin borrar ni force-push, historia lineal, PR con solo squash, y los checks `test (ubuntu-latest)`, `cross-build` y `pr-conventions`, sin exigir la rama al día porque mergear a `mN` no toma versiones. Los admins lo pueden saltear, para borrar `mN` al cerrar el milestone. Está en [`.github/rulesets/milestone-branches.json`](../../.github/rulesets/milestone-branches.json) y se carga una sola vez, desde *Settings → Rules → Rulesets → New ruleset → Import a ruleset*, o con `gh api -X POST repos/<owner>/<repo>/rulesets --input .github/rulesets/milestone-branches.json`. El ruleset `main` no cambia: los PR a `main` siguen corriendo los tres `test`.
 
 ## Consecuencias
 
