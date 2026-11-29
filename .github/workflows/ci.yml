@@ -1,10 +1,21 @@
 name: CI
 
+# Every pull request runs once, on its pull_request event: work branches are
+# not in the push trigger. A pull request into a milestone branch (mN, ADR
+# 0004) tests on Linux only; one into main, and every push to main, test on
+# the three OSes. macOS and Windows run once per milestone, when its release
+# branch merges, instead of once per change.
 on:
   push:
-    branches: [main, "v*/**", "fix/**", "release/**"]
-  pull_request:
     branches: [main]
+  pull_request:
+    branches: [main, "m[0-9]+"]
+
+# A new push to a pull request cancels its run in progress. Runs on main are
+# never cancelled: each one checks its own commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -18,24 +29,20 @@ env:
 
 jobs:
   # macOS and Windows are both first-class targets (see docs/design/product.md).
-  # A change is not done if its tests only run on one OS.
+  # A milestone does not close if its tests only ran on one OS: main gets the
+  # three, a milestone branch only Linux (cross-build still compiles every
+  # target). The job names do not change: the three are required on main.
+  #
+  # `shells` lists the shells the shell-integration tests must run in. A shell
+  # listed that is missing fails the tests instead of skipping them. On
+  # Windows only PowerShell is supported.
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
-        # The shells the shell-integration tests must run in. A shell listed
-        # here that is missing fails the tests instead of skipping them. On
-        # Windows only PowerShell is supported.
-        include:
-          - os: macos-latest
-            shells: zsh,bash,fish,pwsh
-          - os: ubuntu-latest
-            shells: zsh,bash,fish,pwsh
-          - os: windows-latest
-            shells: pwsh
+        include: ${{ fromJSON((github.event_name == 'push' || github.base_ref == 'main') && '[{"os":"macos-latest","shells":"zsh,bash,fish,pwsh"},{"os":"windows-latest","shells":"pwsh"},{"os":"ubuntu-latest","shells":"zsh,bash,fish,pwsh"}]' || '[{"os":"ubuntu-latest","shells":"zsh,bash,fish,pwsh"}]') }}
     env:
       WT_TEST_SHELLS: ${{ matrix.shells }}
     steps:

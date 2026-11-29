@@ -17,11 +17,16 @@ Go rewrite of an earlier PowerShell tool, which is retired.
 Every change to what `wt` does is an OpenSpec change, on its own branch:
 
 ```
-vX.Y/<change> -> /opsx:propose -> author approves -> /opsx:apply
-  -> CHANGELOG + PR -> /opsx:archive (same PR) -> squash merge
+vX.Y/<change> (from mN) -> /opsx:propose -> author approves -> /opsx:apply
+  -> CHANGELOG + PR into mN -> /opsx:archive (same PR) -> squash merge into mN
+mN -> release/vX.Y.0 -> PR into main (full CI matrix) -> squash merge
 ```
 
-- Never commit to `main`. Pick the branch prefix from `CONTRIBUTING.md`.
+- Never commit to `main` or to a milestone branch `mN`. Pick the branch
+  prefix from `CONTRIBUTING.md`.
+- A change's pull request goes into its milestone branch (`v0.4/` into `m4`),
+  with no version in the title. Only `release/vX.Y.0`, fixes and work outside
+  the milestone go to `main`. See `docs/decisions/0004-rama-de-milestone.md`.
 - After `/opsx:propose`, stop and wait for the author to approve the
   artifacts. Do not start `/opsx:apply` on your own.
 - Archive in the change's own pull request, before the merge, always syncing
@@ -31,8 +36,9 @@ vX.Y/<change> -> /opsx:propose -> author approves -> /opsx:apply
 
 ## Checks
 
-The CI runs these on macOS, Windows and Linux; run them on macOS before
-closing a task:
+The CI runs these on Linux for pull requests into `mN`, and on macOS, Windows
+and Linux for pull requests into `main`; run them on macOS before closing a
+task:
 
 ```sh
 gofmt -l .
@@ -41,7 +47,9 @@ go test -race ./...
 openspec validate --all --strict
 ```
 
-Tasks marked **[Windows]** cannot be closed from macOS alone.
+Tasks marked **[Windows]** cannot be closed from macOS alone. Pull requests
+into `mN` do not run the Windows job: until the milestone's release pull
+request, `cross-build` is the only check that covers Windows.
 
 ## Language
 

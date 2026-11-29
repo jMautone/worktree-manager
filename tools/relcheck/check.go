@@ -12,9 +12,10 @@ type Facts struct {
 	ChangelogSection bool      // ReleaseBranch: CHANGELOG.md has a non-empty "## [X.Y.0]" section
 }
 
-// CheckPR validates a pull request against ADR 0002. It returns the version
-// the merge publishes (nil if none), or every violation found.
-func CheckPR(b Branch, t Title, f Facts) (*Version, []error) {
+// CheckPR validates a pull request that merges into the target branch,
+// against ADR 0002 and ADR 0004. It returns the version the merge publishes
+// (nil if none), or every violation found.
+func CheckPR(b Branch, t Title, into Target, f Facts) (*Version, []error) {
 	var errs []error
 	fail := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
 
@@ -43,18 +44,32 @@ func CheckPR(b Branch, t Title, f Facts) (*Version, []error) {
 		}
 	}
 
+	// Where each branch may merge. A change merges into its milestone branch;
+	// release/ and dependabot/ only into main.
 	switch {
-	case !b.Publishes() && t.Version != nil:
+	case b.Kind == ChangeBranch && into == Main:
+		if mt, err := MilestoneTarget(b.Minor); err == nil {
+			fail("a v%s/ branch merges into the milestone branch %s, not main", b.Minor, mt)
+		} else {
+			errs = append(errs, err)
+		}
+	case b.Kind == ChangeBranch && into.Minor() != b.Minor:
+		fail("a v%s/ branch cannot merge into %s, the branch of %s", b.Minor, into, into.Minor())
+	case (b.Kind == ReleaseBranch || b.Kind == DependabotBranch) && into != Main:
+		fail("this branch merges into main, not %s", into)
+	}
+
+	publishes := into == Main && b.Publishes()
+	switch {
+	case into != Main && t.Version != nil:
+		fail("merging into %s publishes nothing; remove the version suffix [%s]", into, t.Version)
+	case !publishes && t.Version != nil:
 		fail("this branch does not publish; remove the version suffix [%s]", t.Version)
-	case b.Publishes() && t.Version == nil:
+	case publishes && t.Version == nil:
 		fail("this branch publishes; end the title with \" [%s]\"", suggestion(b, f.Published))
-	case b.Publishes():
+	case publishes:
 		v := *t.Version
 		switch b.Kind {
-		case ChangeBranch:
-			if !v.IsAlpha() || v.MinorOf() != b.Minor {
-				fail("a v%s/ branch publishes an alpha of %s, not %s", b.Minor, b.Minor, v)
-			}
 		case FixBranch:
 			if !v.IsAlpha() {
 				fail("a fix/ branch publishes an alpha, not %s", v)

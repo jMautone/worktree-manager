@@ -11,8 +11,8 @@ import (
 type BranchKind int
 
 const (
-	ChangeBranch     BranchKind = iota // vX.Y/<change>: publishes an alpha
-	FixBranch                          // fix/<slug>: publishes an alpha
+	ChangeBranch     BranchKind = iota // vX.Y/<change>: merges into its milestone branch, publishes nothing
+	FixBranch                          // fix/<slug>: publishes an alpha when it merges into main
 	ReleaseBranch                      // release/vX.Y.0: publishes a final
 	PlainBranch                        // chore|docs|ci|refactor|test/<slug>: publishes nothing
 	DependabotBranch                   // dependabot/**: publishes nothing
@@ -27,9 +27,10 @@ type Branch struct {
 	Release Version // ReleaseBranch: the final it publishes
 }
 
-// Publishes reports whether merging the branch publishes a version.
+// Publishes reports whether merging the branch into main publishes a
+// version. Nothing merged into a milestone branch publishes (ADR 0004).
 func (b Branch) Publishes() bool {
-	return b.Kind == ChangeBranch || b.Kind == FixBranch || b.Kind == ReleaseBranch
+	return b.Kind == FixBranch || b.Kind == ReleaseBranch
 }
 
 var (

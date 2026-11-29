@@ -72,9 +72,12 @@ context: |
   - **Idioma de OpenSpec**: `proposal.md`, `design.md` y `tasks.md` en espanol;
     las specs (delta y `openspec/specs/`) en INGLES, porque son el contrato
     publico que queda en el repo.
-  - **Flujo de un change**: rama `vX.Y/<change>` -> propose -> aprobacion del
-    autor -> apply -> PR -> archive en el mismo PR -> squash merge. El detalle
-    esta en `CONTRIBUTING.md`, seccion "Working on an OpenSpec change".
+  - **Flujo de un change**: rama `vX.Y/<change>` desde la rama del milestone
+    `mN` -> propose -> aprobacion del autor -> apply -> PR a `mN` -> archive
+    en el mismo PR -> squash merge a `mN`. El milestone llega a `main` en un
+    solo PR, `release/vX.Y.0`. El detalle esta en `CONTRIBUTING.md`, seccion
+    "Working on an OpenSpec change", y en
+    `docs/decisions/0004-rama-de-milestone.md`.
 
   # Tests
 
@@ -104,7 +107,7 @@ rules:
     - 'Cada tarea incluye su test. Una tarea sin test no está terminada.'
     - 'Ninguna tarea deja main sin compilar ni con tests rojos.'
     - 'Marcá las tareas que requieren verificación manual en Windows y no se pueden cerrar solo desde macOS.'
-    - 'La última tarea integra el change: suma sus líneas bajo [Unreleased] en CHANGELOG.md y abre el PR con el título <type>(<change>): <summary> [vX.Y.0-alpha.N] (ver CONTRIBUTING.md).'
+    - 'La última tarea integra el change: suma sus líneas bajo [Unreleased] en CHANGELOG.md y abre el PR hacia la rama del milestone (mN), con el título <type>(<change>): <summary>, sin versión (ver CONTRIBUTING.md).'
     - 'El archive no es una tarea: se hace después de la última, en el mismo PR, porque exige todas las tareas tildadas.'
 
 operations:

@@ -5,7 +5,8 @@ import (
 	"testing"
 )
 
-func checkPR(t *testing.T, branch, title string, f Facts) (*Version, []error) {
+// checkPR checks a pull request from branch into into ("main" or "mN").
+func checkPR(t *testing.T, branch, title, into string, f Facts) (*Version, []error) {
 	t.Helper()
 	b, err := ParseBranch(branch)
 	if err != nil {
@@ -15,29 +16,43 @@ func checkPR(t *testing.T, branch, title string, f Facts) (*Version, []error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return CheckPR(b, ti, f)
+	target, err := ParseTarget(into)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return CheckPR(b, ti, target, f)
 }
 
 func TestCheckPRValid(t *testing.T) {
 	alpha1 := mustVersions(t, "v0.1.0-alpha.1")
+	alpha2 := mustVersions(t, "v0.4.0-alpha.1", "v0.4.0-alpha.2")
 	cases := []struct {
-		branch, title string
-		facts         Facts
-		publishes     string // empty means nothing
+		branch, title, into string
+		facts               Facts
+		publishes           string // empty means nothing
 	}{
-		{"v0.1/walking-skeleton", "feat(walking-skeleton): add wt list [v0.1.0-alpha.1]",
-			Facts{ChangeExists: true}, "v0.1.0-alpha.1"},
-		{"fix/list-sort-order", "fix(list): sort names case-insensitively [v0.1.0-alpha.2]",
-			Facts{Published: alpha1}, "v0.1.0-alpha.2"},
-		{"release/v0.1.0", "chore(release): close M1 [v0.1.0]",
-			Facts{Published: alpha1, ChangelogSection: true}, "v0.1.0"},
-		{"ci/release-conventions", "ci(release): add branch, title and release conventions",
+		{"v0.4/branch-state", "feat(branch-state): add wt mark and wt var", "m4",
+			Facts{ChangeExists: true, Published: alpha2}, ""},
+		{"v1.0/doctor", "feat(doctor): add wt doctor", "m5",
+			Facts{ChangeExists: true}, ""},
+		{"fix/mark-width", "fix(list): measure the marker width", "m4",
+			Facts{Published: alpha2}, ""},
+		{"docs/picker-notes", "docs(picker): note the filter keys", "m4",
 			Facts{}, ""},
-		{"dependabot/go_modules/golang.org/x/sys-0.49.0", "chore(deps): bump golang.org/x/sys from 0.48.0 to 0.49.0",
+		{"fix/list-sort-order", "fix(list): sort names case-insensitively [v0.1.0-alpha.2]", "main",
+			Facts{Published: alpha1}, "v0.1.0-alpha.2"},
+		{"release/v0.1.0", "chore(release): close M1 [v0.1.0]", "main",
+			Facts{Published: alpha1, ChangelogSection: true}, "v0.1.0"},
+		// A milestone whose changes all went through its branch has no alpha.
+		{"release/v1.0.0", "chore(release): close M5 [v1.0.0]", "main",
+			Facts{Published: mustVersions(t, "v0.4.0-alpha.1", "v0.4.0"), ChangelogSection: true}, "v1.0.0"},
+		{"ci/release-conventions", "ci(release): add branch, title and release conventions", "main",
+			Facts{}, ""},
+		{"dependabot/go_modules/golang.org/x/sys-0.49.0", "chore(deps): bump golang.org/x/sys from 0.48.0 to 0.49.0", "main",
 			Facts{Published: alpha1}, ""},
 	}
 	for _, c := range cases {
-		v, errs := checkPR(t, c.branch, c.title, c.facts)
+		v, errs := checkPR(t, c.branch, c.title, c.into, c.facts)
 		if len(errs) > 0 {
 			t.Errorf("%s / %s: unexpected errors %v", c.branch, c.title, errs)
 			continue
@@ -55,46 +70,50 @@ func TestCheckPRValid(t *testing.T) {
 func TestCheckPRInvalid(t *testing.T) {
 	alpha1 := mustVersions(t, "v0.1.0-alpha.1")
 	cases := []struct {
-		branch, title string
-		facts         Facts
-		want          string
+		branch, title, into string
+		facts               Facts
+		want                string
 	}{
-		{"v0.1/walking-skeleton", "feat(list): add wt list [v0.1.0-alpha.1]",
+		{"v0.1/walking-skeleton", "feat(list): add wt list", "m1",
 			Facts{ChangeExists: true}, `must be the change name "walking-skeleton"`},
-		{"v0.1/walking-skeleton", "feat(walking-skeleton): add wt list [v0.1.0-alpha.1]",
+		{"v0.1/walking-skeleton", "feat(walking-skeleton): add wt list", "m1",
 			Facts{}, "does not exist, archived or not"},
-		{"v0.1/walking-skeleton", "feat(walking-skeleton): add wt list",
-			Facts{ChangeExists: true}, `end the title with " [v0.1.0-alpha.1]"`},
-		{"v0.1/shell-integration", "feat(shell-integration): add wt cd [v0.1.0-alpha.2]",
-			Facts{ChangeExists: true}, "next alpha of 0.1 is v0.1.0-alpha.1"},
-		{"v0.2/workspace-discovery", "feat(workspace-discovery): find repos [v0.2.0-alpha.1]",
-			Facts{ChangeExists: true, Published: alpha1}, "open minor is 0.1"},
-		{"v0.1/walking-skeleton", "feat(walking-skeleton): add wt list [v0.2.0-alpha.1]",
-			Facts{ChangeExists: true}, "publishes an alpha of 0.1"},
-		{"v0.1/walking-skeleton", "feat(walking-skeleton): add wt list [v0.1.0]",
-			Facts{ChangeExists: true, Published: alpha1}, "publishes an alpha of 0.1"},
+		{"v0.4/branch-state", "feat(branch-state): add wt mark [v0.4.0-alpha.3]", "m4",
+			Facts{ChangeExists: true}, "merging into m4 publishes nothing; remove the version suffix [v0.4.0-alpha.3]"},
+		{"v0.4/branch-state", "feat(branch-state): add wt mark", "main",
+			Facts{ChangeExists: true}, "a v0.4/ branch merges into the milestone branch m4, not main"},
+		{"v0.4/branch-state", "feat(branch-state): add wt mark", "m5",
+			Facts{ChangeExists: true}, "a v0.4/ branch cannot merge into m5, the branch of 1.0"},
+		{"fix/list-sort-order", "fix(list): sort names [v0.4.0-alpha.3]", "m4",
+			Facts{Published: alpha1}, "merging into m4 publishes nothing"},
+		{"release/v0.4.0", "chore(release): close M4 [v0.4.0]", "m4",
+			Facts{ChangelogSection: true}, "this branch merges into main, not m4"},
+		{"dependabot/github_actions/actions/checkout-7", "chore(ci): bump actions/checkout", "m4",
+			Facts{}, "this branch merges into main, not m4"},
+		{"fix/list-sort-order", "fix(list): sort names", "main",
+			Facts{Published: alpha1}, `end the title with " [v0.1.0-alpha.2]"`},
 		// Two PRs took the same alpha; the second must update its title.
-		{"v0.1/shell-integration", "feat(shell-integration): add wt cd [v0.1.0-alpha.1]",
-			Facts{ChangeExists: true, Published: alpha1}, "already published"},
-		{"fix/list-sort-order", "feat(list): sort names [v0.1.0-alpha.2]",
+		{"fix/list-sort-order", "fix(list): sort names [v0.1.0-alpha.1]", "main",
+			Facts{Published: alpha1}, "already published"},
+		{"fix/list-sort-order", "feat(list): sort names [v0.1.0-alpha.2]", "main",
 			Facts{Published: alpha1}, "needs type fix"},
-		{"fix/list-sort-order", "fix(list): sort names [v0.1.0]",
+		{"fix/list-sort-order", "fix(list): sort names [v0.1.0]", "main",
 			Facts{Published: alpha1}, "publishes an alpha, not v0.1.0"},
-		{"release/v0.1.0", "chore(release): close M1 [v0.1.0]",
+		{"release/v0.1.0", "chore(release): close M1 [v0.1.0]", "main",
 			Facts{Published: alpha1}, `no "## [0.1.0]" section`},
-		{"release/v0.1.0", "chore(release): close M1 [v0.1.0]",
-			Facts{ChangelogSection: true}, "at least one alpha"},
-		{"release/v0.1.0", "feat(release): close M1 [v0.1.0]",
+		{"release/v0.2.0", "chore(release): close M2 [v0.2.0]", "main",
+			Facts{Published: alpha1, ChangelogSection: true}, "open minor is 0.1"},
+		{"release/v0.1.0", "feat(release): close M1 [v0.1.0]", "main",
 			Facts{Published: alpha1, ChangelogSection: true}, "needs chore(release)"},
-		{"ci/release-conventions", "ci(release): add conventions [v0.1.0-alpha.1]",
+		{"ci/release-conventions", "ci(release): add conventions [v0.1.0-alpha.1]", "main",
 			Facts{}, "does not publish; remove the version suffix"},
-		{"ci/release-conventions", "docs(release): add conventions",
+		{"ci/release-conventions", "docs(release): add conventions", "main",
 			Facts{}, "needs type ci"},
-		{"dependabot/github_actions/actions/checkout-7", "chore(ci): bump actions/checkout [v0.1.0-alpha.2]",
+		{"dependabot/github_actions/actions/checkout-7", "chore(ci): bump actions/checkout [v0.1.0-alpha.2]", "main",
 			Facts{Published: alpha1}, "does not publish"},
 	}
 	for _, c := range cases {
-		v, errs := checkPR(t, c.branch, c.title, c.facts)
+		v, errs := checkPR(t, c.branch, c.title, c.into, c.facts)
 		if v != nil {
 			t.Errorf("%s / %s: publishes %s despite errors", c.branch, c.title, v)
 		}
@@ -103,14 +122,14 @@ func TestCheckPRInvalid(t *testing.T) {
 			msgs = append(msgs, e.Error())
 		}
 		if all := strings.Join(msgs, "\n"); !strings.Contains(all, c.want) {
-			t.Errorf("%s / %s: errors %q, want one containing %q", c.branch, c.title, all, c.want)
+			t.Errorf("%s / %s -> %s: errors %q, want one containing %q", c.branch, c.title, c.into, all, c.want)
 		}
 	}
 }
 
 func TestCheckPRReportsEveryViolation(t *testing.T) {
-	_, errs := checkPR(t, "v0.1/walking-skeleton", "docs(list): add wt list", Facts{})
-	if len(errs) != 3 { // wrong scope, missing change, missing version
+	_, errs := checkPR(t, "v0.1/walking-skeleton", "docs(list): add wt list [v0.1.0-alpha.1]", "main", Facts{})
+	if len(errs) != 4 { // wrong scope, missing change, wrong target, version suffix
 		t.Errorf("got %d errors, want 3: %v", len(errs), errs)
 	}
 }

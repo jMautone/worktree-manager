@@ -111,7 +111,8 @@ func TestNextCheck(t *testing.T) {
 		{"v0.1.0-alpha.3", []string{"v0.1.0-alpha.1"}, "next alpha of 0.1 is v0.1.0-alpha.2"},
 		{"v0.2.0-alpha.1", []string{"v0.1.0-alpha.1"}, "open minor is 0.1"},
 		{"v0.1.0-alpha.2", []string{"v0.1.0-alpha.1", "v0.1.0"}, "open minor is 0.2"},
-		{"v0.1.0", nil, "at least one alpha"},
+		{"v0.1.0", nil, ""},
+		{"v1.0.0", []string{"v0.4.0-alpha.2", "v0.4.0"}, ""},
 		{"v0.1.1", []string{"v0.1.0-alpha.1", "v0.1.0"}, "vX.Y.x branch"},
 		{"v0.5.0-alpha.1", []string{"v0.4.0-alpha.1", "v0.4.0"}, "open minor is 1.0"},
 	}
