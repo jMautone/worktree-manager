@@ -72,3 +72,9 @@ func toMarkerJSON(m *session.Marker) *markerJSON {
 	}
 	return &markerJSON{Text: m.Text, Source: m.Source, Time: m.Time.UTC().Format(time.RFC3339)}
 }
+
+// recordWarning is the warning about the unreadable record of w, for a
+// command that reads the state of many worktrees or a hook's values.
+func recordWarning(w worktree.Worktree, err error) string {
+	return fmt.Sprintf("ignoring the state of worktree %s: %s", w.Name, err)
+}

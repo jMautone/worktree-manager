@@ -138,7 +138,7 @@ Una expresión `{var.ticket}` vale si `var.` es un prefijo declarado y `ticket` 
 - `worktreeJSON` suma `marker` (puntero) y `vars` (mapa; `nil` → `null` solo si el registro es ilegible, `{}` si no hay).
 - `renderTable` mide con `runewidth.Condition{EastAsianWidth: false}.StringWidth`, una condición fija y no `runewidth.DefaultCondition`, que mira `LANG`/`LC_ALL` y en un locale CJK contaría las flechas `↑↓⇡⇣` (ancho ambiguo) como 2. El test de alineación existente con flechas sigue igual; se suma uno con emoji, ZWJ (`👩‍💻`) y selector de variación (`⏸️`).
 
-**Dependencia nueva**: `github.com/mattn/go-runewidth` (y su dependencia `github.com/rivo/uniseg`, para clusters de grafemas). Es la que trae `bubbletea`/`lipgloss` en `picker`, así que no suma nada que ese change no fuera a traer.
+**Dependencia nueva**: `github.com/mattn/go-runewidth` v0.0.31 (y su dependencia `github.com/clipperhouse/uax29/v2`, para clusters de grafemas). Es de la familia que trae `bubbletea`/`lipgloss` en `picker`. runewidth cuenta como 1 un carácter de presentación texto seguido de `U+FE0F` (`⏸️`, `✂️`), que las terminales muestran como emoji: `textWidth` le suma esa columna.
 
 Alternativa descartada: una tabla propia de rangos de emoji; es una fuente de bugs de Unicode que esa librería ya resuelve y mantiene.
 

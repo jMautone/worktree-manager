@@ -24,9 +24,9 @@ Los tests in-process corren contra repos git reales en directorios temporales, c
 
 ## 4. `wt list` (`list-worktrees`)
 
-- [ ] 4.1 Cambiar `renderTable` a `runewidth` con la condición fija de D7, registrando la dependencia en `go.mod`. Verificar con el test "Alignment with color" existente en verde, un test nuevo "Alignment with an emoji" con `🤖`, `👩‍💻` y `⏸️`, y uno que corre con `LANG=ja_JP.UTF-8` y las flechas siguen alineadas.
-- [ ] 4.2 Sumar la columna `MARK`, la lectura de los registros en `a.readStates` y los campos `marker` y `vars` de `wt.list.v1` según D7. Verificar con tests in-process "Header", "Marked worktree", "Marker in every repository", "Unreadable record in the table", "Branch state as JSON", y los tests existentes de `wt list` en verde.
-- [ ] 4.3 Actualizar el help de `wt list` (la columna `MARK`). Verificar con el test de help existente.
+- [x] 4.1 Cambiar `renderTable` a `runewidth` con la condición fija de D7, registrando la dependencia en `go.mod`. Verificar con el test "Alignment with color" existente en verde, un test nuevo "Alignment with an emoji" con `🤖`, `👩‍💻` y `⏸️`, y uno que corre con `LANG=ja_JP.UTF-8` y las flechas siguen alineadas.
+- [x] 4.2 Sumar la columna `MARK`, la lectura de los registros en `a.readStates` y los campos `marker` y `vars` de `wt.list.v1` según D7. Verificar con tests in-process "Header", "Marked worktree", "Marker in every repository", "Unreadable record in the table", "Branch state as JSON", y los tests existentes de `wt list` en verde.
+- [x] 4.3 Actualizar el help de `wt list` (la columna `MARK`). Verificar con el test de help existente.
 
 ## 5. Hooks (`hooks`)
 
