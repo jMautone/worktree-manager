@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// checkPR checks a pull request from branch into into ("main" or "mN").
+// checkPR checks a pull request from branch into into ("main" or "mN/<slug>").
 func checkPR(t *testing.T, branch, title, into string, f Facts) (*Version, []error) {
 	t.Helper()
 	b, err := ParseBranch(branch)
@@ -31,13 +31,13 @@ func TestCheckPRValid(t *testing.T) {
 		facts               Facts
 		publishes           string // empty means nothing
 	}{
-		{"v0.4/branch-state", "feat(branch-state): add wt mark and wt var", "m4",
+		{"v0.4/branch-state", "feat(branch-state): add wt mark and wt var", "m4/session-state",
 			Facts{ChangeExists: true, Published: alpha2}, ""},
-		{"v1.0/doctor", "feat(doctor): add wt doctor", "m5",
+		{"v1.0/doctor", "feat(doctor): add wt doctor", "m5/sessions",
 			Facts{ChangeExists: true}, ""},
-		{"fix/mark-width", "fix(list): measure the marker width", "m4",
+		{"fix/mark-width", "fix(list): measure the marker width", "m4/session-state",
 			Facts{Published: alpha2}, ""},
-		{"docs/picker-notes", "docs(picker): note the filter keys", "m4",
+		{"docs/picker-notes", "docs(picker): note the filter keys", "m4/session-state",
 			Facts{}, ""},
 		{"fix/list-sort-order", "fix(list): sort names case-insensitively [v0.1.0-alpha.2]", "main",
 			Facts{Published: alpha1}, "v0.1.0-alpha.2"},
@@ -74,22 +74,22 @@ func TestCheckPRInvalid(t *testing.T) {
 		facts               Facts
 		want                string
 	}{
-		{"v0.1/walking-skeleton", "feat(list): add wt list", "m1",
+		{"v0.1/walking-skeleton", "feat(list): add wt list", "m1/walking-skeleton",
 			Facts{ChangeExists: true}, `must be the change name "walking-skeleton"`},
-		{"v0.1/walking-skeleton", "feat(walking-skeleton): add wt list", "m1",
+		{"v0.1/walking-skeleton", "feat(walking-skeleton): add wt list", "m1/walking-skeleton",
 			Facts{}, "does not exist, archived or not"},
-		{"v0.4/branch-state", "feat(branch-state): add wt mark [v0.4.0-alpha.3]", "m4",
-			Facts{ChangeExists: true}, "merging into m4 publishes nothing; remove the version suffix [v0.4.0-alpha.3]"},
+		{"v0.4/branch-state", "feat(branch-state): add wt mark [v0.4.0-alpha.3]", "m4/session-state",
+			Facts{ChangeExists: true}, "merging into m4/session-state publishes nothing; remove the version suffix [v0.4.0-alpha.3]"},
 		{"v0.4/branch-state", "feat(branch-state): add wt mark", "main",
-			Facts{ChangeExists: true}, "a v0.4/ branch merges into the milestone branch m4, not main"},
-		{"v0.4/branch-state", "feat(branch-state): add wt mark", "m5",
-			Facts{ChangeExists: true}, "a v0.4/ branch cannot merge into m5, the branch of 1.0"},
-		{"fix/list-sort-order", "fix(list): sort names [v0.4.0-alpha.3]", "m4",
-			Facts{Published: alpha1}, "merging into m4 publishes nothing"},
-		{"release/v0.4.0", "chore(release): close M4 [v0.4.0]", "m4",
-			Facts{ChangelogSection: true}, "this branch merges into main, not m4"},
-		{"dependabot/github_actions/actions/checkout-7", "chore(ci): bump actions/checkout", "m4",
-			Facts{}, "this branch merges into main, not m4"},
+			Facts{ChangeExists: true}, "a v0.4/ branch merges into the milestone branch m4/<slug>, not main"},
+		{"v0.4/branch-state", "feat(branch-state): add wt mark", "m5/sessions",
+			Facts{ChangeExists: true}, "a v0.4/ branch cannot merge into m5/sessions, the branch of 1.0"},
+		{"fix/list-sort-order", "fix(list): sort names [v0.4.0-alpha.3]", "m4/session-state",
+			Facts{Published: alpha1}, "merging into m4/session-state publishes nothing"},
+		{"release/v0.4.0", "chore(release): close M4 [v0.4.0]", "m4/session-state",
+			Facts{ChangelogSection: true}, "this branch merges into main, not m4/session-state"},
+		{"dependabot/github_actions/actions/checkout-7", "chore(ci): bump actions/checkout", "m4/session-state",
+			Facts{}, "this branch merges into main, not m4/session-state"},
 		{"fix/list-sort-order", "fix(list): sort names", "main",
 			Facts{Published: alpha1}, `end the title with " [v0.1.0-alpha.2]"`},
 		// Two PRs took the same alpha; the second must update its title.

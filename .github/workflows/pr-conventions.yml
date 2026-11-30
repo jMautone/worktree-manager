@@ -7,7 +7,7 @@ name: PR conventions
 
 on:
   pull_request:
-    branches: [main, "m[0-9]+"]
+    branches: [main, "m[0-9]+/**"]
     # edited also fires when the base branch changes.
     types: [opened, edited, reopened, synchronize]
 

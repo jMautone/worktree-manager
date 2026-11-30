@@ -71,7 +71,16 @@ func TestRunPR(t *testing.T) {
 	dir := newRepo(t, "chore(ci): add dependabot config (#2)")
 	writeFile(t, filepath.Join(dir, "openspec", "changes", "archive", "2026-09-30-walking-skeleton", "proposal.md"), "x")
 
-	// A change merges into its milestone branch, m1, by default.
+	// Without a milestone branch on origin, a change has nowhere to merge.
+	code, _, stderr := runT("pr", "--root", dir, "--base", "main",
+		"--branch", "v0.1/walking-skeleton",
+		"--title", "feat(walking-skeleton): add wt list, wt config and CLI contract")
+	if code != 1 || !strings.Contains(stderr, "relcheck: no milestone branch m1/<slug> exists for v0.1/") {
+		t.Errorf("no milestone branch: got %d, %q", code, stderr)
+	}
+
+	// A change merges into the milestone branch of its milestone by default.
+	gitT(t, dir, "update-ref", "refs/remotes/origin/m1/walking-skeleton", "HEAD")
 	code, stdout, stderr := runT("pr", "--root", dir, "--base", "main",
 		"--branch", "v0.1/walking-skeleton",
 		"--title", "feat(walking-skeleton): add wt list, wt config and CLI contract")
@@ -82,7 +91,7 @@ func TestRunPR(t *testing.T) {
 	code, _, stderr = runT("pr", "--root", dir, "--base", "main", "--into", "main",
 		"--branch", "v0.1/walking-skeleton",
 		"--title", "feat(walking-skeleton): add wt list, wt config and CLI contract")
-	if code != 1 || !strings.Contains(stderr, "relcheck: a v0.1/ branch merges into the milestone branch m1, not main") {
+	if code != 1 || !strings.Contains(stderr, "relcheck: a v0.1/ branch merges into the milestone branch m1/<slug>, not main") {
 		t.Errorf("into main: got %d, %q", code, stderr)
 	}
 

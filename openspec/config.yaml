@@ -73,8 +73,8 @@ context: |
     las specs (delta y `openspec/specs/`) en INGLES, porque son el contrato
     publico que queda en el repo.
   - **Flujo de un change**: rama `vX.Y/<change>` desde la rama del milestone
-    `mN` -> propose -> aprobacion del autor -> apply -> PR a `mN` -> archive
-    en el mismo PR -> squash merge a `mN`. El milestone llega a `main` en un
+    `mN/<slug>` -> propose -> aprobacion del autor -> apply -> PR a `mN/<slug>` -> archive
+    en el mismo PR -> squash merge a `mN/<slug>`. El milestone llega a `main` en un
     solo PR, `release/vX.Y.0`. El detalle esta en `CONTRIBUTING.md`, seccion
     "Working on an OpenSpec change", y en
     `docs/decisions/0004-rama-de-milestone.md`.
@@ -92,7 +92,7 @@ rules:
     - 'Enumerá explícitamente los comandos, flags y claves de config que el cambio AGREGA, MODIFICA y QUITA. Si no cambia ninguno, decilo.'
     - 'Incluí una sección "Non-goals" y una sección "Milestone" que ubique el cambio en el mapa M1..M7 de docs/design/product.md.'
     - 'Declará si el cambio afecta el comportamiento en un OS y no en otro.'
-    - 'En la sección "Milestone", nombrá la rama del change, vX.Y/<nombre-del-change>, donde X.Y es el minor del milestone (tabla en docs/decisions/0002-versionado-y-releases.md), y la rama del milestone a la que va su PR, mN. El change no publica versión: llega a main con release/vX.Y.0 (docs/decisions/0004-rama-de-milestone.md).'
+    - 'En la sección "Milestone", nombrá la rama del change, vX.Y/<nombre-del-change>, donde X.Y es el minor del milestone (tabla en docs/decisions/0002-versionado-y-releases.md), y la rama del milestone a la que va su PR, mN/<slug>. El change no publica versión: llega a main con release/vX.Y.0 (docs/decisions/0004-rama-de-milestone.md).'
   design:
     - 'Acá sí se nombran Go, librerías, tipos y estructura de paquetes: es el lugar para hacerlo.'
     - 'Identificá qué parte es decisión pura (testeable sin git ni filesystem) y qué parte es efecto, y dónde va el borde.'
@@ -107,7 +107,7 @@ rules:
     - 'Cada tarea incluye su test. Una tarea sin test no está terminada.'
     - 'Ninguna tarea deja la rama del milestone sin compilar ni con tests rojos.'
     - 'Marcá las tareas que requieren verificación manual en Windows y no se pueden cerrar solo desde macOS.'
-    - 'La última tarea integra el change: suma sus líneas bajo [Unreleased] en CHANGELOG.md y abre el PR hacia la rama del milestone (mN), con el título <type>(<change>): <summary>, sin versión (ver CONTRIBUTING.md).'
+    - 'La última tarea integra el change: suma sus líneas bajo [Unreleased] en CHANGELOG.md y abre el PR hacia la rama del milestone (mN/<slug>), con el título <type>(<change>): <summary>, sin versión (ver CONTRIBUTING.md).'
     - 'El archive no es una tarea: se hace después de la última, en el mismo PR, porque exige todas las tareas tildadas.'
 
 operations:

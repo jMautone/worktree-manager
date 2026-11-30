@@ -1,7 +1,7 @@
 name: CI
 
 # Every pull request runs once, on its pull_request event: work branches are
-# not in the push trigger. A pull request into a milestone branch (mN, ADR
+# not in the push trigger. A pull request into a milestone branch (mN/<slug>, ADR
 # 0004) tests on Linux only; one into main, and every push to main, test on
 # the three OSes. macOS and Windows run once per milestone, when its release
 # branch merges, instead of once per change.
@@ -9,7 +9,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, "m[0-9]+"]
+    branches: [main, "m[0-9]+/**"]
 
 # A new push to a pull request cancels its run in progress. Runs on main are
 # never cancelled: each one checks its own commit.

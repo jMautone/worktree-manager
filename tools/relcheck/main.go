@@ -17,8 +17,9 @@ func main() {
 
 const usage = `usage:
   relcheck pr --branch <head-ref> --title <title> [--into <branch>] [--base <ref>] [--root <dir>]
-      Check a pull request that merges into --into (main or mN; by default
-      the milestone branch of a vX.Y/<change> branch, main for the rest).
+      Check a pull request that merges into --into (main or mN/<slug>; by
+      default the milestone branch on origin of a vX.Y/<change> branch, main
+      for the rest).
       Prints the version its merge publishes.
   relcheck merge [--rev <rev>] [--root <dir>]
       Read the version a squash commit on main publishes and re-check it.
@@ -89,7 +90,7 @@ func runPR(args []string, stdout io.Writer) error {
 	flags := newFlags("pr")
 	branch := flags.String("branch", "", "head branch of the pull request")
 	title := flags.String("title", "", "title of the pull request")
-	intoName := flags.String("into", "", "base branch of the pull request: main or mN")
+	intoName := flags.String("into", "", "base branch of the pull request: main or mN/<slug>")
 	base := flags.String("base", "", "ref whose history holds the published versions (default origin/<into>)")
 	root := flags.String("root", ".", "repository root")
 	if err := parseFlags(flags, args, "branch", "title"); err != nil {
@@ -101,9 +102,15 @@ func runPR(args []string, stdout io.Writer) error {
 	if err := errors.Join(berr, terr); err != nil {
 		return err
 	}
-	into, err := DefaultTarget(b)
+	var into Target
+	var err error
 	if *intoName != "" {
 		into, err = ParseTarget(*intoName)
+	} else {
+		var branches []string
+		if branches, err = originBranches(*root); err == nil {
+			into, err = DefaultTarget(b, branches)
+		}
 	}
 	if err != nil {
 		return err
@@ -252,6 +259,16 @@ func changeExists(root, change string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// originBranches returns the names of the branches on origin, as the last
+// fetch left them.
+func originBranches(root string) ([]string, error) {
+	out, err := git(root, "for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin/")
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(out), nil
 }
 
 func gitSubjects(root, rev string) ([]string, error) {

@@ -48,8 +48,8 @@ func CheckPR(b Branch, t Title, into Target, f Facts) (*Version, []error) {
 	// release/ and dependabot/ only into main.
 	switch {
 	case b.Kind == ChangeBranch && into == Main:
-		if mt, err := MilestoneTarget(b.Minor); err == nil {
-			fail("a v%s/ branch merges into the milestone branch %s, not main", b.Minor, mt)
+		if n, err := MilestoneOf(b.Minor); err == nil {
+			fail("a v%s/ branch merges into the milestone branch m%d/<slug>, not main", b.Minor, n)
 		} else {
 			errs = append(errs, err)
 		}
