@@ -16,8 +16,10 @@ func main() {
 }
 
 const usage = `usage:
-  relcheck pr --branch <head-ref> --title <title> [--base <ref>] [--root <dir>]
-      Check a pull request. Prints the version its merge publishes.
+  relcheck pr --branch <head-ref> --title <title> [--into <branch>] [--base <ref>] [--root <dir>]
+      Check a pull request that merges into --into (main or mN; by default
+      the milestone branch of a vX.Y/<change> branch, main for the rest).
+      Prints the version its merge publishes.
   relcheck merge [--rev <rev>] [--root <dir>]
       Read the version a squash commit on main publishes and re-check it.
       Prints the version, or nothing when the commit publishes nothing.
@@ -87,7 +89,8 @@ func runPR(args []string, stdout io.Writer) error {
 	flags := newFlags("pr")
 	branch := flags.String("branch", "", "head branch of the pull request")
 	title := flags.String("title", "", "title of the pull request")
-	base := flags.String("base", "origin/main", "ref whose history holds the published versions")
+	intoName := flags.String("into", "", "base branch of the pull request: main or mN")
+	base := flags.String("base", "", "ref whose history holds the published versions (default origin/<into>)")
 	root := flags.String("root", ".", "repository root")
 	if err := parseFlags(flags, args, "branch", "title"); err != nil {
 		return err
@@ -97,6 +100,16 @@ func runPR(args []string, stdout io.Writer) error {
 	t, terr := ParseTitle(*title)
 	if err := errors.Join(berr, terr); err != nil {
 		return err
+	}
+	into, err := DefaultTarget(b)
+	if *intoName != "" {
+		into, err = ParseTarget(*intoName)
+	}
+	if err != nil {
+		return err
+	}
+	if *base == "" {
+		*base = "origin/" + into.String()
 	}
 	subjects, err := gitSubjects(*root, *base)
 	if err != nil {
@@ -119,7 +132,7 @@ func runPR(args []string, stdout io.Writer) error {
 		_, f.ChangelogSection = ChangelogSection(content, b.Release)
 	}
 
-	v, errs := CheckPR(b, t, f)
+	v, errs := CheckPR(b, t, into, f)
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}

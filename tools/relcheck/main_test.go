@@ -71,11 +71,25 @@ func TestRunPR(t *testing.T) {
 	dir := newRepo(t, "chore(ci): add dependabot config (#2)")
 	writeFile(t, filepath.Join(dir, "openspec", "changes", "archive", "2026-09-30-walking-skeleton", "proposal.md"), "x")
 
+	// A change merges into its milestone branch, m1, by default.
 	code, stdout, stderr := runT("pr", "--root", dir, "--base", "main",
 		"--branch", "v0.1/walking-skeleton",
-		"--title", "feat(walking-skeleton): add wt list, wt config and CLI contract [v0.1.0-alpha.1]")
-	if code != 0 || stdout != "ok: publishes v0.1.0-alpha.1\n" {
+		"--title", "feat(walking-skeleton): add wt list, wt config and CLI contract")
+	if code != 0 || stdout != "ok: publishes nothing\n" {
 		t.Errorf("got %d, %q, %q", code, stdout, stderr)
+	}
+
+	code, _, stderr = runT("pr", "--root", dir, "--base", "main", "--into", "main",
+		"--branch", "v0.1/walking-skeleton",
+		"--title", "feat(walking-skeleton): add wt list, wt config and CLI contract")
+	if code != 1 || !strings.Contains(stderr, "relcheck: a v0.1/ branch merges into the milestone branch m1, not main") {
+		t.Errorf("into main: got %d, %q", code, stderr)
+	}
+
+	code, _, stderr = runT("pr", "--root", dir, "--base", "main", "--into", "develop",
+		"--branch", "docs/contributing", "--title", "docs(contributing): fix a link")
+	if code != 1 || !strings.Contains(stderr, `base branch "develop"`) {
+		t.Errorf("into develop: got %d, %q", code, stderr)
 	}
 
 	code, stdout, _ = runT("pr", "--root", dir, "--base", "main",
@@ -90,14 +104,13 @@ func TestRunPRReadsPublishedVersionsFromBase(t *testing.T) {
 	// The PR branch forked before the alpha landed on main, so only --base
 	// knows about it.
 	dir := newRepo(t)
-	gitT(t, dir, "branch", "v0.1/shell-integration")
+	gitT(t, dir, "branch", "fix/list-sort-order")
 	gitT(t, dir, "commit", "-q", "--no-verify", "--allow-empty", "-m", "feat(walking-skeleton): add wt list [v0.1.0-alpha.1] (#3)")
-	gitT(t, dir, "switch", "-q", "v0.1/shell-integration")
-	writeFile(t, filepath.Join(dir, "openspec", "changes", "shell-integration", "proposal.md"), "x")
+	gitT(t, dir, "switch", "-q", "fix/list-sort-order")
 
 	code, _, stderr := runT("pr", "--root", dir, "--base", "main",
-		"--branch", "v0.1/shell-integration",
-		"--title", "feat(shell-integration): add wt cd [v0.1.0-alpha.1]")
+		"--branch", "fix/list-sort-order",
+		"--title", "fix(list): sort names case-insensitively [v0.1.0-alpha.1]")
 	if code != 1 || !strings.Contains(stderr, "relcheck: v0.1.0-alpha.1 is already published; the next alpha is v0.1.0-alpha.2") {
 		t.Errorf("got %d, %q", code, stderr)
 	}

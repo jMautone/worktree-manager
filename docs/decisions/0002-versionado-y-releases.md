@@ -6,6 +6,8 @@
 
 > **Nota (2026-11-27)**: [0003-orquestacion-de-sesiones.md](0003-orquestacion-de-sesiones.md) reordena el roadmap desde M5. M5 (`1.0.0`) pasa a incluir sesiones, M6 (`1.1.0`) es Orquestación y deja de ser opcional, y lo que era M6 pasa a un M7 opcional (`1.2.0`). La tabla de abajo se actualizó; `Milestones` en `tools/relcheck` se extiende antes de publicar `v1.1.0`.
 
+> **Nota (2026-11-29)**: [0004-rama-de-milestone.md](0004-rama-de-milestone.md) cambia el camino de los changes: entran a una rama `mN` del milestone y llegan a `main` juntos, en el PR de `release/vX.Y.0`. Los changes ya no publican alphas, un final ya no necesita una alpha antes, y el CI corre la matrix completa solo hacia `main`. Las tablas de abajo describen el flujo hasta M4 `list-worktrees`.
+
 ## Contexto
 
 Hasta `walking-skeleton` el repo no tenía una convención explícita, y se notaba:

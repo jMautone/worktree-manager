@@ -1,7 +1,8 @@
 // Command relcheck enforces the branch, PR title and version conventions of
-// docs/decisions/0002-versionado-y-releases.md. The pr-conventions workflow
-// runs it on every pull request to main, and release.yml runs it on every
-// push to main.
+// docs/decisions/0002-versionado-y-releases.md and
+// docs/decisions/0004-rama-de-milestone.md. The pr-conventions workflow runs
+// it on every pull request to main or to a milestone branch, and release.yml
+// runs it on every push to main.
 //
 // The decisions live in pure functions (version.go, title.go, branch.go,
 // check.go, changelog.go). main.go only reads git and the filesystem.
@@ -104,7 +105,7 @@ func OpenMinor(published []Version) (Minor, error) {
 	return Minor{}, fmt.Errorf("latest version %s is not a milestone minor (ADR 0002)", latest)
 }
 
-// NextAlpha returns the alpha the next change or fix publishes.
+// NextAlpha returns the alpha the next fix publishes.
 func NextAlpha(published []Version) (Version, error) {
 	open, err := OpenMinor(published)
 	if err != nil {
@@ -147,16 +148,11 @@ func NextCheck(v Version, published []Version) error {
 	if v.MinorOf() != open {
 		return fmt.Errorf("%s targets %s, but the open minor is %s", v, v.MinorOf(), open)
 	}
-	last := lastAlpha(published, open)
-	if v.IsAlpha() {
-		if v.Alpha != last+1 {
-			next := Version{Major: open.Major, Minor: open.Minor, Alpha: last + 1}
-			return fmt.Errorf("%s: the next alpha of %s is %s", v, open, next)
-		}
-		return nil
-	}
-	if last == 0 {
-		return fmt.Errorf("%s: a final needs at least one alpha of %s published first", v, open)
+	// A final needs no alpha before it: since ADR 0004 the changes of a
+	// milestone reach main together, in the pull request that closes it.
+	if last := lastAlpha(published, open); v.IsAlpha() && v.Alpha != last+1 {
+		next := Version{Major: open.Major, Minor: open.Minor, Alpha: last + 1}
+		return fmt.Errorf("%s: the next alpha of %s is %s", v, open, next)
 	}
 	return nil
 }

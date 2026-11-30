@@ -4,6 +4,8 @@ This repository follows one convention for branches, pull request titles,
 versions and releases. The reasoning, and the alternatives that were
 discarded, are in
 [docs/decisions/0002-versionado-y-releases.md](docs/decisions/0002-versionado-y-releases.md)
+and
+[docs/decisions/0004-rama-de-milestone.md](docs/decisions/0004-rama-de-milestone.md)
 (Spanish). The `pr-conventions` check enforces the branch, title and version
 rules below.
 
@@ -25,33 +27,38 @@ minor version:
 | M6 | `1.1.0` |
 | M7 (optional) | `1.2.0` |
 
-- Every change or fix merged to `main` publishes a pre-release of the **open
-  minor**: `v0.1.0-alpha.1`, `v0.1.0-alpha.2`, and so on.
-- Closing a milestone publishes its final version, such as `v0.1.0`.
+- The changes of a milestone merge into its **milestone branch**, `mN`, and
+  publish nothing. They reach `main` together, in the pull request that closes
+  the milestone and publishes its final version, such as `v0.4.0`.
+- A fix merged to `main` publishes a pre-release of the **open minor**:
+  `v0.4.0-alpha.3`, `v0.4.0-alpha.4`, and so on.
 - The open minor is the minor of the latest published alpha. After a final,
   it is the next one in the table.
-- Milestones do not overlap: a change of M2 cannot merge until `v0.1.0` is
-  published.
+- Milestones do not overlap: `m2` is created once `v0.1.0` is published.
 - Patch releases (`v0.1.1`) come only from a `v0.1.x` maintenance branch,
   created when needed. They are not automated yet.
 
 ## Branches
 
-| Branch | For | Publishes |
-|---|---|---|
-| `vX.Y/<change>` | An OpenSpec change. `<change>` is its directory in `openspec/changes/`; `X.Y` is the minor of its milestone. | alpha |
-| `fix/<slug>` | A bug fix outside a change | alpha |
-| `release/vX.Y.0` | Closing a milestone | final |
-| `chore/`, `docs/`, `ci/`, `refactor/`, `test/` + `<slug>` | Everything else | nothing |
-| `dependabot/**` | Dependabot | nothing |
-| `vX.Y.x` | Maintenance lines (protected) | patch |
+| Branch | For | Merges into | Publishes |
+|---|---|---|---|
+| `mN` | The milestone branch: collects the changes of milestone N until it closes. Created from `main` when the milestone opens, deleted when it closes. | — | — |
+| `vX.Y/<change>` | An OpenSpec change. `<change>` is its directory in `openspec/changes/`; `X.Y` is the minor of its milestone. | `mN` | nothing |
+| `fix/<slug>` | A bug fix outside a change | `main`, or `mN` for code only there | alpha into `main` |
+| `release/vX.Y.0` | Closing a milestone, cut from `mN` | `main` | final |
+| `chore/`, `docs/`, `ci/`, `refactor/`, `test/` + `<slug>` | Everything else | `main`, or `mN` for work only there | nothing |
+| `dependabot/**` | Dependabot | `main` | nothing |
+| `vX.Y.x` | Maintenance lines (protected) | — | patch |
+
+`N` is the milestone that ships as `X.Y` (see [Versions](#versions)): the
+changes of `v0.4/` merge into `m4`, those of `v1.0/` into `m5`.
 
 Change names and slugs are lowercase kebab-case. Work branches are deleted
 when their pull request merges.
 
 ## Pull request titles
 
-The title becomes the commit on `main`, so it follows
+The title becomes the squash commit on the branch it merges into, so it follows
 [Conventional Commits](https://www.conventionalcommits.org/):
 
 ```
@@ -67,13 +74,14 @@ The title becomes the commit on `main`, so it follows
 - **`!`**: the change breaks the CLI contract (exit codes, `--json` schemas,
   flags).
 - **`[<version>]`**: the exact version the merge publishes. The release
-  workflow tags whatever this says, so the suffix is required on branches
-  that publish and forbidden on the rest.
+  workflow tags whatever this says, so the suffix is required on pull
+  requests that publish and forbidden on the rest, including every pull
+  request into `mN`.
 
 | Branch | type | scope | Version suffix |
 |---|---|---|---|
-| `vX.Y/<change>` | any | `<change>` | the next alpha, `vX.Y.0-alpha.N` |
-| `fix/<slug>` | `fix` | any | the next alpha, `vX.Y.0-alpha.N` |
+| `vX.Y/<change>` | any | `<change>` | none |
+| `fix/<slug>` | `fix` | any | into `main`: the next alpha, `vX.Y.0-alpha.N`; into `mN`: none |
 | `release/vX.Y.0` | `chore` | `release` | `vX.Y.0` |
 | `chore/`, `docs/`, `ci/`, `refactor/`, `test/` | same as the prefix | any | none |
 | `dependabot/**` | any | any | none |
@@ -81,9 +89,9 @@ The title becomes the commit on `main`, so it follows
 Examples:
 
 ```
-feat(walking-skeleton): add wt list, wt config and CLI contract [v0.1.0-alpha.1]
-fix(list): sort branch names case-insensitively [v0.1.0-alpha.3]
-chore(release): close M1 [v0.1.0]
+feat(branch-state): add wt mark and wt var
+fix(list): sort branch names case-insensitively [v0.4.0-alpha.3]
+chore(release): close M4 [v0.4.0]
 chore(ci): bump actions/checkout from 4 to 7
 ci(release): add branch, title and release conventions
 ```
@@ -92,8 +100,10 @@ If another pull request publishes first, `main` requires yours to be up to
 date: update the branch, and the check tells you the alpha to use instead.
 
 To check a title before pushing, fetch first: the check reads the versions
-already published from `origin/main`, and a stale copy suggests an alpha that
-is already taken.
+already published from the branch the pull request merges into, and a stale
+copy suggests an alpha that is already taken. The check assumes a change
+branch merges into its milestone branch and everything else into `main`;
+pass `--into mN` for a fix or a `docs/` branch that goes to `mN`.
 
 ```sh
 git fetch origin
@@ -102,7 +112,7 @@ go run ./tools/relcheck pr --branch "$(git branch --show-current)" --title "<tit
 
 ## Merging
 
-Squash only. The commit on `main` is the title plus ` (#N)`, with no body;
+Squash only, into `main` and into `mN`. The commit is the title plus ` (#N)`, with no body;
 the details stay in the pull request, which follows
 [the template](.github/pull_request_template.md). Commits inside a branch are
 free-form, since squash discards them; Conventional Commits are recommended.
@@ -122,26 +132,38 @@ the squash commit and publishes a GitHub Release with GoReleaser:
 The targets live in `.goreleaser.yaml`. The `cross-build` CI job builds them
 on every pull request.
 
+### CI
+
+A pull request into `mN` runs `test (ubuntu-latest)`, `cross-build` and
+`pr-conventions`. A pull request into `main`, and every push to `main`, also
+run `test (macos-latest)` and `test (windows-latest)`. macOS and Windows,
+the slow and expensive runners, run once per milestone, on its release pull
+request. A new push to a pull request cancels its run in progress.
+
 ### Changelog
 
-Every pull request that publishes adds its lines under `## [Unreleased]` in
-`CHANGELOG.md`, following
+Every change, and every fix that publishes, adds its lines under
+`## [Unreleased]` in `CHANGELOG.md`, following
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Closing a milestone
 
 1. Check the milestone's definition of done in `docs/design/product.md` §7.
-2. Branch `release/vX.Y.0` from `main`.
-3. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.0] — YYYY-MM-DD`
+2. If `main` got commits since `mN` was created, merge `main` into `mN`.
+3. Branch `release/vX.Y.0` from `mN`.
+4. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.0] — YYYY-MM-DD`
    and add a new, empty `## [Unreleased]` above it.
-4. Open the pull request titled `chore(release): close MN [vX.Y.0]`.
-5. Squash-merge it. The release notes come from the new changelog section.
+5. Open the pull request into `main` titled `chore(release): close MN [vX.Y.0]`.
+   It is the milestone's only pull request into `main`, and the first to run
+   the tests on macOS and Windows.
+6. Squash-merge it. The release notes come from the new changelog section.
+   Delete `mN`.
 
 ## Working on an OpenSpec change
 
 `wt` is developed with [OpenSpec](https://openspec.dev).
 `openspec/changes/<change>/` holds a change in flight; `openspec/specs/`
-describes what `main` does today, and nothing more. `openspec/config.yaml`
+describes what the branch it lives on does today, and nothing more. `openspec/config.yaml`
 holds the product context and the rules every artifact follows; the
 `openspec` CLI and the `/opsx:*` commands in `.claude/` feed both to the
 agent that writes the artifacts.
@@ -154,13 +176,25 @@ table, and only from the open milestone (see [Versions](#versions)). A
 milestone is broken into changes only when it opens: if §7 has no table for
 it yet, add one first, in a `docs/` pull request.
 
+When a milestone opens, create its branch from `main`:
+
+```sh
+git switch main && git pull
+git switch -c mN && git push -u origin mN
+```
+
+The `milestone-branches` ruleset protects every `mN`: pull request with squash
+only, no force-push, and the checks of [CI](#ci). It is defined in
+[.github/rulesets/milestone-branches.json](.github/rulesets/milestone-branches.json)
+and loaded once in the repository settings.
+
 ### Steps
 
-1. **Branch** from an up-to-date `main`. The branch name is the change name,
-   under the minor of its milestone:
+1. **Branch** from an up-to-date milestone branch. The branch name is the
+   change name, under the minor of its milestone:
 
    ```sh
-   git switch main && git pull
+   git switch mN && git pull
    git switch -c vX.Y/<change>
    ```
 
@@ -177,16 +211,17 @@ it yet, add one first, in a `docs/` pull request.
 4. **Apply.** `/opsx:apply <change>` works through `tasks.md` in order:
    - each task brings its test, and is ticked (`- [x]`) only once that test
      passes and `go test ./...` is green on macOS;
-   - a task marked **[Windows]** is closed by the `windows-latest` CI job or
-     by hand on Windows, never from macOS alone; until then it stays open,
-     with a note of what is pending;
+   - a task marked **[Windows]** is closed by hand on Windows, never from
+     macOS alone; until then it stays open, with a note of what is pending.
+     Pull requests into `mN` do not run the `windows-latest` job: the
+     milestone's release pull request is the first to run it;
    - a new dependency is recorded in `design.md` before it is added;
    - if the plan turns out to be wrong, fix the artifacts with
      `/opsx:update` first, so code and artifacts never disagree.
 
-5. **Open the pull request.** The last task adds the change's lines under
-   `## [Unreleased]` in `CHANGELOG.md` and opens the pull request, titled
-   `<type>(<change>): <summary> [vX.Y.0-alpha.N]` (see
+5. **Open the pull request** into `mN`. The last task adds the change's lines
+   under `## [Unreleased]` in `CHANGELOG.md` and opens the pull request,
+   titled `<type>(<change>): <summary>`, with no version (see
    [Pull request titles](#pull-request-titles)).
 
 6. **Archive, in the same pull request.** Once every task is ticked and CI
@@ -197,12 +232,12 @@ it yet, add one first, in a `docs/` pull request.
    proposal planned. Run `openspec validate --all --strict`, then commit and
    push.
 
-7. **Merge.** Squash-merge. The release workflow publishes the alpha, and
-   the branch is deleted.
+7. **Merge.** Squash-merge into `mN`. Nothing is published, and the branch is
+   deleted.
 
-Archiving before the merge keeps `openspec/specs/` true at every published
-version: no alpha ships code whose specs are still pending, and no follow-up
-pull request is needed. `pr-conventions` finds the change in either place.
+Archiving before the merge keeps `openspec/specs/` true on `mN` after every
+change, and so at every published version: no release ships code whose specs
+are still pending, and no follow-up pull request is needed. `pr-conventions` finds the change in either place.
 
 ### Languages
 
