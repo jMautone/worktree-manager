@@ -1,6 +1,11 @@
 <div align="center">
 
-# wt
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo-light.svg" alt="wt · Worktree Manager" height="96">
+  </picture>
+</h1>
 
 **Git worktrees across every repository you work on, from one terminal.**
 
