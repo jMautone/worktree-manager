@@ -41,7 +41,8 @@ That is the workflow `wt` is built for.
 - 🧭 **Jump anywhere by name.** `wt cd auth-fix` finds the worktree in the
   current repository, a repository under your roots, or a worktree of
   another repository. `wt cd trend` reaches `TrendFisher` by unique prefix.
-  `wt cd -` goes back, `wt cd ^` goes to the main worktree.
+  `wt cd -` goes back, `wt cd ^` goes to the main worktree. `wt cd` alone
+  opens a picker over the rows of `wt list`: type to filter, Enter to jump.
 - 🗂️ **Multi-repo by design.** `wt list --all-repos` shows every worktree of
   every repository in one table. `api:feat` names a worktree of another
   repository from anywhere, in every command.
@@ -121,7 +122,7 @@ several words reach the program as you typed them.
 | Command | What it does |
 |---|---|
 | `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>]` | Create a worktree on a new branch and move into it |
-| `wt cd [<name>\|<repo>\|<repo>:<name>\|-\|^\|@]` | Move the shell to a worktree or a repository |
+| `wt cd [<name>\|<repo>\|<repo>:<name>\|-\|^\|@] [--all-repos]` | Move the shell to a worktree or a repository; without a target, pick one |
 | `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
 | `wt repos` | List the repositories under your roots |
 | `wt each [--all-repos] <cmd>...` | Run a command in every worktree |

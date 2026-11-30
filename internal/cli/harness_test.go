@@ -53,24 +53,32 @@ func newHarness(t *testing.T) *harness {
 
 func (h *harness) run(args ...string) result {
 	h.t.Helper()
-	goos := h.goos
-	if goos == "" {
-		goos = runtime.GOOS
-	}
 	var stdout, stderr bytes.Buffer
 	var errOut io.Writer = &stderr
 	if h.combined {
 		errOut = &stdout
 	}
+	code := h.runWith(strings.NewReader(""), &stdout, errOut, args...)
+	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
+}
+
+// runWith runs wt with args, reading stdin and writing to stdout and
+// stderr, and returns its exit code.
+func (h *harness) runWith(stdin io.Reader, stdout, stderr io.Writer, args ...string) int {
+	h.t.Helper()
+	goos := h.goos
+	if goos == "" {
+		goos = runtime.GOOS
+	}
 	var now func() time.Time
 	if !h.now.IsZero() {
 		now = func() time.Time { return h.now }
 	}
-	code := cli.Run(context.Background(), cli.Env{
+	return cli.Run(context.Background(), cli.Env{
 		Args:     args,
-		Stdin:    strings.NewReader(""),
-		Stdout:   &stdout,
-		Stderr:   errOut,
+		Stdin:    stdin,
+		Stdout:   stdout,
+		Stderr:   stderr,
 		Getenv:   h.sb.Getenv,
 		Environ:  h.sb.Environ(),
 		Getwd:    func() (string, error) { return h.cwd, nil },
@@ -81,7 +89,6 @@ func (h *harness) run(args ...string) result {
 		Version:  "1.2.3-test",
 		Now:      now,
 	})
-	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }
 
 // repo creates a repository with one commit at <sandbox>/repo.

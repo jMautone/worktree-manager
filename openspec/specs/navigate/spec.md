@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Defines `wt cd`, the command that moves the shell to a worktree of the current repository by its name or branch, to a repository under the configured roots by its name, to a linked worktree of another of those repositories, to a worktree named in the qualified form `<repo>:<name>`, to the main worktree, to the root of the current worktree, or back to the directory it was in before the last jump; and `wt path`, which prints where `wt cd` would go.
+Defines `wt cd`, the command that moves the shell to a worktree of the current repository by its name or branch, to a repository under the configured roots by its name, to a linked worktree of another of those repositories, to a worktree named in the qualified form `<repo>:<name>`, to the main worktree, to the root of the current worktree, or back to the directory it was in before the last jump, or, without a target in a terminal, to the worktree the user chooses in the picker (see the `picker` capability); and `wt path`, which prints where `wt cd` would go.
 
 ## Requirements
 
 ### Requirement: Targets
-`wt cd` SHALL take exactly one argument, `<target>`:
+`wt cd` SHALL take at most one argument, `<target>`:
 
 | Target | Destination |
 |---|---|
@@ -17,18 +17,22 @@ Defines `wt cd`, the command that moves the shell to a worktree of the current r
 | `<repo>:<name>` | the worktree `<name>` of the repository `<repo>`, or the repository itself when `<name>` is empty (see the `cross-repo-resolution` capability) |
 | anything else | the worktree of the current repository with that name or branch; when there is none, the repository with that name under the configured roots; when there is none, the linked worktree of another repository with that name or branch (see "Resolving a name") |
 
-A missing `<target>` or an extra argument SHALL be a usage error (exit 2).
+Without `<target>`, `wt cd` SHALL open the picker when stdin and stdout are both terminals and `--json` is not given (see the `picker` capability). Otherwise a missing `<target>` SHALL be a usage error (exit 2). An extra argument SHALL be a usage error (exit 2) in every case.
 
 #### Scenario: No target
-- **WHEN** the user runs `wt cd`
+- **WHEN** the user runs `wt cd` with stdin or stdout not a terminal
 - **THEN** stderr reports the missing `<target>` argument
 - **AND** the exit code is 2
 
 #### Scenario: No target with roots configured
-- **WHEN** `repos_root` names at least one root and the user runs `wt cd`
+- **WHEN** `repos_root` names at least one root and the user runs `wt cd` with stdin or stdout not a terminal
 - **THEN** stderr reports the missing `<target>` argument
 - **AND** the shell's working directory does not change
 - **AND** the exit code is 2
+
+#### Scenario: No target in a terminal
+- **WHEN** the user runs `wt cd` through the function with stdin and stdout in a terminal, inside a repository
+- **THEN** the picker opens
 
 #### Scenario: Two targets
 - **WHEN** the user runs `wt cd feat fix`
@@ -332,3 +336,17 @@ With `-C <dir>`, `wt cd` SHALL resolve names, `^` and `@` as if it had been star
 #### Scenario: Dry run
 - **WHEN** the user runs `wt path feat --dry-run` inside a repository with the linked worktree `feat`
 - **THEN** stdout is the path of `feat` followed by a newline
+
+### Requirement: Every repository in the picker
+`wt cd` SHALL accept `--all-repos` only without `<target>`, where it makes the picker list the worktrees of every repository under the roots (see the `picker` capability). `--all-repos` with a `<target>` SHALL be a usage error (exit 2), and `wt cd` SHALL neither resolve the target nor move the shell. `--all-repos` without `<target>` when the picker does not open SHALL fail as a missing `<target>` does (exit 2).
+
+#### Scenario: All repositories with a target
+- **WHEN** the user runs `wt cd --all-repos feat`
+- **THEN** stderr's first line states that `--all-repos` cannot be used with a `<target>`
+- **AND** the shell's working directory does not change
+- **AND** the exit code is 2
+
+#### Scenario: All repositories without a terminal
+- **WHEN** the user runs `wt cd --all-repos < /dev/null`
+- **THEN** stderr reports the missing `<target>` argument
+- **AND** the exit code is 2

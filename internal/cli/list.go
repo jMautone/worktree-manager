@@ -140,11 +140,25 @@ type listRepo struct {
 	name      string
 }
 
-// listStates reads the state of the worktrees of repos, in their order:
-// the base of each repository, warning once per repository when there is
-// none to use, and then every worktree at once.
+// listStates reads the state of the worktrees of repos, in their order
+// (see stateJobs), every worktree at once.
 func (a *app) listStates(ctx context.Context, repos []listRepo, full bool) ([]worktree.State, error) {
-	var jobs []stateJob
+	jobs, integrated, err := a.stateJobs(ctx, repos)
+	if err != nil {
+		return nil, err
+	}
+	states, warnings := a.readStates(ctx, jobs, full, integrated)
+	for _, w := range warnings {
+		a.warn(w)
+	}
+	return states, nil
+}
+
+// stateJobs prepares the reading of the state of the worktrees of repos,
+// in their order: it reads the base of each repository, warning once per
+// repository when there is none to use, and where each one keeps its
+// records. integrated says whether git can tell integrated branches.
+func (a *app) stateJobs(ctx context.Context, repos []listRepo) (jobs []stateJob, integrated bool, err error) {
 	for _, r := range repos {
 		rr := &repository{worktrees: r.worktrees}
 		main := rr.main()
@@ -153,7 +167,7 @@ func (a *app) listStates(ctx context.Context, repos []listRepo, full bool) ([]wo
 		}
 		b, err := a.readBase(ctx, r.dir, r.cfg, *main)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if b.why != "" {
 			if r.name != "" {
@@ -176,12 +190,8 @@ func (a *app) listStates(ctx context.Context, repos []listRepo, full bool) ([]wo
 			jobs = append(jobs, stateJob{dir: r.dir, w: w, base: b, store: store})
 		}
 	}
-	integrated := len(jobs) > 0 && a.canTellIntegrated(ctx, repos[0].dir)
-	states, warnings := a.readStates(ctx, jobs, full, integrated)
-	for _, w := range warnings {
-		a.warn(w)
-	}
-	return states, nil
+	integrated = len(jobs) > 0 && a.canTellIntegrated(ctx, repos[0].dir)
+	return jobs, integrated, nil
 }
 
 // workspaceWorktrees reads the worktrees of every repository under the

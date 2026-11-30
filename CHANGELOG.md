@@ -55,6 +55,16 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   emoji as two columns, and `wt.list.v1` gains `marker` and `vars`.
 - Hook commands can use `{marker}` and `{var.<key>}`, the state of the
   worktree of their event when the command started.
+- `wt cd` without a target, in a terminal, opens a picker over the rows of
+  `wt list`, with the markers and the marker of each worktree at once and
+  the state columns filled in as they are read. Typing filters the rows:
+  each word must appear, ignoring case, in `REPO`, `NAME`, `BRANCH` or
+  `MARK`. Up and Down (or Ctrl-P and Ctrl-N), PgUp and PgDn move, Enter
+  jumps as `wt cd <target>` would, hooks and `--dry-run` included, and Esc
+  or Ctrl-C leave the shell where it was with exit code 130.
+- `wt cd --all-repos` opens the picker over the rows of
+  `wt list --all-repos`, which it also shows outside any repository when
+  `repos_root` is set.
 
 ### Changed
 
@@ -69,6 +79,9 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   `wt prune` archives those of the worktrees it prunes and of worktrees
   removed with git, and `wt create` those an earlier worktree with the same
   id left, so a new worktree starts without state.
+- `wt cd` without a target is no longer a usage error in a terminal: it
+  opens the picker. Without a terminal, or with `--json`, it still exits
+  with 2.
 
 ## [0.3.0] — 2026-11-28
 
