@@ -395,7 +395,7 @@ Un milestone no está cerrado hasta que: los tests pasan en la matrix de 3 OSes,
 
 ### Versiones
 
-Cada milestone sale como un minor. Sus changes se juntan en una rama `mN` y llegan a `main` juntos, con el final del milestone; un `fix/` a `main` publica una pre-release de ese minor (`v0.4.0-alpha.N`). El detalle está en [`0002-versionado-y-releases.md`](../decisions/0002-versionado-y-releases.md) y [`0004-rama-de-milestone.md`](../decisions/0004-rama-de-milestone.md).
+Cada milestone sale como un minor. Sus changes se juntan en una rama `mN/<slug>` y llegan a `main` juntos, con el final del milestone; un `fix/` a `main` publica una pre-release de ese minor (`v0.4.0-alpha.N`). El detalle está en [`0002-versionado-y-releases.md`](../decisions/0002-versionado-y-releases.md) y [`0004-rama-de-milestone.md`](../decisions/0004-rama-de-milestone.md).
 
 | Milestone | Versión |
 |---|---|
