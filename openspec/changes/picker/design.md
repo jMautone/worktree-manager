@@ -125,7 +125,7 @@ No hay `j`/`k` ni `q`: toda letra va al filtro. Se usa `tea.KeyPressMsg.String()
 
 `View()` devuelve `AltScreen: true`: el picker usa la pantalla alternativa, y al cerrar la terminal vuelve exactamente a como estaba, con el scrollback intacto. Se dibuja en `a.env.Stdout` y lee de `a.env.Stdin` (en producción, `os.Stdout`/`os.Stdin`, que ya se sabe que son terminales).
 
-Diseño de la pantalla (alto `H`): línea 1 el prompt (`cd> <filtro>` y `N/M` a la derecha), línea 2 el header, líneas 3..`H-1` las filas, línea `H` el estado. Cada línea se recorta a `width` con `textWidth` (el de `table.go`, movido a un paquete chico `internal/textwidth` para que lo usen `cli` y `picker`) y `…` al final si se cortó. Las columnas se alinean con los anchos de **todas** las filas, no solo de las visibles, para que filtrar no haga saltar las columnas; se recalculan cuando llega un `RowUpdate`.
+Diseño de la pantalla (alto `H`): línea 1 el prompt (`cd> <filtro>` y `N/M` a la derecha), línea 2 el header, líneas 3..`H-1` las filas, línea `H` el estado. Cada línea se recorta a `width` con `textWidth` (el de `table.go`, movido a un paquete chico `internal/textwidth` para que lo usen `cli` y `picker`; corta por grafemas con `clipperhouse/uax29/v2/graphemes`, que ya venía con runewidth y pasa a dependencia directa) y `…` al final si se cortó. Las columnas se alinean con los anchos de **todas** las filas, no solo de las visibles, para que filtrar no haga saltar las columnas; se recalculan cuando llega un `RowUpdate`.
 
 Color: sin color (`a.color()` falso) se dibuja sin SGR. Con color, celdas con su estilo y la fila elegida en video inverso (`\x1b[7m`), recortando antes de aplicar estilos, como hace `renderTable`.
 

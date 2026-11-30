@@ -120,3 +120,29 @@ func TestScriptSyntax(t *testing.T) {
 		})
 	}
 }
+
+// TestScriptLeavesTheTerminal: the line that runs the binary redirects
+// none of its streams, so the picker of wt cd draws on the terminal and
+// reads its keys from it, in every shell.
+func TestScriptLeavesTheTerminal(t *testing.T) {
+	for _, sh := range []string{"zsh", "bash", "fish", "pwsh"} {
+		script, err := Script(sh, completionStub[sh])
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, line := range strings.Split(script, "\n") {
+			l := strings.TrimSpace(line)
+			if strings.HasPrefix(l, "#") || !(strings.Contains(l, "command git-wt") || strings.HasPrefix(l, "& $exe")) {
+				continue
+			}
+			found = true
+			if strings.ContainsAny(l, "<>|") {
+				t.Errorf("%s: the binary runs with a redirection: %q", sh, l)
+			}
+		}
+		if !found {
+			t.Errorf("%s: no line runs the binary", sh)
+		}
+	}
+}

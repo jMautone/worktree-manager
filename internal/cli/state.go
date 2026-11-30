@@ -33,7 +33,27 @@ func stateReads() int { return min(8, runtime.NumCPU()) }
 func (a *app) readStates(ctx context.Context, jobs []stateJob, full, integrated bool) ([]worktree.State, []string) {
 	states := make([]worktree.State, len(jobs))
 	warnings := make([]string, len(jobs))
-	recordWarnings := make([]string, len(jobs))
+	a.readStatesEach(ctx, jobs, full, integrated, func(i int, s worktree.State, warning string) {
+		states[i], warnings[i] = s, warning
+	})
+	var out []string
+	for i, j := range jobs {
+		rec, recWarning := readRecord(j)
+		states[i].Session = rec
+		for _, w := range []string{warnings[i], recWarning} {
+			if w != "" {
+				out = append(out, w)
+			}
+		}
+	}
+	return states, out
+}
+
+// readStatesEach reads what git says of every job, several at once, and
+// calls done with each job's index, state and warning ("" for none) as
+// that read ends, from the goroutine that read it. It returns when every
+// read has ended. The states have no Session: see readRecord.
+func (a *app) readStatesEach(ctx context.Context, jobs []stateJob, full, integrated bool, done func(i int, s worktree.State, warning string)) {
 	sem := make(chan struct{}, stateReads())
 	var wg sync.WaitGroup
 	for i, j := range jobs {
@@ -43,31 +63,29 @@ func (a *app) readStates(ctx context.Context, jobs []stateJob, full, integrated 
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			s, err := a.readState(ctx, j, full, integrated)
+			warning := ""
 			if err != nil {
-				warnings[i] = fmt.Sprintf("cannot read the state of worktree %s: %s", j.w.Name, oneLine(gitMessage(err)))
+				warning = fmt.Sprintf("cannot read the state of worktree %s: %s", j.w.Name, oneLine(gitMessage(err)))
 				s = worktree.State{}
 			}
-			if j.store != nil {
-				rec, err := loadState(*j.store, j.w)
-				if err != nil {
-					recordWarnings[i] = recordWarning(j.w, err)
-				} else {
-					s.Session = &rec
-				}
-			}
-			states[i] = s
+			done(i, s, warning)
 		}()
 	}
 	wg.Wait()
-	var out []string
-	for i := range warnings {
-		for _, w := range []string{warnings[i], recordWarnings[i]} {
-			if w != "" {
-				out = append(out, w)
-			}
-		}
+}
+
+// readRecord reads the record of a job's worktree: nil and no warning when
+// the job reads no record, nil and a warning when it is unreadable. It is
+// a few small files and no git, so the picker reads it before it opens.
+func readRecord(j stateJob) (*session.State, string) {
+	if j.store == nil {
+		return nil, ""
 	}
-	return states, out
+	rec, err := loadState(*j.store, j.w)
+	if err != nil {
+		return nil, recordWarning(j.w, err)
+	}
+	return &rec, ""
 }
 
 // readState reads the state of one worktree. A prunable worktree has no

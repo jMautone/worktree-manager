@@ -16,8 +16,8 @@ type Options struct {
 	// Environ is the environment the terminal's capabilities are read from
 	// (TERM, COLORTERM).
 	Environ []string
-	// Width and Height, when not zero, are the terminal's size before it
-	// reports its own. Tests set them; a real terminal reports its size.
+	// Width and Height are the size of an output that is not a terminal,
+	// 80x24 when zero. A terminal reports its own size.
 	Width, Height int
 }
 
@@ -34,10 +34,14 @@ func Run(ctx context.Context, opts Options, m Model, updates <-chan RowUpdate) (
 		tea.WithOutput(opts.Out),
 		tea.WithEnvironment(opts.Environ),
 	}
-	if opts.Width > 0 && opts.Height > 0 {
-		popts = append(popts, tea.WithWindowSize(opts.Width, opts.Height))
-		m.resize(opts.Width, opts.Height)
+	// A terminal reports its own size, which replaces this one; an output
+	// that is not a terminal draws nothing without one.
+	w, h := opts.Width, opts.Height
+	if w <= 0 || h <= 0 {
+		w, h = defaultWidth, defaultHeight
 	}
+	popts = append(popts, tea.WithWindowSize(w, h))
+	m.resize(w, h)
 	p := tea.NewProgram(m, popts...)
 
 	stop := make(chan struct{})

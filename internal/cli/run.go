@@ -273,13 +273,28 @@ func noArgs(cmd *cobra.Command, args []string) error {
 func exactArgs(names ...string) cobra.PositionalArgs {
 	return func(cmd *cobra.Command, args []string) error {
 		if len(args) < len(names) {
-			return usageError(cmd, fmt.Sprintf("missing argument <%s> for %q", names[len(args)], cmd.CommandPath()))
+			return missingArg(cmd, names[len(args)])
 		}
 		if len(args) > len(names) {
 			return usageError(cmd, fmt.Sprintf("unexpected argument %q for %q", args[len(names)], cmd.CommandPath()))
 		}
 		return nil
 	}
+}
+
+// optionalArg accepts at most one positional argument, named name.
+func optionalArg(name string) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		if len(args) > 1 {
+			return usageError(cmd, fmt.Sprintf("unexpected argument %q for %q", args[1], cmd.CommandPath()))
+		}
+		return nil
+	}
+}
+
+// missingArg is the usage error of a missing positional argument.
+func missingArg(cmd *cobra.Command, name string) *Error {
+	return usageError(cmd, fmt.Sprintf("missing argument <%s> for %q", name, cmd.CommandPath()))
 }
 
 // printError writes e to stderr: `wt: <message>` plus `hint:` lines, or one
