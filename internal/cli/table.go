@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/mattn/go-runewidth"
+	"github.com/jMautone/worktree-manager/internal/textwidth"
 )
 
 // SGR parameters for the few styles wt uses.
@@ -25,27 +25,6 @@ type cell struct {
 	style string
 }
 
-// width measures text as a terminal shows it: an emoji is two columns, a
-// combining mark or a zero-width joiner none. The condition is fixed, not
-// runewidth's default, which reads LANG and in an East Asian locale would
-// count the ambiguous-width arrows of BASE and UPSTREAM as two.
-var width = &runewidth.Condition{EastAsianWidth: false}
-
-// textWidth is the width of s. A character of text presentation followed
-// by the emoji presentation selector U+FE0F, as in ⏸️ or ✂️, is shown as an
-// emoji, two columns, which runewidth counts as one.
-func textWidth(s string) int {
-	n := width.StringWidth(s)
-	prev := rune(-1)
-	for _, r := range s {
-		if r == '\uFE0F' && prev >= 0 && width.RuneWidth(prev) == 1 {
-			n++
-		}
-		prev = r
-	}
-	return n
-}
-
 // renderTable writes rows as aligned columns separated by two spaces.
 //
 // text/tabwriter measures bytes, so ANSI sequences break alignment as soon as
@@ -59,7 +38,7 @@ func renderTable(w io.Writer, rows [][]cell, color bool) error {
 			if i >= len(widths) {
 				widths = append(widths, 0)
 			}
-			widths[i] = max(widths[i], textWidth(c.text))
+			widths[i] = max(widths[i], textwidth.Width(c.text))
 		}
 	}
 	var buf bytes.Buffer
@@ -78,7 +57,7 @@ func renderTable(w io.Writer, rows [][]cell, color bool) error {
 				buf.WriteString(c.text)
 			}
 			if i < last {
-				buf.WriteString(strings.Repeat(" ", widths[i]-textWidth(c.text)))
+				buf.WriteString(strings.Repeat(" ", widths[i]-textwidth.Width(c.text)))
 			}
 		}
 		buf.WriteByte('\n')
