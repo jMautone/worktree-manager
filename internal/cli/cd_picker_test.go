@@ -369,9 +369,12 @@ func TestCdPickerDryRun(t *testing.T) {
 	directive := h.activate()
 	p := h.pick(send("feat"+keyEnter), "cd", "--dry-run")
 	p.mustCode(t, 0)
-	if got, want := afterPicker(t, p.stdout), "would change directory to "+feat+"\n"; got != want {
-		t.Errorf("stdout after the picker = %q, want %q", got, want)
+	got := afterPicker(t, p.stdout)
+	path, ok := strings.CutPrefix(strings.TrimSuffix(got, "\n"), "would change directory to ")
+	if !ok || !strings.HasSuffix(got, "\n") {
+		t.Fatalf("stdout after the picker = %q, want would change directory to %s", got, feat)
 	}
+	mustSamePath(t, path, feat)
 	if readDirective(t, directive) != "" {
 		t.Errorf("directive written")
 	}
