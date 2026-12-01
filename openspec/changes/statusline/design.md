@@ -82,7 +82,11 @@ func Values(p Parts) map[string]string
 // Vars son las variables que acepta --format, para template.ParseVars.
 var Vars template.Vars
 
-// Finish limpia los espacios y agrega " …" cuando partial.
+// Clean junta los espacios repetidos y recorta los extremos de una línea
+// dibujada con --format.
+func Clean(line string) string
+
+// Finish agrega " …" cuando partial (o deja "…" si la línea está vacía).
 func Finish(line string, partial bool) string
 
 // ParseTimeout lee --timeout: un entero positivo seguido de ms o s.
@@ -107,6 +111,7 @@ Alternativa descartada: validar contra el mismo set de variables de los hooks. S
 - `stateStore`/`assignIDs`/`loadState` que fallan: sin marcador ni variables.
 - `loadRepository` que falla con `NotRepoError`, o sin `current`: línea vacía, exit 0. Con `git.ErrNotInstalled`: `gitError` (exit 1), como todo comando. Con otro error de git: línea vacía, exit 0.
 - Color: la statusline nunca llama a `a.color()`.
+- Como red de seguridad, `a.env.Stderr` es `io.Discard` mientras se lee, y vuelve antes de devolver un error: una warning que quede en un camino compartido (`readBase`, `loadRepository`) nunca llega al prompt, y los errores de exit 1 y 2 sí.
 
 ### D6. `wt.statusline.v1`
 

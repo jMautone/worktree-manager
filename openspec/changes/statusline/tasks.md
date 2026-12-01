@@ -28,10 +28,10 @@ Los tests de `internal/statusline` son de tabla, sin git. Los del comando son in
 
 ## 5. Docs e integración
 
-- [ ] 5.1 Actualizar `docs/design/product.md` §4 (la fila de `wt statusline` con `--timeout`) y el `README.md`: `wt statusline` en la lista de comandos y la sección "Prompt and status line" de D8. Verificar con `grep -n "statusline" docs/design/product.md README.md` y que cada snippet del README nombra `git-wt statusline`.
-- [ ] 5.2 Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows`), `go test -race ./...`, `openspec validate --all --strict` (CLI 1.13.0) y la cross-compilación de los 5 targets de `.goreleaser.yaml`. Verificar que gofmt no imprime nada y que no hay fallos nuevos.
-- [ ] 5.3 **[Windows]** **[manual]** Usar `git-wt statusline` en un prompt real (zsh en macOS, pwsh en Windows Terminal) y como `statusLine` de Claude Code: entrar y salir de worktrees, ensuciar uno, y salir de todo repo. Verificar que la línea cambia, que fuera de un repo no queda nada, y que el prompt no se traba. Diferida al pase manual final (ver la política de tests manuales del proyecto).
-- [ ] 5.4 Integrar el change:
+- [x] 5.1 Actualizar `docs/design/product.md` §4 (la fila de `wt statusline` con `--timeout`) y el `README.md`: `wt statusline` en la lista de comandos y la sección "Prompt and status line" de D8. Verificar con `grep -n "statusline" docs/design/product.md README.md` y que cada snippet del README nombra `git-wt statusline`.
+- [x] 5.2 _(Corrido en Linux: gofmt, vet (también con `GOOS=windows`), `go test -race`, validate 1.13.0 sin fallos y la cross-compilación de los 5 targets. macOS y Windows los cubre el CI.)_ Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows`), `go test -race ./...`, `openspec validate --all --strict` (CLI 1.13.0) y la cross-compilación de los 5 targets de `.goreleaser.yaml`. Verificar que gofmt no imprime nada y que no hay fallos nuevos.
+- [x] 5.3 _(Diferida al pase manual final, según la política de tests manuales del proyecto.)_ **[Windows]** **[manual]** Usar `git-wt statusline` en un prompt real (zsh en macOS, pwsh en Windows Terminal) y como `statusLine` de Claude Code: entrar y salir de worktrees, ensuciar uno, y salir de todo repo. Verificar que la línea cambia, que fuera de un repo no queda nada, y que el prompt no se traba. Diferida al pase manual final (ver la política de tests manuales del proyecto).
+- [x] 5.4 _(El PR #43 ya tiene el título.)_ Integrar el change:
   - Sumar en `## [Unreleased]` de `CHANGELOG.md`, en *Added*: `wt statusline` con la línea por defecto, `--format` y sus variables, `--timeout` (500 ms por defecto, `…` cuando se agota), la salida vacía fuera de un repo y `wt.statusline.v1`.
   - Abrir el PR hacia `m4/session-state` titulado `feat(statusline): show the current worktree in one line`.
 

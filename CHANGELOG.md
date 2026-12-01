@@ -65,6 +65,18 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 - `wt cd --all-repos` opens the picker over the rows of
   `wt list --all-repos`, which it also shows outside any repository when
   `repos_root` is set.
+- `wt statusline` prints one line with the state of the current worktree,
+  for a shell prompt or Claude Code's status line: the branch, the marker,
+  the changes, the commits ahead and behind the base and the upstream
+  (left out when even), and the state, as `wt list` shows them.
+  `--format` takes a template with `{repo}`, `{name}`, `{branch}`,
+  `{head}`, `{path}`, `{marker}`, `{var.<key>}`, `{changes}`, `{base}`,
+  `{base_counts}`, `{upstream}`, `{upstream_counts}`, `{age}`, `{state}`
+  and `{subject}`, and collapses the spaces an empty variable leaves.
+  The git reads run in parallel within `--timeout` (500ms by default);
+  what is not read in time is left out and the line ends with `…`.
+  Outside a repository the line is empty, and it never writes warnings or
+  color. With `--json`, the schema `wt.statusline.v1`.
 
 ### Changed
 
