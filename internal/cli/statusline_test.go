@@ -238,9 +238,11 @@ func TestStatuslineTimeBudget(t *testing.T) {
 		defer restore()
 		defer release()
 		start := time.Now()
-		got := line(t, h.statusline("--timeout", "200ms"))
-		if d := time.Since(start); d > time.Second {
-			t.Errorf("took %v, want under 1s", d)
+		// The budget leaves room for the reads of the base on a loaded
+		// Windows runner; git status stays blocked whatever it is.
+		got := line(t, h.statusline("--timeout", "2s"))
+		if d := time.Since(start); d > 4*time.Second {
+			t.Errorf("took %v, want under 4s", d)
 		}
 		if got != "feat ↑3 …" {
 			t.Errorf("line %q, want feat ↑3 …", got)

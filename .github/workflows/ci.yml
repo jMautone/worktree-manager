@@ -80,9 +80,11 @@ jobs:
         run: go build ./...
 
       # The race detector needs a C toolchain on Windows; skip it there.
+      # internal/cli takes 7 to 10 minutes there, close to go test's
+      # default 10-minute timeout per package.
       - name: test
         if: matrix.os == 'windows-latest'
-        run: go test ./...
+        run: go test -timeout 30m ./...
 
       - name: test (race)
         if: matrix.os != 'windows-latest'
