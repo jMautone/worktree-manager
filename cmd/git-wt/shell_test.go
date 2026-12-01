@@ -921,3 +921,23 @@ func TestShellDoubleDash(t *testing.T) {
 		}
 	})
 }
+
+// Scenario "Not a terminal" of the picker through the function: the shells
+// of these tests run with no terminal, so wt cd without a target is still
+// the usage error, and the shell stays.
+func TestShellCdWithoutATerminal(t *testing.T) {
+	forEachShell(t, func(t *testing.T, d dialect) {
+		e := newShellEnv(t)
+		r := e.run(t, d, e.sub, lines(
+			d.load,
+			"wt cd", d.rep("cd"),
+			"wt cd --dry-run", d.rep("dry"),
+		))
+		mustMark(t, r, "cd", "2", e.sub)
+		mustMark(t, r, "dry", "2", e.sub)
+		if !strings.Contains(r.stderr, "missing argument <target>") {
+			t.Errorf("stderr = %q", r.stderr)
+		}
+		e.mustNoLeftovers(t, d)
+	})
+}

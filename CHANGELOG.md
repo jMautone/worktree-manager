@@ -7,6 +7,8 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-01
+
 ### Added
 
 - `wt step commit|squash|rebase|push [<target>]` runs one step of
@@ -55,6 +57,28 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   emoji as two columns, and `wt.list.v1` gains `marker` and `vars`.
 - Hook commands can use `{marker}` and `{var.<key>}`, the state of the
   worktree of their event when the command started.
+- `wt cd` without a target, in a terminal, opens a picker over the rows of
+  `wt list`, with the markers and the marker of each worktree at once and
+  the state columns filled in as they are read. Typing filters the rows:
+  each word must appear, ignoring case, in `REPO`, `NAME`, `BRANCH` or
+  `MARK`. Up and Down (or Ctrl-P and Ctrl-N), PgUp and PgDn move, Enter
+  jumps as `wt cd <target>` would, hooks and `--dry-run` included, and Esc
+  or Ctrl-C leave the shell where it was with exit code 130.
+- `wt cd --all-repos` opens the picker over the rows of
+  `wt list --all-repos`, which it also shows outside any repository when
+  `repos_root` is set.
+- `wt statusline` prints one line with the state of the current worktree,
+  for a shell prompt or Claude Code's status line: the branch, the marker,
+  the changes, the commits ahead and behind the base and the upstream
+  (left out when even), and the state, as `wt list` shows them.
+  `--format` takes a template with `{repo}`, `{name}`, `{branch}`,
+  `{head}`, `{path}`, `{marker}`, `{var.<key>}`, `{changes}`, `{base}`,
+  `{base_counts}`, `{upstream}`, `{upstream_counts}`, `{age}`, `{state}`
+  and `{subject}`, and collapses the spaces an empty variable leaves.
+  The git reads run in parallel within `--timeout` (500ms by default);
+  what is not read in time is left out and the line ends with `…`.
+  Outside a repository the line is empty, and it never writes warnings or
+  color. With `--json`, the schema `wt.statusline.v1`.
 
 ### Changed
 
@@ -69,6 +93,9 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   `wt prune` archives those of the worktrees it prunes and of worktrees
   removed with git, and `wt create` those an earlier worktree with the same
   id left, so a new worktree starts without state.
+- `wt cd` without a target is no longer a usage error in a terminal: it
+  opens the picker. Without a terminal, or with `--json`, it still exits
+  with 2.
 
 ## [0.3.0] — 2026-11-28
 

@@ -46,7 +46,8 @@ That is the workflow `wt` is built for.
 - 🧭 **Jump anywhere by name.** `wt cd auth-fix` finds the worktree in the
   current repository, a repository under your roots, or a worktree of
   another repository. `wt cd trend` reaches `TrendFisher` by unique prefix.
-  `wt cd -` goes back, `wt cd ^` goes to the main worktree.
+  `wt cd -` goes back, `wt cd ^` goes to the main worktree. `wt cd` alone
+  opens a picker over the rows of `wt list`: type to filter, Enter to jump.
 - 🗂️ **Multi-repo by design.** `wt list --all-repos` shows every worktree of
   every repository in one table. `api:feat` names a worktree of another
   repository from anywhere, in every command.
@@ -126,7 +127,7 @@ several words reach the program as you typed them.
 | Command | What it does |
 |---|---|
 | `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>]` | Create a worktree on a new branch and move into it |
-| `wt cd [<name>\|<repo>\|<repo>:<name>\|-\|^\|@]` | Move the shell to a worktree or a repository |
+| `wt cd [<name>\|<repo>\|<repo>:<name>\|-\|^\|@] [--all-repos]` | Move the shell to a worktree or a repository; without a target, pick one |
 | `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
 | `wt repos` | List the repositories under your roots |
 | `wt each [--all-repos] <cmd>...` | Run a command in every worktree |
@@ -139,6 +140,7 @@ several words reach the program as you typed them.
 | `wt prune` | Forget worktrees whose directory is gone |
 | `wt mark <target> [<text>] [--clear]` | Set, print or clear a worktree's marker, shown by `wt list` |
 | `wt var <target> [<key>[=<value>]...] [--unset <key>]` | List, print, set or unset a worktree's variables, for scripts and hooks |
+| `wt statusline [--format <template>] [--timeout <duration>]` | Print the current worktree's state in one line, for a prompt or a status line |
 | `wt config list\|get\|path` | Inspect the configuration and where each value comes from |
 
 Every command takes `--json`, `--dry-run`, `--no-color` and `-C <dir>`.
@@ -179,6 +181,33 @@ in bash, the `bash-completion` package must be loaded before it.
 Supported: zsh 5.8, bash 3.2, fish 3.3 and PowerShell 7.4, or later. On
 Windows, the function hides `wt.exe` (Windows Terminal): type `wt.exe` to open
 it. Because the binary is named `git-wt`, git also runs it as `git wt <cmd>`.
+
+### Prompt and status line
+
+`git-wt statusline` prints one line with the state of the worktree you are
+in, such as `feat 🤖 refactor +1 ~2 ↑3 ↓1 ⇡1`: the branch, the marker of
+`wt mark`, the uncommitted changes, the commits ahead and behind the base
+and the upstream, and the state. Outside a repository it prints an empty
+line. It never fetches and never takes more than its budget (`--timeout`,
+500ms by default): what git did not report in time is left out, and the line
+ends with `…`. `--format` takes a template, such as
+`--format "{repo}:{name} {branch} {changes}"`; `git-wt statusline --help`
+lists the variables.
+
+It does not need the shell function, so call `git-wt` directly:
+
+| Where | File | Setting |
+|---|---|---|
+| zsh | `~/.zshrc` | `setopt PROMPT_SUBST` and `RPROMPT='$(git-wt statusline)'` |
+| bash | `~/.bashrc` | `PS1='$(git-wt statusline) \w \$ '` |
+| fish | `~/.config/fish/functions/fish_right_prompt.fish` | `function fish_right_prompt; git-wt statusline; end` |
+| PowerShell 7 | `$PROFILE` | `function prompt { "$(git-wt statusline) PS $PWD> " }` |
+| Claude Code | `~/.claude/settings.json` | `"statusLine": {"type": "command", "command": "git-wt statusline"}` |
+
+In PowerShell, set `[Console]::OutputEncoding = [Text.Encoding]::UTF8` in
+`$PROFILE` as well, or the arrows and emoji show as other characters. The
+line describes the directory the command runs in: for Claude Code, start the
+session inside the worktree.
 
 ## Configuration
 

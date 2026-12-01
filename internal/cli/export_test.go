@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sync"
 
 	"github.com/jMautone/worktree-manager/internal/git"
 	"github.com/jMautone/worktree-manager/internal/hook"
@@ -98,4 +99,36 @@ func FakeGitVersion(version string) (restore func()) {
 	saved := gitRunner
 	gitRunner = func(environ []string) git.Runner { return oldGit{saved(environ), version} }
 	return func() { gitRunner = saved }
+}
+
+// blocker is a git.Runner that holds every command with the argument arg
+// until release is closed or the command's context ends.
+type blocker struct {
+	git.Runner
+	arg     string
+	release <-chan struct{}
+}
+
+func (b blocker) Run(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	for _, a := range args {
+		if a == b.arg {
+			select {
+			case <-b.release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			break
+		}
+	}
+	return b.Runner.Run(ctx, dir, args...)
+}
+
+// BlockGit holds every git command with the argument arg, such as
+// "status", until release is called, and does so until restore is called.
+func BlockGit(arg string) (release, restore func()) {
+	saved := gitRunner
+	ch := make(chan struct{})
+	var once sync.Once
+	gitRunner = func(environ []string) git.Runner { return blocker{saved(environ), arg, ch} }
+	return func() { once.Do(func() { close(ch) }) }, func() { gitRunner = saved }
 }
