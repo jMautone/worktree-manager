@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Runner runs git. It is the only edge through which wt touches git, so the
@@ -44,6 +45,10 @@ func (e *CommandError) Error() string {
 
 func (e *CommandError) Unwrap() error { return e.Err }
 
+// waitDelay is how long Run waits, after ctx ends and git is killed, for
+// the processes git started to release its output.
+const waitDelay = 100 * time.Millisecond
+
 // Exec runs the git executable found on the PATH.
 type Exec struct {
 	// Env is the environment for git; nil means the current process's.
@@ -63,6 +68,10 @@ func (x Exec) Run(ctx context.Context, dir string, args ...string) ([]byte, erro
 	cmd.Env = append(env[:len(env):len(env)], "LC_ALL=C")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	// Once ctx ends and git is killed, a process git started that kept its
+	// stdout or stderr (an alias, a helper) must not keep Run waiting:
+	// after WaitDelay the pipes are closed and Run returns.
+	cmd.WaitDelay = waitDelay
 	err := cmd.Run()
 	if err == nil {
 		return stdout.Bytes(), nil

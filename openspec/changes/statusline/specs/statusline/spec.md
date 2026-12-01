@@ -44,9 +44,9 @@ Without `--format`, the line SHALL be these parts, in this order, separated by o
 - **WHEN** the current worktree has a detached HEAD and no changes
 - **THEN** the line starts with `(detached)`
 
-#### Scenario: Upstream gone and rebase stopped
-- **WHEN** the current worktree's branch tracks an upstream that no longer exists and a rebase stopped in it with a conflict in one file
-- **THEN** the line contains `!1`, `gone` and `rebasing`, in that order
+#### Scenario: Upstream gone and merge stopped
+- **WHEN** the current worktree's branch tracks an upstream that no longer exists and a merge stopped in it with a conflict in one file
+- **THEN** the line contains `!1`, `gone` and `merging`, in that order
 
 ### Requirement: Template
 `--format <template>` SHALL make the line the rendering of `<template>`, with the syntax and filters of the `path-templates` capability and these variables:
