@@ -91,7 +91,8 @@ func readRecord(j stateJob) (*session.State, string) {
 // readState reads the state of one worktree. A prunable worktree has no
 // directory: what needs one (its changes, its upstream as git status
 // reports it, an operation in progress) is left out, and the rest is read
-// from the repository with the HEAD git worktree list reported.
+// from the repository with the HEAD git worktree list reported. Each part
+// is one of the functions below, which wt statusline runs in parallel.
 func (a *app) readState(ctx context.Context, j stateJob, full, integrated bool) (worktree.State, error) {
 	var s worktree.State
 	w := j.w
@@ -99,56 +100,20 @@ func (a *app) readState(ctx context.Context, j stateJob, full, integrated bool) 
 		return s, nil
 	}
 	if !w.Prunable {
-		st, err := git.StatusV2(ctx, a.git, w.Path)
-		if err != nil {
+		if err := a.readChanges(ctx, j, &s); err != nil {
 			return worktree.State{}, err
 		}
-		s.Changes = &worktree.Changes{Staged: st.Staged, Modified: st.Modified, Untracked: st.Untracked, Conflicted: st.Conflicted}
-		if w.Branch != "" && st.Upstream != "" {
-			s.Upstream = &worktree.Upstream{Name: st.Upstream, Gone: !st.HasAB}
-			if st.HasAB {
-				s.Upstream.Counts = worktree.Counts{Ahead: st.Ahead, Behind: st.Behind}
-			}
-		}
-		if s.Operation, err = git.InProgress(ctx, a.git, w.Path); err != nil {
+		if err := a.readOperation(ctx, j, &s); err != nil {
 			return worktree.State{}, err
 		}
 	}
-
-	when, subject, err := git.LastCommit(ctx, a.git, j.dir, w.Head)
-	if err != nil {
+	if err := a.readCommit(ctx, j, &s); err != nil {
 		return worktree.State{}, err
 	}
-	s.CommitTime, s.Subject = when, subject
-
-	if j.base.commit == "" {
-		return s, nil
-	}
-	ahead, behind, err := git.AheadBehind(ctx, a.git, j.dir, w.Head, j.base.commit)
-	if err != nil {
+	if err := a.readBaseState(ctx, j, integrated, &s); err != nil {
 		return worktree.State{}, err
 	}
-	s.Base, s.BaseCounts = j.base.name, &worktree.Counts{Ahead: ahead, Behind: behind}
-
-	if !w.Main && w.Branch != "" {
-		// A branch at the base's own commit is neither: it may be one
-		// just created. Its BASE column, =, already says it.
-		switch {
-		case ahead == 0 && behind > 0:
-			s.Integration = worktree.CommitsMerged
-		case ahead == 0:
-		case integrated:
-			ok, err := git.Integrated(ctx, a.git, j.dir, j.base.commit, w.Head)
-			if err != nil {
-				return worktree.State{}, err
-			}
-			if ok {
-				s.Integration = worktree.ContentIntegrated
-			}
-		}
-	}
-
-	if full {
+	if full && j.base.commit != "" {
 		added, deleted, err := git.DiffStat(ctx, a.git, j.dir, j.base.commit, w.Head)
 		if err != nil {
 			return worktree.State{}, err
@@ -156,4 +121,76 @@ func (a *app) readState(ctx context.Context, j stateJob, full, integrated bool) 
 		s.Diff = &worktree.Diff{Added: added, Deleted: deleted}
 	}
 	return s, nil
+}
+
+// readChanges fills the changes and the upstream, from git status in the
+// worktree's own directory. It needs that directory.
+func (a *app) readChanges(ctx context.Context, j stateJob, s *worktree.State) error {
+	st, err := git.StatusV2(ctx, a.git, j.w.Path)
+	if err != nil {
+		return err
+	}
+	s.Changes = &worktree.Changes{Staged: st.Staged, Modified: st.Modified, Untracked: st.Untracked, Conflicted: st.Conflicted}
+	if j.w.Branch != "" && st.Upstream != "" {
+		s.Upstream = &worktree.Upstream{Name: st.Upstream, Gone: !st.HasAB}
+		if st.HasAB {
+			s.Upstream.Counts = worktree.Counts{Ahead: st.Ahead, Behind: st.Behind}
+		}
+	}
+	return nil
+}
+
+// readOperation fills the operation stopped in the worktree. It needs the
+// worktree's directory.
+func (a *app) readOperation(ctx context.Context, j stateJob, s *worktree.State) error {
+	op, err := git.InProgress(ctx, a.git, j.w.Path)
+	if err != nil {
+		return err
+	}
+	s.Operation = op
+	return nil
+}
+
+// readCommit fills the time and subject of the HEAD commit.
+func (a *app) readCommit(ctx context.Context, j stateJob, s *worktree.State) error {
+	when, subject, err := git.LastCommit(ctx, a.git, j.dir, j.w.Head)
+	if err != nil {
+		return err
+	}
+	s.CommitTime, s.Subject = when, subject
+	return nil
+}
+
+// readBaseState fills the comparison with the base, and whether the branch
+// is merged or integrated into it; nothing when there is no base to use.
+// integrated says whether git can tell integrated branches.
+func (a *app) readBaseState(ctx context.Context, j stateJob, integrated bool, s *worktree.State) error {
+	w := j.w
+	if j.base.commit == "" {
+		return nil
+	}
+	ahead, behind, err := git.AheadBehind(ctx, a.git, j.dir, w.Head, j.base.commit)
+	if err != nil {
+		return err
+	}
+	var integration worktree.Integration
+	if !w.Main && w.Branch != "" {
+		// A branch at the base's own commit is neither: it may be one
+		// just created. Its BASE column, =, already says it.
+		switch {
+		case ahead == 0 && behind > 0:
+			integration = worktree.CommitsMerged
+		case ahead == 0:
+		case integrated:
+			ok, err := git.Integrated(ctx, a.git, j.dir, j.base.commit, w.Head)
+			if err != nil {
+				return err
+			}
+			if ok {
+				integration = worktree.ContentIntegrated
+			}
+		}
+	}
+	s.Base, s.BaseCounts, s.Integration = j.base.name, &worktree.Counts{Ahead: ahead, Behind: behind}, integration
+	return nil
 }
