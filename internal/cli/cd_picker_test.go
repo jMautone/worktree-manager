@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jMautone/worktree-manager/internal/cli"
+	"github.com/jMautone/worktree-manager/internal/testutil"
 )
 
 // syncBuffer is an output read while wt writes it.
@@ -388,8 +389,13 @@ func TestCdPickerDirectoryGone(t *testing.T) {
 	directive := h.activate()
 	p := h.pick(send("feat"+keyEnter), "cd")
 	p.mustCode(t, 3)
-	if !strings.Contains(p.stderr, feat) || readDirective(t, directive) != "" {
-		t.Errorf("stderr %q", p.stderr)
+	_, rest, ok := strings.Cut(p.stderr, "wt: directory does not exist: ")
+	path, _, _ := strings.Cut(rest, "\n")
+	if !ok || testutil.Comparable(t, path) != testutil.Comparable(t, feat) {
+		t.Errorf("stderr %q, want directory does not exist: %s", p.stderr, feat)
+	}
+	if readDirective(t, directive) != "" {
+		t.Errorf("directive written")
 	}
 }
 

@@ -42,11 +42,44 @@ func line(t *testing.T, r result) string {
 func slowStatus(h *harness, dir string) {
 	h.t.Helper()
 	hook := h.sb.Path("slow-fsmonitor.sh")
-	h.sb.WriteFile(hook, "#!/bin/sh\nsleep 5\n")
+	runs := h.sb.Path("fsmonitor-runs")
+	if err := os.MkdirAll(runs, 0o755); err != nil {
+		h.t.Fatal(err)
+	}
+	// Each run leaves <pid>.start and, when it ends, <pid>.done. Ending the
+	// read stops git, not the hook git started, which keeps running with
+	// the worktree as its working directory; on Windows that keeps the
+	// sandbox from being removed until the hook ends.
+	r := filepath.ToSlash(runs)
+	h.sb.WriteFile(hook, "#!/bin/sh\ntouch \""+r+"/$$.start\"\nsleep 5\ntouch \""+r+"/$$.done\"\n")
 	if err := os.Chmod(hook, 0o755); err != nil {
 		h.t.Fatal(err)
 	}
 	h.sb.Git(dir, "config", "core.fsmonitor", filepath.ToSlash(hook))
+	h.t.Cleanup(func() { waitHooks(h.t, runs) })
+}
+
+// waitHooks waits until every run of the slow hook in runs has ended.
+func waitHooks(t *testing.T, runs string) {
+	t.Helper()
+	starts, err := filepath.Glob(filepath.Join(runs, "*.start"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for _, start := range starts {
+		done := strings.TrimSuffix(start, ".start") + ".done"
+		for {
+			if _, err := os.Stat(done); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Errorf("the slow hook %s did not end", filepath.Base(start))
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
 }
 
 func TestStatuslineWorktreeDescribed(t *testing.T) {
