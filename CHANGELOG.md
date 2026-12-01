@@ -7,6 +7,8 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-01
+
 ### Added
 
 - `wt step commit|squash|rebase|push [<target>]` runs one step of
