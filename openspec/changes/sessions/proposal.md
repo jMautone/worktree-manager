@@ -84,7 +84,7 @@ Ninguna nueva. El agente corre como especifica `agents` (`sh -c` en macOS y Linu
 
 ## Impact
 
-- **Código**: en `internal/session`, los campos nuevos del registro y la decisión pura de qué agente y qué argv corre `resume`; en `internal/cli`, los comandos `resume` y `session show`, el brief, el orden del picker, el sello de `last_used` en `create` y `cd`, los campos de `wt list --json` y `session.archive` en el archivado; en `internal/config`, la clave `session.archive`. Ver `design.md`.
+- **Código**: en `internal/session`, los campos nuevos del registro; en `internal/agent`, la decisión pura de qué agente y qué argv corre `resume`; en `internal/cli`, los comandos `resume` y `session show`, el brief, el orden del picker, el sello de `last_used` en `create` y `cd`, los campos de `wt list --json` y `session.archive` en el archivado; en `internal/config`, la clave `session.archive`. Ver `design.md`.
 - **Dependencias nuevas**: ninguna.
 - **Contrato público**: dos comandos (`wt resume`, `wt session show`), cuatro flags de `resume` (`--agent`, `--fresh`, `--no-agent`, más `--no-hooks` y `--all-repos` de `wt cd`), una clave (`session.archive`, con `WT_SESSION_ARCHIVE`), tres claves del registro y el documento `wt.session.v1`. Sin exit codes nuevos.
 - **CI**: sin jobs nuevos.

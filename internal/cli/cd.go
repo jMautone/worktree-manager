@@ -249,6 +249,9 @@ type cdTarget struct {
 	cfg  *config.Config
 	w    *worktree.Worktree // nil when the target is a repository or -
 	repo *repository        // w's repository
+	// other says that repo is not the working directory's: a session of
+	// another repository is named repo:NAME.
+	other bool
 }
 
 // cdDestination resolves target to a directory. `-` is the shell session's
@@ -267,7 +270,7 @@ func (a *app) cdDestination(ctx context.Context, dir, target string) (cdTarget, 
 		return cdTarget{dest: prev, cfg: cfg}, nil
 	}
 	res, cfg, err := a.resolve(ctx, dir, target, modeNavigate)
-	return cdTarget{dest: res.Path, cfg: cfg, w: res.Worktree, repo: res.Repo}, err
+	return cdTarget{dest: res.Path, cfg: cfg, w: res.Worktree, repo: res.Repo, other: res.Other}, err
 }
 
 // planCD decides the events of wt cd, which run at the root of the

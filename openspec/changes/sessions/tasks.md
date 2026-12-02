@@ -25,12 +25,12 @@ Los tests de `internal/session` y de las funciones puras de `internal/cli` (brie
 
 ## 5. `wt resume`
 
-- [ ] 5.1 Implementar `session.PlanResume` según D4. Verificar con tests de tabla: `--no-agent`; `--agent` con nombre, sin nombre con `agent` puesto y sin `agent` (exit 2); agente guardado definido y no definido (`UndefinedAgentError` con los nombres ordenados); sin agente; `resume` vacío; y `--fresh` con y sin agente.
-- [ ] 5.2 Partir `cdTo` en `prepareCD`, `enterCD` y `finishCD`, y extraer `runAgent` de `create.go`, según D5, sin cambiar el comportamiento. Verificar con los tests existentes de `cd`, `create` y `agents`, sin tocarlos.
-- [ ] 5.3 Implementar `wt resume <target>` según D4 y D5: flags y errores de uso, resolución (`-` exit 2, repo → worktree principal, bare exit 3), shell integration, registro ilegible, hooks, directiva, sello, brief, `post-cd`, agente y exit code. Verificar con tests in-process de "Resume command line", "Resume target", "Resuming a session" y "Agent of a resume" (todos sus escenarios), con agentes de prueba definidos en la config del test.
-- [ ] 5.4 Implementar el picker de `wt resume` según D9: `orderByUse` puro y `pickSet` con orden. Verificar con un test de tabla de `orderByUse` (más reciente primero, ceros al final en el orden de `list`, registro ilegible como cero) y con tests del picker de "Most recent first", "Cancel" y "No terminal".
-- [ ] 5.5 `--dry-run` y `--json` de `wt resume` según D5. Verificar con tests in-process de "Preview a resume", "Resume as JSON" y de `--json --no-agent --dry-run`, comprobando que el registro no cambia.
-- [ ] 5.6 Completions de `wt resume` y `wt session show`. Verificar con tests del escenario "Agents for resume", de que `-` no se ofrece para `wt resume`, de `wt session ` (ofrece `show`), y de que pedir completions no cambia ningún registro.
+- [x] 5.1 Implementar `agent.PlanResume` según D4. Verificar con tests de tabla: `--no-agent`; `--agent` con nombre, sin nombre con `agent` puesto y sin `agent` (exit 2); agente guardado definido y no definido (`UndefinedError` con los nombres ordenados); sin agente; `resume` vacío; y `--fresh` con y sin agente.
+- [x] 5.2 Partir `cdTo` en `prepareCD`, `enterCD` y `finishCD`, y extraer `runAgent` de `create.go`, según D5, sin cambiar el comportamiento. Verificar con los tests existentes de `cd`, `create` y `agents`, sin tocarlos.
+- [x] 5.3 Implementar `wt resume <target>` según D4 y D5: flags y errores de uso, resolución (`-` exit 2, repo → worktree principal, bare exit 3), shell integration, registro ilegible, hooks, directiva, sello, brief, `post-cd`, agente y exit code. Verificar con tests in-process de "Resume command line", "Resume target", "Resuming a session" y "Agent of a resume" (todos sus escenarios), con agentes de prueba definidos en la config del test.
+- [x] 5.4 Implementar el picker de `wt resume` según D9: `orderByUse` puro y `pickSet` con orden. Verificar con un test de tabla de `orderByUse` (más reciente primero, ceros al final en el orden de `list`, registro ilegible como cero) y con tests del picker de "Most recent first", "Cancel" y "No terminal".
+- [x] 5.5 `--dry-run` y `--json` de `wt resume` según D5. Verificar con tests in-process de "Preview a resume", "Resume as JSON" y de `--json --no-agent --dry-run`, comprobando que el registro no cambia.
+- [x] 5.6 Completions de `wt resume` y `wt session show`. Verificar con tests del escenario "Agents for resume", de que `-` no se ofrece para `wt resume`, de `wt session ` (ofrece `show`), y de que pedir completions no cambia ningún registro.
 
 ## 6. Windows y verificación manual
 

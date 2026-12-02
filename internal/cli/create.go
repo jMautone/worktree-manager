@@ -541,13 +541,20 @@ func (a *app) create(ctx context.Context, plan worktree.CreatePlan, dir string) 
 	if plan.Exec == "" {
 		return nil
 	}
-	env := agent.Environ(shell.ChildEnviron(a.env.Environ, a.env.GOOS), plan.AgentEnv, a.env.GOOS)
-	code, err := runCommand(plan.Path, plan.Exec, env, a.env.Stdin, a.env.Stdout, a.env.Stderr)
+	return a.runExec(plan.Path, plan.Exec, plan.AgentEnv, plan.Agent)
+}
+
+// runExec runs line, the -x command or an agent's command line, in dir, in
+// the foreground, with wt's standard streams, and ends wt with its exit
+// code. env is the agent's env; agentName is "" for a -x command.
+func (a *app) runExec(dir, line string, env map[string]string, agentName string) error {
+	environ := agent.Environ(shell.ChildEnviron(a.env.Environ, a.env.GOOS), env, a.env.GOOS)
+	code, err := runCommand(dir, line, environ, a.env.Stdin, a.env.Stdout, a.env.Stderr)
 	if err != nil {
-		if plan.Agent != "" {
-			return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot run agent %s: %v", plan.Agent, err)}
+		if agentName != "" {
+			return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot run agent %s: %v", agentName, err)}
 		}
-		return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot run %s: %v", plan.Exec, err)}
+		return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot run %s: %v", line, err)}
 	}
 	if code != 0 {
 		return &exitStatus{code: code}

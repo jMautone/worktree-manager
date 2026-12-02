@@ -73,30 +73,31 @@ En `cd`, el worktree a sellar es `t.w` cuando la resolución ya lo encontró (wo
 
 Alternativa descartada: que solo `create` y `resume` sellen. El picker de `resume` ordenaría mal a quien salta con `wt cd` y arranca el agente a mano, que es el uso de hoy.
 
-### D4. `resume`: decisión pura en `internal/session`
+### D4. `resume`: decisión pura en `internal/agent`
 
 ```go
 type ResumeFlags struct {
-    Agent      string // "" sin --agent; agent.DefaultSentinel con --agent solo
-    AgentSet   bool
-    Fresh      bool
-    NoAgent    bool
+    Name    string // --agent=<name>; "" con --agent solo o sin él
+    Agent   bool   // vino --agent
+    Bare    bool   // --agent sin nombre
+    Fresh   bool
+    NoAgent bool
 }
 
 type ResumePlan struct {
-    Agent  *agent.Agent // nil: no corre nada
-    Argv   []string     // plantillas, sin renderizar: resume, o command
-    Record bool         // escribir Agent en el registro (--agent)
+    Agent  *Agent   // nil: no corre nada
+    Argv   []string // plantillas, sin renderizar: resume, o command
+    Record bool     // escribir el agente en el registro (--agent)
 }
 
-func PlanResume(f ResumeFlags, recorded string, agents map[string]agent.Agent, def string) (ResumePlan, error)
+func PlanResume(f ResumeFlags, recorded string, agents map[string]Agent, def string) (ResumePlan, error)
 ```
 
-- `--no-agent` → plan vacío. `--agent` → `agent.Select` (sus `*UsageError`, exit 2) y `Record: true`. Sin flag, `recorded` → el agente definido, o `*UndefinedAgentError{Name, Defined}` (exit 1, con los hints de la spec). Sin nada → plan vacío.
+- `--no-agent` → plan vacío. `--agent` → `Select` (sus `*UsageError`, exit 2) y `Record: true`. Sin flag, `recorded` → el agente definido, o `*UndefinedError{Name, Defined}` (exit 1, con los hints de la spec). Sin nada → plan vacío.
 - `Argv` es `Resume`, salvo `Fresh` o `len(Resume) == 0`, que dan `Command`.
 - Los errores de uso de la línea de comandos (`--no-agent` con `--agent`/`--fresh`, `--json` sin `--no-agent`, `--all-repos` con target, `-`) se validan en `resume.go` antes de leer nada, como `create.validate`.
 
-`internal/session` importa `internal/agent` solo para el tipo y `Select`; `agent` no importa `session`, así que no hay ciclo.
+Vive en `internal/agent` y no en `internal/session`: `session` ya es dependencia de `config`, que `agent` importa, así que `session` no puede importar `agent` sin un ciclo. `PlanResume` solo necesita el nombre guardado, no el registro.
 
 ### D5. `resume.go`: `cd` partido en pasos
 

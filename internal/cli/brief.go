@@ -199,7 +199,9 @@ type sessionJSON struct {
 // sessionDocument is the wt.session.v1 document of v: the state fields
 // come from the element wt list --json would print for the worktree.
 func sessionDocument(v sessionView) sessionJSON {
-	j := toWorktreeJSON(v.w, v.state, false)
+	st := v.state
+	st.Session = &v.record
+	j := toWorktreeJSON(v.w, st, false)
 	return sessionJSON{
 		Schema:        "wt.session.v1",
 		Repo:          v.repoName,
