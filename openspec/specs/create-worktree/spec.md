@@ -14,11 +14,12 @@ Defines `wt create`, the command that creates a worktree of the current reposito
 | `-b`, `--branch <branch>` | the branch to create, used as given |
 | `--base <ref>` | the revision the new branch starts at |
 | `-x <cmd>` | a command to run in the new worktree |
+| `-a`, `--agent[=<agent>]` | an agent to run in the new worktree (see "Running an agent"); without `<agent>`, the default agent |
 | `--cd` | move the shell into the new worktree |
 | `--no-cd` | do not move the shell |
 | `--no-hooks` | run no hook (see the `hooks` capability) |
 
-In the form `<repo>:<name>`, the text before the first `:` is the repository and the rest is the name, and the rules below for `<name>` apply to that name. These SHALL be usage errors, with exit code 2, detected before anything is fetched, created or run: a missing `<name>` or an extra argument; an empty `<name>`, including the empty name of `<repo>:`; an empty repository, as in `:feat`; a `<name>` with a component, separated by `/` or `\`, equal to `.` or `..`; `--cd` together with `--no-cd`; `-x` with an empty command; and `-x` together with `--json`.
+In the form `<repo>:<name>`, the text before the first `:` is the repository and the rest is the name, and the rules below for `<name>` apply to that name. These SHALL be usage errors, with exit code 2, detected before anything is fetched, created or run: a missing `<name>` or an extra argument; an empty `<name>`, including the empty name of `<repo>:`; an empty repository, as in `:feat`; a `<name>` with a component, separated by `/` or `\`, equal to `.` or `..`; `--cd` together with `--no-cd`; `-x` with an empty command; `-x` together with `--json`; `--agent` together with `-x` or with `--json`; and the agent errors of the `agents` capability, "Selecting an agent". Because `<agent>` is optional, it SHALL be written attached to the flag (`--agent=codex`, `-acodex`): in `wt create feat --agent codex`, `codex` is an extra argument, and the usage error SHALL carry a hint showing `--agent=codex`.
 
 #### Scenario: No name
 - **WHEN** the user runs `wt create`
@@ -50,6 +51,22 @@ In the form `<repo>:<name>`, the text before the first `:` is the repository and
 #### Scenario: Name without a repository
 - **WHEN** the user runs `wt create :feat`
 - **THEN** stderr names `:feat`
+- **AND** nothing is created
+- **AND** the exit code is 2
+
+#### Scenario: Agent with a command
+- **WHEN** the user runs `wt create feat --agent=claude -x "echo hi"`
+- **THEN** the exit code is 2
+- **AND** nothing is created
+
+#### Scenario: Agent with JSON
+- **WHEN** the user runs `wt create feat --agent=claude --json`
+- **THEN** stderr is a `wt.error.v1` document with `code` 2
+- **AND** nothing is created
+
+#### Scenario: Agent name as a separate word
+- **WHEN** the user runs `wt create feat --agent codex`
+- **THEN** stderr contains `--agent=codex`
 - **AND** nothing is created
 - **AND** the exit code is 2
 
@@ -354,7 +371,7 @@ With `-x <cmd>`, once the worktree is created, the `post-create` hook has succee
 - **AND** `path` is the path of the new worktree of `<root>/api`
 
 ### Requirement: Dry run
-`wt create --dry-run` SHALL perform every check of `wt create`, with the same errors and exit codes, and SHALL NOT fetch, create any branch, directory or worktree, write the directive, run a hook, or run the `-x` command. Because nothing is fetched, the base and the remote-tracking branches SHALL be checked against the references already present. Without `--json`, on success it SHALL print to stdout, one per line and in this order: `would fetch <remote>` when it would fetch; the lines of the `pre-create` hook; `would create worktree <path> on new branch <branch> from <base>`; the lines of the `post-create` hook; `would change directory to <path>` when it would move the shell and the shell integration is active; and `would run <cmd>` when `-x` is given. The lines of a hook SHALL be those the `hooks` capability specifies for a dry run, and there SHALL be none with `--no-hooks`. With `--json` it SHALL print the same `wt.create.v1` document as without `--dry-run`.
+`wt create --dry-run` SHALL perform every check of `wt create`, with the same errors and exit codes, and SHALL NOT fetch, create any branch, directory or worktree, write the directive, run a hook, run the `-x` command, or run an agent. Because nothing is fetched, the base and the remote-tracking branches SHALL be checked against the references already present. Without `--json`, on success it SHALL print to stdout, one per line and in this order: `would fetch <remote>` when it would fetch; the lines of the `pre-create` hook; `would create worktree <path> on new branch <branch> from <base>`; the lines of the `post-create` hook; `would change directory to <path>` when it would move the shell and the shell integration is active; and `would run <cmd>` when `-x` is given, or `would run <line>` when `--agent` is given, where `<line>` is the command line the agent would run with (see the `agents` capability, "Running an agent"). The lines of a hook SHALL be those the `hooks` capability specifies for a dry run, and there SHALL be none with `--no-hooks`. With `--json` it SHALL print the same `wt.create.v1` document as without `--dry-run`.
 
 #### Scenario: Preview
 - **WHEN** with `fetch_before_create` true and no hooks configured, through the function, the user runs `wt create feat --dry-run -x claude` in a repository whose default branch is `origin/main`
@@ -375,6 +392,11 @@ With `-x <cmd>`, once the worktree is created, the `post-create` hook has succee
 - **WHEN** `main` on `origin` has a commit that `origin/main` does not have, and the user runs `wt create feat --dry-run`
 - **THEN** `origin/main` still does not have that commit afterwards
 
+#### Scenario: Preview with an agent (macOS, Linux)
+- **WHEN** on macOS or Linux, with `fetch_before_create` false and no hooks configured, the user file contains `agent = "claude"` and the user runs `wt create feat --dry-run --no-cd --agent`
+- **THEN** the last line of stdout is `would run claude`
+- **AND** the exit code is 0
+
 ### Requirement: Working directory override
 With `-C <dir>`, `wt create` SHALL create the worktree in the repository associated with `<dir>`, SHALL read `.wt.toml` from the worktree that contains `<dir>`, and SHALL resolve relative paths of `worktree_path` against that repository's main worktree.
 
@@ -384,7 +406,7 @@ With `-C <dir>`, `wt create` SHALL create the worktree in the repository associa
 - **AND** the shell's working directory is that worktree
 
 ### Requirement: Completions
-Completions for `wt create` SHALL offer, for `<name>`, the display name of every repository found under the roots (see the `cross-repo-resolution` capability) that starts with the word being completed, ignoring letter case, followed by `:`, without the shell adding a space after it; and nothing when the word already contains `:`, or when no root is configured. For the value of `--base`, they SHALL offer the local branches and the remote-tracking branches, written `<remote>/<branch>`, except `<remote>/HEAD`, of the repository that `<name>` designates when it is written `<repo>:<name>`, and otherwise of the repository associated with the shell's working directory. They SHALL offer nothing for the value of `-b`, and never file names. Requesting a completion SHALL never write to the terminal: when that repository cannot be determined, or when git or the configuration cannot be read, nothing is offered for the value concerned.
+Completions for `wt create` SHALL offer, for `<name>`, the display name of every repository found under the roots (see the `cross-repo-resolution` capability) that starts with the word being completed, ignoring letter case, followed by `:`, without the shell adding a space after it; and nothing when the word already contains `:`, or when no root is configured. For the value of `--base`, they SHALL offer the local branches and the remote-tracking branches, written `<remote>/<branch>`, except `<remote>/HEAD`, of the repository that `<name>` designates when it is written `<repo>:<name>`, and otherwise of the repository associated with the shell's working directory. For the value of `--agent`, they SHALL offer the name of every defined agent (see the `agents` capability). They SHALL offer nothing for the value of `-b`, and never file names. Requesting a completion SHALL never write to the terminal: when that repository cannot be determined, or when git or the configuration cannot be read, nothing is offered for the value concerned.
 
 #### Scenario: Bases
 - **WHEN** in a clone with the local branch `main` and the remote-tracking branch `origin/main`, the user requests completions for `wt create feat --base `
@@ -409,6 +431,10 @@ Completions for `wt create` SHALL offer, for `<name>`, the display name of every
 - **WHEN** the user requests completions for `wt create api:`
 - **THEN** nothing is offered
 
+#### Scenario: Agents
+- **WHEN** the user file contains `[agents.aider]` with `command = ["aider"]` and the user requests completions for `wt create feat --agent=`
+- **THEN** `aider`, `claude`, `codex`, `copilot`, `gemini` and `opencode` are offered
+
 ### Requirement: State of a new worktree
 A worktree that `wt create` creates SHALL start without a marker and without variables. When a record already exists for the administrative id git gives the new worktree, left by an earlier worktree with the same id that was removed without `wt`, `wt create` SHALL archive it, as the `branch-state` capability specifies, once the worktree is created and before it runs the `post-create` hook. The lines it prints and its JSON document SHALL NOT change. With `--dry-run`, nothing SHALL be archived.
 
@@ -416,3 +442,22 @@ A worktree that `wt create` creates SHALL start without a marker and without var
 - **WHEN** the worktree `feat` has the marker `review`, the user runs `git worktree remove <path of feat>` and then `wt create feat -b feat-2`, which git gives the administrative id `feat`
 - **THEN** `wt mark feat` prints nothing
 - **AND** `<git-common-dir>/wt/archive/` has a directory whose name starts with `feat-`
+
+### Requirement: Running an agent
+With `--agent`, once the worktree is created, the `post-create` hook has succeeded, and the directive is written (when the shell moves), `wt create` SHALL run the selected agent's `command` in the new worktree, as the `agents` capability specifies in "Running an agent", with the values of the new worktree, and SHALL exit as it does for a `-x` command (see "Running a command"). When the worktree is not created, or a hook fails or is interrupted, the agent SHALL NOT run. An agent error that "Selecting an agent" specifies SHALL be detected before anything is fetched, created or run.
+
+#### Scenario: Default agent runs in the worktree
+- **WHEN** the user file contains `agent = "show"` and `[agents.show]` with `command = ["git", "branch", "--show-current"]`, and the user runs `wt create feat -a`
+- **THEN** stdout contains `feat`
+- **AND** the exit code is 0
+
+#### Scenario: Agent not run when a hook fails
+- **WHEN** `hooks.post-create` is `["exit 1"]`, the user file contains `[agents.touch]` with `command = [<a program that creates the file ran.txt>]`, and the user runs `wt create feat --agent=touch`
+- **THEN** the worktree `feat` exists
+- **AND** the new worktree has no file `ran.txt`
+- **AND** the exit code is 7
+
+#### Scenario: Unknown agent creates nothing
+- **WHEN** the user runs `wt create feat --agent=nope`
+- **THEN** no branch `feat` and no worktree exist afterwards
+- **AND** the exit code is 2

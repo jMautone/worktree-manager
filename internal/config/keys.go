@@ -3,6 +3,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -34,6 +36,17 @@ type Key struct {
 	// stays the user's. A repository's hooks are added to the user's, and
 	// run only once approved, rather than replacing them.
 	RepoApart bool
+	// Table makes the key a field of a named table: Name is the field, and
+	// the key is <Table>.<entry>.<Name> for every entry of the table, such
+	// as agents.claude.command. A field is never set by the environment nor
+	// by the repository file.
+	Table string
+	// Required fails an entry of the table that does not set the field.
+	Required bool
+	// Check validates the effective value against the rest of the resolved
+	// configuration, once every layer is applied; nil checks nothing. Its
+	// error names neither the key nor the origin: Resolve adds them.
+	Check func(v any, cfg *Config) error
 }
 
 // Registry is the ordered set of known keys. It is passed to Resolve rather
@@ -41,23 +54,93 @@ type Key struct {
 // have yet.
 type Registry []Key
 
-// Lookup returns the key with the given name.
+// Lookup returns the key with the given name, among the keys that are not
+// fields of a named table.
 func (r Registry) Lookup(name string) (Key, bool) {
 	for _, k := range r {
-		if k.Name == name {
+		if k.Table == "" && k.Name == name {
 			return k, true
 		}
 	}
 	return Key{}, false
 }
 
-// Names returns the key names in registry order.
+// Field returns the field of the named table.
+func (r Registry) Field(table, field string) (Key, bool) {
+	for _, k := range r {
+		if k.Table != "" && k.Table == table && k.Name == field {
+			return k, true
+		}
+	}
+	return Key{}, false
+}
+
+// Names returns the names of the keys that are not fields of a named
+// table, in registry order.
 func (r Registry) Names() []string {
-	names := make([]string, len(r))
-	for i, k := range r {
-		names[i] = k.Name
+	var names []string
+	for _, k := range r {
+		if k.Table == "" {
+			names = append(names, k.Name)
+		}
 	}
 	return names
+}
+
+// NamedTables are the named tables the registry declares fields of, in
+// order.
+func (r Registry) NamedTables() []string {
+	var names []string
+	for _, k := range r {
+		if k.Table != "" && !slices.Contains(names, k.Table) {
+			names = append(names, k.Table)
+		}
+	}
+	return names
+}
+
+// fields are the fields of the named table, in registry order.
+func (r Registry) fields(table string) []Key {
+	var keys []Key
+	for _, k := range r {
+		if k.Table == table {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+// SplitField splits <table>.<entry>.<field> when table is a named table of
+// the registry. The entry and the field may be anything: whether they exist
+// is for the caller to say.
+func (r Registry) SplitField(name string) (table, entry, field string, ok bool) {
+	table, rest, found := strings.Cut(name, ".")
+	if !found || !slices.Contains(r.NamedTables(), table) {
+		return "", "", "", false
+	}
+	i := strings.LastIndex(rest, ".")
+	if i <= 0 || i == len(rest)-1 {
+		return "", "", "", false
+	}
+	return table, rest[:i], rest[i+1:], true
+}
+
+// ValidEntryName checks the name of an entry of a named table: a lowercase
+// letter, then lowercase letters, digits and -. The rule keeps a name typable
+// in a flag and a bare key in TOML.
+func ValidEntryName(name string) error {
+	if name == "" {
+		return errors.New("empty name")
+	}
+	for i, c := range name {
+		switch {
+		case c >= 'a' && c <= 'z':
+		case i > 0 && (c >= '0' && c <= '9' || c == '-'):
+		default:
+			return fmt.Errorf("%q must start with a lowercase letter and have only lowercase letters, digits and -", name)
+		}
+	}
+	return nil
 }
 
 // Keys returns the registry of every key wt knows. goos decides what an
@@ -126,6 +209,15 @@ func Keys(goos string) Registry {
 			Validate: validateIntRange(1, 3),
 			FromEnv:  parseIntEnv,
 		},
+		{
+			Name: "agent",
+			Type: "string",
+			// No default agent: wt knows no tool until the user names one.
+			Default:  "",
+			InRepo:   false,
+			Validate: validateString,
+			Check:    checkEntry("agents", "agent"),
+		},
 	}
 	for _, e := range hook.Events {
 		reg = append(reg, Key{
@@ -140,7 +232,130 @@ func Keys(goos string) Registry {
 			NoEnv:     true,
 		})
 	}
+	reg = append(reg,
+		Key{
+			Table:    "agents",
+			Name:     "command",
+			Type:     "argument list",
+			Required: true,
+			Validate: validateArgv(false),
+			NoEnv:    true,
+		},
+		Key{
+			Table:    "agents",
+			Name:     "resume",
+			Type:     "argument list",
+			Default:  []string{},
+			Validate: validateArgv(true),
+			NoEnv:    true,
+		},
+		Key{
+			Table:    "agents",
+			Name:     "env",
+			Type:     "string table",
+			Default:  map[string]string{},
+			Validate: validateStringTable,
+			NoEnv:    true,
+		},
+	)
 	return reg
+}
+
+// checkEntry checks that a non-empty value names an entry of table; what
+// names the entry in the message.
+func checkEntry(table, what string) func(any, *Config) error {
+	return func(v any, cfg *Config) error {
+		name, _ := v.(string)
+		if name == "" || slices.Contains(cfg.Entries(table), name) {
+			return nil
+		}
+		return fmt.Errorf("no %s named %q; defined: %s", what, name, strings.Join(cfg.Entries(table), ", "))
+	}
+}
+
+// validateArgv accepts the arguments of a program: an array of strings,
+// none of them blank, each a template with the variables of the hooks of
+// create. Elements are kept as written: the command that runs them renders
+// them. The value is a []string, never nil.
+func validateArgv(allowEmpty bool) func(any) (any, error) {
+	vars := hook.TemplateVars(hook.PostCreate)
+	return func(v any) (any, error) {
+		elems, err := stringElems(v)
+		if err != nil {
+			return nil, err
+		}
+		if len(elems) == 0 && !allowEmpty {
+			return nil, errors.New("must have at least the program")
+		}
+		args := make([]string, 0, len(elems))
+		for i, s := range elems {
+			if strings.TrimSpace(s) == "" {
+				return nil, fmt.Errorf("element %d is empty", i+1)
+			}
+			if _, err := template.ParseVars(s, vars); err != nil {
+				return nil, fmt.Errorf("element %d: %w", i+1, err)
+			}
+			args = append(args, s)
+		}
+		return args, nil
+	}
+}
+
+// stringElems reads an array of strings, as decoded from TOML or as
+// Validate returned it.
+func stringElems(v any) ([]string, error) {
+	switch v := v.(type) {
+	case []string:
+		return v, nil
+	case []any:
+		elems := make([]string, len(v))
+		for i, e := range v {
+			s, ok := e.(string)
+			if !ok {
+				return nil, fmt.Errorf("expected an array of strings, element %d is %s", i+1, describe(e))
+			}
+			elems[i] = s
+		}
+		return elems, nil
+	case string:
+		return nil, fmt.Errorf("expected an array of strings, got a string; write it as [%q]", v)
+	default:
+		return nil, fmt.Errorf("expected an array of strings, got %s", describe(v))
+	}
+}
+
+// validateStringTable accepts a table whose values are strings, with keys
+// that are not empty and have no =, as environment variable names must. The
+// value is a map[string]string, never nil.
+func validateStringTable(v any) (any, error) {
+	out := map[string]string{}
+	switch v := v.(type) {
+	case map[string]string:
+		for k, s := range v {
+			out[k] = s
+		}
+	case map[string]any:
+		for k, e := range v {
+			s, ok := e.(string)
+			if !ok {
+				return nil, fmt.Errorf("expected a table of strings, %s is %s", k, describe(e))
+			}
+			out[k] = s
+		}
+	default:
+		return nil, fmt.Errorf("expected a table of strings, got %s", describe(v))
+	}
+	keys := make([]string, 0, len(out))
+	for k := range out {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if k == "" || strings.Contains(k, "=") {
+			return nil, fmt.Errorf("%q is not a variable name: it is empty or has =", k)
+		}
+	}
+	return out, nil
 }
 
 func validateString(v any) (any, error) {

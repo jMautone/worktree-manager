@@ -20,7 +20,10 @@ type CreatePlan struct {
 	Head   string // full commit id the branch starts at
 	Fetch  string // remote fetched before resolving the base; "" for none
 	CD     bool   // move the shell into the new worktree
-	Exec   string // the -x command; "" for none
+	Exec   string // the -x command, or the agent's command line; "" for none
+
+	Agent    string            // the agent Exec runs; "" for -x or none
+	AgentEnv map[string]string // the agent's env
 
 	PreHook  hook.Run // pre-create, in the main worktree
 	PostHook hook.Run // post-create, in the new worktree

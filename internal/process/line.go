@@ -14,6 +14,14 @@ func Line(goos string, words []string) string {
 	if len(words) == 1 {
 		return words[0]
 	}
+	return ArgvLine(goos, words)
+}
+
+// ArgvLine is Line for an argv: every word is written so that it reaches
+// the program as one argument, a single word too, so that a program whose
+// path has a space still starts. A word made only of characters the
+// interpreter never reads stays as it is: ["claude"] is claude.
+func ArgvLine(goos string, words []string) string {
 	quote := shQuote
 	if goos == "windows" {
 		quote = msvcrtQuote

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -50,7 +52,24 @@ are: write the quotes a path with spaces needs. {{ and }} write a literal
 A repository's .wt.toml may have a [hooks] table too. Its commands run
 after the user's of the same event, and only once approved with
 "wt hook approve"; "wt config get" and "wt config list" show only the
-user's, and "wt hook list" shows both.`,
+user's, and "wt hook list" shows both.
+
+Agents are what "wt create --agent" runs. Each is a table [agents.<name>]
+of the user file, with no environment variable:
+
+  agent = "claude"          # the default agent, for --agent without a name
+
+  [agents.claude]
+  command = ["claude"]                # the program and its arguments
+  resume  = ["claude", "--continue"]  # how it resumes its last conversation
+  env     = { EDITOR = "code --wait" }  # variables added to its environment
+
+command is required; resume and env are optional. Each element of command
+and resume is one argument, and a template with the variables of the hooks
+of create. A <name> is lowercase letters, digits and -, starting with a
+letter. wt defines claude, codex, copilot, gemini and opencode as presets:
+a table [agents.claude] replaces only the fields it sets. A repository's
+.wt.toml may set neither agent nor agents.`,
 		Args: unknownSubcommand,
 		RunE: action(func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
@@ -191,8 +210,19 @@ func (a *app) configListCommand() *cobra.Command {
 
 // displayValue shows a value in the `config list` table, where an empty
 // string would otherwise be an invisible blank. A list is shown as a TOML
-// array, as it is written in the file.
+// array and a table of strings as a TOML inline table with its keys sorted,
+// as they are written in the file.
 func displayValue(v any) string {
+	if table, ok := v.(map[string]string); ok {
+		if len(table) == 0 {
+			return "{}"
+		}
+		entries := make([]string, 0, len(table))
+		for _, k := range slices.Sorted(maps.Keys(table)) {
+			entries = append(entries, tomlKey(k)+" = "+strconv.Quote(table[k]))
+		}
+		return "{ " + strings.Join(entries, ", ") + " }"
+	}
 	if list, ok := v.([]string); ok {
 		quoted := make([]string, len(list))
 		for i, e := range list {
@@ -207,6 +237,14 @@ func displayValue(v any) string {
 	return s
 }
 
+// tomlKey writes k as a TOML key: bare when it can be, quoted otherwise.
+func tomlKey(k string) string {
+	if k != "" && strings.Trim(k, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") == "" {
+		return k
+	}
+	return strconv.Quote(k)
+}
+
 func (a *app) configGetCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "get <key>",
@@ -214,7 +252,11 @@ func (a *app) configGetCommand() *cobra.Command {
 		Args:  exactArgs("key"),
 		RunE: action(func(cmd *cobra.Command, args []string) error {
 			reg := config.Keys(a.env.GOOS)
-			if _, ok := reg.Lookup(args[0]); !ok {
+			table, _, field, isField := reg.SplitField(args[0])
+			if isField {
+				_, isField = reg.Field(table, field)
+			}
+			if _, ok := reg.Lookup(args[0]); !ok && !isField {
 				return &Error{
 					Code:  ExitUsage,
 					Msg:   fmt.Sprintf("unknown configuration key %q", args[0]),
@@ -229,6 +271,14 @@ func (a *app) configGetCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if _, ok := cfg.Get(args[0]); !ok {
+				// A field of an entry that no preset and no file defines.
+				return &Error{
+					Code:  ExitUsage,
+					Msg:   fmt.Sprintf("unknown configuration key %q", args[0]),
+					Hints: []string{fmt.Sprintf("entries of [%s]: %s", table, strings.Join(cfg.Entries(table), ", "))},
+				}
+			}
 			v, _ := cfg.Get(args[0])
 			if a.json {
 				return a.writeJSON(struct {
@@ -236,8 +286,17 @@ func (a *app) configGetCommand() *cobra.Command {
 					configValueJSON
 				}{"wt.config.get.v1", configValueJSON{v.Key, v.Value, string(v.Source)}})
 			}
-			// A list prints one element per line, and nothing when empty,
-			// so that a script can read it line by line.
+			// A list prints one element per line, and a table one
+			// <key>=<value> per line by key, and nothing when empty, so that
+			// a script can read it line by line.
+			if table, ok := v.Value.(map[string]string); ok {
+				var buf bytes.Buffer
+				for _, k := range slices.Sorted(maps.Keys(table)) {
+					fmt.Fprintf(&buf, "%s=%s\n", k, table[k])
+				}
+				_, err = a.env.Stdout.Write(buf.Bytes())
+				return err
+			}
 			if list, ok := v.Value.([]string); ok {
 				var buf bytes.Buffer
 				for _, e := range list {
