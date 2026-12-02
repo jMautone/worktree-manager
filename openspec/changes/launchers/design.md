@@ -60,11 +60,12 @@ Dos cosas que el registro hoy no sabe y que se suman como regla de tabla, no com
 
 ```go
 type TableRule struct {
-    Table string
     Whole bool                          // una entrada del usuario reemplaza entera a la de defaults
     Check func(fields map[string]any) error // valida la entrada ya resuelta; el error nombra la entrada
 }
 ```
+
+La regla cuelga de una `Key` de la tabla (`Key.Rule`, en `launchers.<name>.preset`), así que no hace falta un registro aparte de tablas.
 
 - **`Whole`**: en `Resolve`, cuando la capa del usuario define algún campo de una entrada, se descartan los campos de esa entrada que venían de capas anteriores. Así `[launchers.warp] plugin = "x"` no termina con `preset = "warp"` y `plugin = "x"` a la vez. `agents` no lo usa y sigue pisando campo por campo.
 - **`Check`**: "exactamente uno de `preset`, `command`, `plugin`", con el error que nombra `launchers.<name>` y el archivo.
@@ -124,9 +125,9 @@ func Run(ctx context.Context, a Action, fx Effects) error             // el úni
 
 | Kind | Efecto | Espera | Falla si |
 |---|---|---|---|
-| `Detached` | `process.StartDetached` del intérprete con `Line`, log en `wt/logs/<name>/launch.log` | no | no arranca |
+| `Detached` | `process.StartDetachedLine` del intérprete con `Line`, log en `wt/logs/<name>/launch.log` | no | no arranca |
 | `Plugin` | `process.Run` del intérprete con `wt-launch-<x>`, `Doc` por stdin, stdout y stderr a stderr de `wt` | sí | exit ≠ 0 |
-| `Preset` | escribe `Files` (atómico) y corre `Opener` o abre `Console` | hasta que el opener vuelve | el opener falla |
+| `Preset` | escribe `Files` (atómico) y corre `Line`, el opener, con el intérprete | hasta que el opener vuelve | el opener falla |
 
 El entorno de todos es el de `wt` sin `WT_DIRECTIVE_CD_FILE` ni `WT_PREVIOUS_DIR` (`process` ya los saca).
 
@@ -168,7 +169,9 @@ Los archivos quedan en la paleta de launch configurations de Warp, uno por sesi�
 
 Alternativa descartada: `warp://action/new_tab?path=…`. Abre la carpeta pero no corre ningún comando.
 
-**`pwsh` (Windows).** `process.StartConsole(argv, dir, title, env)`: `CreateProcess` de `git-wt.exe` con `CREATE_NEW_CONSOLE` y `CREATE_NEW_PROCESS_GROUP`, `STARTUPINFO.lpTitle` con el título y el directorio del worktree; no espera. La consola corre `git-wt session run` directamente, sin shell en el medio ni comillas de PowerShell; la shell (`pwsh -NoLogo`) la abre `session run` al final. En Windows 11 con Windows Terminal como terminal por defecto, la consola nueva se abre ahí: es lo esperado.
+**`pwsh` (Windows).** El opener es `start "<title>" /D <path> <argv>` por `cmd.exe`: `start` abre una consola nueva con el título y el directorio del worktree, y `cmd.exe` vuelve enseguida. La consola corre `git-wt session run` directamente, sin shell en el medio ni comillas de PowerShell; la shell (`pwsh -NoLogo`) la abre `session run` al final. En Windows 11 con Windows Terminal como terminal por defecto, la consola nueva se abre ahí: es lo esperado.
+
+Se pensó un `process.StartConsole` con `CREATE_NEW_CONSOLE` y `STARTUPINFO.lpTitle`, pero `syscall.SysProcAttr` de Go no deja poner el título de la consola; `start` sí, y deja al preset como un plan puro más (una `Line`), testeable desde cualquier OS.
 
 En Linux `Presets("linux")` no define entradas, y un `preset = "…"` del usuario falla en `Preflight`.
 
@@ -201,9 +204,10 @@ type Doc struct {
 `resume` ya es `prepareCD` → `enterCD` → `finishCD` más el agente. Con `--in`:
 
 - `validateResume` suma las reglas de launcher; `Preflight` va después de elegir el agente y antes de `pre-cd`.
-- La shell integration solo se exige sin `--in` (el chequeo pasa de `prepareCD` a `enterCD`, que es quien escribe la directiva).
-- `enterCD` no escribe la directiva; el sello del registro y `post-cd` siguen igual.
-- En vez del brief, `launched <title> in <launcher>`; el brief lo imprime `session run` en la terminal nueva. Con `--json --no-agent`, el documento como siempre.
+- La shell integration solo se exige sin `--in` (el chequeo sigue en `validateResume`, antes de leer nada, pero se saltea con `--in`).
+- Se corre `pre-cd` sin `enterCD`, así que no se escribe la directiva; el sello del registro y `post-cd` siguen igual.
+- En vez del brief, solo las líneas `launched <title> in <launcher>`; el brief lo imprime `session run` en la terminal nueva. Con `--json --no-agent`, el documento como siempre y ninguna línea `launched`.
+- Con `--editor` sin `--in`, el brief y después la línea `launched` del editor, como en `create`.
 - El agente elegido (`PlanResume`) no corre: pasa a `SessionArgv` con `Fresh` según `--fresh` o según que el agente no tenga `resume`.
 
 `--editor` se lanza después de imprimir el brief y antes de `post-cd`.

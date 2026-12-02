@@ -154,14 +154,40 @@ starts a new conversation and `--no-agent` only jumps and prints the brief.
 `wt session show feat` prints the whole record, and `--json` the
 `wt.session.v1` document.
 
+### Open a session elsewhere
+
+`--in <launcher>` opens a session in another terminal, which prints the
+brief, runs the agent and leaves you a shell in the worktree; your own shell
+stays where it is. `--editor=<launcher>` also opens the worktree's folder in
+your editor:
+
+```sh
+wt create feat --in warp --agent=claude   # a new Warp tab, with Claude Code in it
+wt resume feat --editor=code              # resume here, and open VS Code too
+```
+
+wt ships the terminals `terminal` (macOS), `warp` (macOS, Windows) and
+`pwsh` (Windows). Anything else is a line of your config: a program with
+`{argv}` where the session's command goes, or a `wt-launch-<x>` plugin that
+reads a JSON document. Nothing opens without the flag.
+
+```toml
+[launchers.code]
+command = ["code", "{path}"]
+
+[launchers.kitty]
+command = ["kitty", "--directory", "{path}", "--title", "{title}", "{argv}"]
+```
+
 ### Commands
 
 | Command | What it does |
 |---|---|
-| `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>\|--agent[=<name>]]` | Create a worktree on a new branch and move into it; optionally start an agent there |
+| `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>\|--agent[=<name>]] [--in <launcher>] [--editor=<launcher>]` | Create a worktree on a new branch and move into it; optionally start an agent there, or in another terminal |
 | `wt cd [<name>\|<repo>\|<repo>:<name>\|-\|^\|@] [--all-repos]` | Move the shell to a worktree or a repository; without a target, pick one |
-| `wt resume [<target>] [--agent[=<name>]] [--fresh] [--no-agent]` | Move the shell to a session, print its brief and resume its agent; without a target, pick one |
+| `wt resume [<target>] [--agent[=<name>]] [--fresh] [--no-agent] [--in <launcher>] [--editor=<launcher>]` | Move the shell to a session, print its brief and resume its agent; without a target, pick one |
 | `wt session show <target> [--json]` | Print a session's record: its agent, last use, variables and state |
+| `wt session run <target> [--agent[=<name>]] [--fresh] [--no-agent]` | Run a session in this terminal: its brief, its agent and then your shell, as `--in` does |
 | `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
 | `wt repos` | List the repositories under your roots |
 | `wt each [--all-repos] <cmd>...` | Run a command in every worktree |

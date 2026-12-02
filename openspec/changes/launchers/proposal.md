@@ -88,7 +88,7 @@ Sí, explícitas:
 
 ## Impact
 
-- **Código**: `internal/launch` nuevo (entradas, validación, la decisión pura de qué se lanza y con qué argv, los presets por OS y el documento `wt.launch.v1`); en `internal/config`, la tabla `launchers`; en `internal/cli`, `--in`/`--editor` en `create` y `resume`, `wt session run` y las completions; en `internal/process`, abrir una consola nueva en Windows. Ver `design.md`.
+- **Código**: `internal/launch` nuevo (entradas, validación, la decisión pura de qué se lanza y con qué argv, los presets por OS y el documento `wt.launch.v1`); en `internal/config`, la tabla `launchers`; en `internal/cli`, `--in`/`--editor` en `create` y `resume`, `wt session run` y las completions; en `internal/process`, arrancar una línea desacoplada y correr un argv sin intérprete (la shell del final). Ver `design.md`.
 - **Dependencias nuevas**: ninguna.
 - **Contrato público**: un comando (`wt session run`), dos flags en `create` y `resume` (`--in`, `--editor`), tres claves por launcher, tres presets y el documento `wt.launch.v1`. Sin exit codes nuevos.
 - **CI**: sin jobs nuevos. Abrir una terminal de verdad no se prueba en CI: los presets se prueban como plan (qué archivo escriben y qué corren) y con verificación manual **[macOS]** y **[Windows]**.
