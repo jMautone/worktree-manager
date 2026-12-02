@@ -57,6 +57,9 @@ included; Esc or Ctrl-C closes the picker without moving, with exit code
 130. The state columns fill in as they are read, and need not be waited
 for. Without a terminal, or with --json, <target> is required.
 
+wt cd records the jump as the last use of the destination's worktree, which
+orders the picker of "wt resume"; a record it cannot write is a warning.
+
 A binary cannot change the working directory of its shell, so wt cd only
 works through the wt shell function; see "wt shell init --help". "wt path"
 prints the destination instead.

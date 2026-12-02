@@ -58,6 +58,10 @@ in this terminal, and wt exits with its exit code. --agent alone, or -a, runs th
 default agent, the one the key agent names. The name goes attached to the
 flag: in "wt create feat --agent codex", codex is a second argument.
 
+The new worktree is a session: wt create writes its record, under the
+repository's .git/wt/sessions, with when it was created and, with
+--agent, the agent that "wt resume" resumes (see "wt resume --help").
+
 Hooks: wt create runs the commands of pre-create in the main worktree
 before it creates anything, and those of post-create in the new worktree
 once it exists, before the shell moves and before -x. It waits for both,

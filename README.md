@@ -58,6 +58,10 @@ That is the workflow `wt` is built for.
   exit code passed through. Agents are configuration: `claude`, `codex`,
   `copilot`, `gemini` and `opencode` come as presets, and `-x <cmd>` runs any
   other command.
+- ⏯️ **Resume where you left off.** `wt resume auth-fix` moves you into the
+  worktree, prints what state it was left in (changes, base, last commit,
+  marker) and resumes its agent's conversation. `wt resume` alone picks among
+  the sessions you used most recently.
 - 🪝 **Hooks.** Copy `.env`, install dependencies or tear down a database
   around `create`, `cd` and `remove`. Slow cleanup runs in the background,
   with a log.
@@ -82,6 +86,7 @@ export WT_REPOS_ROOT=~/code
 # 3. Go.
 wt create auth-fix            # new worktree + branch, and you are in it
 wt create rate-limit -a       # same, and start your agent there
+wt resume rate-limit          # tomorrow: jump back and resume that agent
 wt cd web                     # jump to another repository
 wt list --all-repos           # every worktree, every repository
 wt remove api:auth-fix        # done: worktree gone, merged branch deleted
@@ -124,12 +129,39 @@ dark-mode
 A single quoted word runs as a shell line (`wt each 'npm ci && npm test'`);
 several words reach the program as you typed them.
 
+### Resume a session
+
+Every worktree is a session: `wt` records its agent and when you last used
+it. `wt create feat -a` starts your agent and records it; the next day,
+`wt resume feat` takes you back:
+
+```console
+$ wt resume feat
+feat
+path      /home/me/code/api.worktrees/feat
+branch    feat
+changes   ~2 ?1
+base      main ↑3
+commit    15h add the rate limiter
+marker    tests for the 429 path
+agent     claude
+```
+
+and then runs the agent's `resume` (`claude --continue`), in your terminal.
+`wt resume` alone opens the picker with the sessions used most recently
+first. `--agent[=<name>]` gives a session an agent, or another one, `--fresh`
+starts a new conversation and `--no-agent` only jumps and prints the brief.
+`wt session show feat` prints the whole record, and `--json` the
+`wt.session.v1` document.
+
 ### Commands
 
 | Command | What it does |
 |---|---|
 | `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>\|--agent[=<name>]]` | Create a worktree on a new branch and move into it; optionally start an agent there |
 | `wt cd [<name>\|<repo>\|<repo>:<name>\|-\|^\|@] [--all-repos]` | Move the shell to a worktree or a repository; without a target, pick one |
+| `wt resume [<target>] [--agent[=<name>]] [--fresh] [--no-agent]` | Move the shell to a session, print its brief and resume its agent; without a target, pick one |
+| `wt session show <target> [--json]` | Print a session's record: its agent, last use, variables and state |
 | `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
 | `wt repos` | List the repositories under your roots |
 | `wt each [--all-repos] <cmd>...` | Run a command in every worktree |
@@ -236,6 +268,9 @@ resume  = ["aider", "--restore-chat-history"]
 [hooks]
 post-create = ['cp "{repo_path}/.env" .env', "npm ci"]
 post-remove = ["docker rm -f {repo}-{name|sanitize}-db"]
+
+[session]
+archive = false                        # session.archive: delete a removed worktree's record, not archive it
 ```
 
 Hooks run with `sh -c` on macOS and Linux and `cmd.exe` on Windows. `pre-*`

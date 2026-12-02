@@ -111,3 +111,23 @@ func TestSessionShow(t *testing.T) {
 		h.run("session", "nope").mustCode(t, 2)
 	})
 }
+
+func TestHelpNamesSessions(t *testing.T) {
+	h := newHarness(t)
+	r := h.run("resume", "--help")
+	r.mustCode(t, 0)
+	mustContain(t, "wt resume -h", r.stdout, "--fresh", "--no-agent", "--agent=<name>", "wt session show", "--all-repos")
+	r = h.run("session", "show", "--help")
+	r.mustCode(t, 0)
+	mustContain(t, "wt session show -h", r.stdout, "wt.session.v1", "last_used", "agent")
+	r = h.run("config", "--help")
+	mustContain(t, "wt config -h", r.stdout, "[session]", "archive = false", "WT_SESSION_ARCHIVE")
+	r = h.run("create", "--help")
+	mustContain(t, "wt create -h", r.stdout, "wt resume")
+	r = h.run("cd", "--help")
+	mustContain(t, "wt cd -h", r.stdout, "last use")
+	r = h.run("--help")
+	for _, cmd := range []string{"resume", "session"} {
+		mustContain(t, "wt -h", r.stdout, "  "+cmd+" ")
+	}
+}

@@ -105,14 +105,14 @@ Vive en `internal/agent` y no en `internal/session`: `session` ya es dependencia
 
 ```
 cd:      prepareCD → enterCD →                         finishCD
-resume:  prepareCD → enterCD → touch → brief → finishCD → runAgent
+resume:  prepareCD → enterCD → touch → brief → finishCD → runExec
 ```
 
 - `prepareCD(ctx, t, noHooks)`: `mustExist` y `planCD`. Errores antes de todo efecto.
 - `enterCD(pre, dest)`: `runBlocking(pre)` y `WriteDirective`.
 - `finishCD(post)`: `background(post)`.
 
-`resume` resuelve con `cdDestination` (modo `modeNavigate`) o con el picker; un destino que no es un worktree (`t.w == nil` después de `containingWorktree`, o el raíz de un repo bare) es exit 3. Lee el registro con `Store.Load` antes de `prepareCD`: un registro ilegible es exit 1 sin hooks (`stateError`). Con el plan de D4 armado, el agente corre con el mismo código que `create`: `agent.Argv` con los valores de `worktree.HookVars` del worktree (los mismos de `planCD`), `process.ArgvLine`, `agent.Environ(shell.ChildEnviron(…))`, `runCommand` y `exitStatus`. Ese tramo se extrae de `create.go` a `runAgent(dir, a, argv, values)` y lo usan los dos.
+`resume` resuelve con `cdDestination` (modo `modeNavigate`) o con el picker; un destino que no es un worktree (`t.w == nil` después de `containingWorktree`, o el raíz de un repo bare) es exit 3. Lee el registro con `Store.Load` antes de `prepareCD`: un registro ilegible es exit 1 sin hooks (`stateError`). Con el plan de D4 armado, el agente corre con el mismo código que `create`: `agent.Argv` con los valores de `worktree.HookVars` del worktree (los mismos de `planCD`), `process.ArgvLine`, `agent.Environ(shell.ChildEnviron(…))`, `runCommand` y `exitStatus`. El tramo que corre la línea se extrae de `create.go` a `runExec(dir, line, env, agentName)`, que también corre `-x`, y lo usan los dos.
 
 `--dry-run` recorre los mismos pasos imprimiendo en vez de actuar, en el orden de la spec. `--json` (solo con `--no-agent`) cambia el brief por el documento de D7.
 
