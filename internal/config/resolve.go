@@ -65,9 +65,9 @@ func (c *Config) Get(key string) (Value, bool) {
 }
 
 // EnvVar is the environment variable that sets key: WT_ and the key in upper
-// case.
+// case, with each . as _ (WT_SESSION_ARCHIVE).
 func EnvVar(key string) string {
-	return "WT_" + strings.ToUpper(key)
+	return "WT_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
 }
 
 // EnvLayer reads the environment layer: WT_<KEY> for every registered key

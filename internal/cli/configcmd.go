@@ -69,7 +69,14 @@ and resume is one argument, and a template with the variables of the hooks
 of create. A <name> is lowercase letters, digits and -, starting with a
 letter. wt defines claude, codex, copilot, gemini and opencode as presets:
 a table [agents.claude] replaces only the fields it sets. A repository's
-.wt.toml may set neither agent nor agents.`,
+.wt.toml may set neither agent nor agents.
+
+When "wt remove", "wt merge" or "wt prune" end a worktree, its session
+record ("wt mark", "wt var", its agent and times) moves to the repository's
+.git/wt/archive. To delete it instead, set in the user file:
+
+  [session]
+  archive = false           # or WT_SESSION_ARCHIVE=false`,
 		Args: unknownSubcommand,
 		RunE: action(func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()

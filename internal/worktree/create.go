@@ -22,6 +22,10 @@ type CreatePlan struct {
 	CD     bool   // move the shell into the new worktree
 	Exec   string // the -x command, or the agent's command line; "" for none
 
+	// DiscardRecord deletes a record left by an earlier worktree with the
+	// same id rather than archiving it: session.archive = false.
+	DiscardRecord bool
+
 	Agent    string            // the agent Exec runs; "" for -x or none
 	AgentEnv map[string]string // the agent's env
 

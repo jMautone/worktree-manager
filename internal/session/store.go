@@ -248,6 +248,24 @@ func (s Store) Archive(id string) (string, error) {
 	return dest, nil
 }
 
+// Discard deletes the record of the worktree with id, its whole directory,
+// under its lock: what Archive does when session.archive is false. A
+// worktree without a record is not an error.
+func (s Store) Discard(id string) error {
+	dir := s.Dir(id)
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if _, err := s.lock(id); err != nil {
+		return err
+	}
+	// The lock file goes with the directory, as with Archive.
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("deleting %s: %w", dir, err)
+	}
+	return nil
+}
+
 // IDs are the ids that have a record directory, in no particular order.
 func (s Store) IDs() ([]string, error) {
 	des, err := os.ReadDir(filepath.Join(s.Common, "wt", "sessions"))

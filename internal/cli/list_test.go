@@ -201,7 +201,7 @@ func TestListJSON(t *testing.T) {
 	raw := doc["worktrees"].([]any)
 	byPath := map[string]map[string]any{}
 	var names []string
-	wantKeys := []string{"bare", "base", "branch", "changes", "current", "detached", "diff", "head", "integration", "last_commit", "locked", "locked_reason", "main", "marker", "name", "operation", "path", "prunable", "prunable_reason", "upstream", "vars"}
+	wantKeys := []string{"agent", "bare", "base", "branch", "changes", "created", "current", "detached", "diff", "head", "integration", "last_commit", "last_used", "locked", "locked_reason", "main", "marker", "name", "operation", "path", "prunable", "prunable_reason", "upstream", "vars"}
 	for _, w := range raw {
 		w := w.(map[string]any)
 		var keys []string

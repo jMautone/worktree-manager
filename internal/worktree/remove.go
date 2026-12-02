@@ -15,6 +15,9 @@ type RemovePlan struct {
 	DeleteBranch bool
 	KeepReason   string // "" or "not merged into origin/main"
 	CD           string // the main worktree's path when the shell moves; "" when not
+	// DiscardRecord deletes the worktree's session record rather than
+	// archiving it: session.archive = false.
+	DiscardRecord bool
 
 	PreHook  hook.Run // pre-remove, in the worktree, or the main one when its directory is gone
 	PostHook hook.Run // post-remove, in the main worktree

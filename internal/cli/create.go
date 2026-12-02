@@ -58,6 +58,10 @@ in this terminal, and wt exits with its exit code. --agent alone, or -a, runs th
 default agent, the one the key agent names. The name goes attached to the
 flag: in "wt create feat --agent codex", codex is a second argument.
 
+The new worktree is a session: wt create writes its record, under the
+repository's .git/wt/sessions, with when it was created and, with
+--agent, the agent that "wt resume" resumes (see "wt resume --help").
+
 Hooks: wt create runs the commands of pre-create in the main worktree
 before it creates anything, and those of post-create in the new worktree
 once it exists, before the shell moves and before -x. It waits for both,
@@ -386,7 +390,9 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (worktr
 		Head:   head,
 		Fetch:  fetch,
 		CD:     f.cd || configBool(cfg, "create_cd") && !f.noCD,
-		Exec:   f.exec,
+
+		DiscardRecord: !configBool(cfg, "session.archive"),
+		Exec:          f.exec,
 	}
 
 	// The hooks, with the new worktree's values: its NAME is the last
@@ -514,7 +520,7 @@ func (a *app) create(ctx context.Context, plan worktree.CreatePlan, dir string) 
 		}
 		return gitError(err)
 	}
-	a.archiveLeftover(ctx, dir, plan.Path)
+	a.writeBorn(a.archiveLeftover(ctx, dir, plan.Path, plan.DiscardRecord), plan.Name, plan.Agent)
 
 	if err := a.runBlocking(plan.PostHook); err != nil {
 		// The worktree is there, ready or not: the shell moves into it as
@@ -539,13 +545,20 @@ func (a *app) create(ctx context.Context, plan worktree.CreatePlan, dir string) 
 	if plan.Exec == "" {
 		return nil
 	}
-	env := agent.Environ(shell.ChildEnviron(a.env.Environ, a.env.GOOS), plan.AgentEnv, a.env.GOOS)
-	code, err := runCommand(plan.Path, plan.Exec, env, a.env.Stdin, a.env.Stdout, a.env.Stderr)
+	return a.runExec(plan.Path, plan.Exec, plan.AgentEnv, plan.Agent)
+}
+
+// runExec runs line, the -x command or an agent's command line, in dir, in
+// the foreground, with wt's standard streams, and ends wt with its exit
+// code. env is the agent's env; agentName is "" for a -x command.
+func (a *app) runExec(dir, line string, env map[string]string, agentName string) error {
+	environ := agent.Environ(shell.ChildEnviron(a.env.Environ, a.env.GOOS), env, a.env.GOOS)
+	code, err := runCommand(dir, line, environ, a.env.Stdin, a.env.Stdout, a.env.Stderr)
 	if err != nil {
-		if plan.Agent != "" {
-			return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot run agent %s: %v", plan.Agent, err)}
+		if agentName != "" {
+			return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot run agent %s: %v", agentName, err)}
 		}
-		return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot run %s: %v", plan.Exec, err)}
+		return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot run %s: %v", line, err)}
 	}
 	if code != 0 {
 		return &exitStatus{code: code}

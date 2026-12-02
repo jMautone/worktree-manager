@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -55,6 +56,9 @@ goes to the highlighted worktree as "wt cd <target>" would, hooks
 included; Esc or Ctrl-C closes the picker without moving, with exit code
 130. The state columns fill in as they are read, and need not be waited
 for. Without a terminal, or with --json, <target> is required.
+
+wt cd records the jump as the last use of the destination's worktree, which
+orders the picker of "wt resume"; a record it cannot write is a warning.
 
 A binary cannot change the working directory of its shell, so wt cd only
 works through the wt shell function; see "wt shell init --help". "wt path"
@@ -129,13 +133,11 @@ func (a *app) cdCommand() *cobra.Command {
 }
 
 // cdTo moves the shell to t, as wt cd does once it knows where to go: it
-// checks that the directory exists, runs pre-cd, writes the directive and
-// starts post-cd, or with --dry-run prints what it would do.
+// checks that the directory exists, runs pre-cd, writes the directive,
+// records the worktree's use and starts post-cd, or with --dry-run prints
+// what it would do.
 func (a *app) cdTo(ctx context.Context, t cdTarget, noHooks bool) error {
-	if err := mustExist(t.dest); err != nil {
-		return err
-	}
-	pre, post, err := a.planCD(&hookPlanner{a: a, ctx: ctx, cfg: t.cfg, noHooks: noHooks}, t)
+	t, pre, post, err := a.prepareCD(ctx, t, noHooks)
 	if err != nil {
 		return err
 	}
@@ -148,12 +150,10 @@ func (a *app) cdTo(ctx context.Context, t cdTarget, noHooks bool) error {
 		_, err := a.env.Stdout.Write([]byte(b.String()))
 		return err
 	case !a.dryRun:
-		if err := a.runBlocking(pre); err != nil {
+		if err := a.enterCD(pre, t.dest); err != nil {
 			return err
 		}
-		if err := shell.WriteDirective(a.env.Getenv(shell.DirectiveVar), t.dest); err != nil {
-			return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot write the directive file: %v", err)}
-		}
+		a.touchCD(ctx, t, false, "")
 	}
 	if a.json {
 		if err := a.writeJSON(struct {
@@ -164,9 +164,84 @@ func (a *app) cdTo(ctx context.Context, t cdTarget, noHooks bool) error {
 		}
 	}
 	if !a.dryRun {
-		a.background(post)
+		a.finishCD(post)
 	}
 	return nil
+}
+
+// prepareCD is what wt cd and wt resume decide before any effect: that the
+// destination exists, the worktree it is in (filled into t when resolving
+// did not find it), and the cd hooks.
+func (a *app) prepareCD(ctx context.Context, t cdTarget, noHooks bool) (cdTarget, hook.Run, hook.Run, error) {
+	if err := mustExist(t.dest); err != nil {
+		return t, hook.Run{}, hook.Run{}, err
+	}
+	if t.w == nil {
+		// A failure to read it is planCD's to report, when a hook would
+		// run; recording the use is best effort.
+		if w, repo, err := a.containingWorktree(ctx, t.dest); err == nil && w != nil {
+			t.w, t.repo = w, repo
+		}
+	}
+	pre, post, err := a.planCD(&hookPlanner{a: a, ctx: ctx, cfg: t.cfg, noHooks: noHooks}, t)
+	return t, pre, post, err
+}
+
+// enterCD runs pre-cd and writes dest as the directive.
+func (a *app) enterCD(pre hook.Run, dest string) error {
+	if err := a.runBlocking(pre); err != nil {
+		return err
+	}
+	if err := shell.WriteDirective(a.env.Getenv(shell.DirectiveVar), dest); err != nil {
+		return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot write the directive file: %v", err)}
+	}
+	return nil
+}
+
+// finishCD starts post-cd, once the shell is about to move.
+func (a *app) finishCD(post hook.Run) {
+	a.background(post)
+}
+
+// cdLockWait is how long wt cd waits for another wt to finish writing the
+// record whose use it records: a jump must not stall, and a lost use is
+// harmless.
+const cdLockWait = 250 * time.Millisecond
+
+// touchCD records the use of the worktree t is in, and with setAgent its
+// agent: none when t is inside no worktree. A failure warns.
+func (a *app) touchCD(ctx context.Context, t cdTarget, setAgent bool, agent string) {
+	if t.w == nil || t.w.Bare {
+		return
+	}
+	st, err := a.stateStore(ctx, t.w.Path)
+	if err != nil {
+		a.warn(fmt.Sprintf("cannot record the use of worktree %s: %s", t.w.Name, err))
+		return
+	}
+	if !setAgent {
+		st.LockWait = cdLockWait
+	}
+	ws := []worktree.Worktree{*t.w}
+	if err := a.assignIDs(st, ws); err != nil {
+		a.warn(fmt.Sprintf("cannot record the use of worktree %s: %s", t.w.Name, err))
+		return
+	}
+	a.touch(st, ws[0], setAgent, agent)
+}
+
+// containingWorktree is the worktree whose root is dir or that contains
+// it, and its repository; nil when dir is inside no worktree.
+func (a *app) containingWorktree(ctx context.Context, dir string) (*worktree.Worktree, *repository, error) {
+	r, err := a.loadRepository(ctx, dir)
+	var notRepo *git.NotRepoError
+	switch {
+	case errors.As(err, &notRepo):
+		return nil, nil, nil
+	case err != nil:
+		return nil, nil, err
+	}
+	return r.current, r, nil
 }
 
 // cdTarget is where wt cd goes: the directory, the configuration, and,
@@ -177,6 +252,9 @@ type cdTarget struct {
 	cfg  *config.Config
 	w    *worktree.Worktree // nil when the target is a repository or -
 	repo *repository        // w's repository
+	// other says that repo is not the working directory's: a session of
+	// another repository is named repo:NAME.
+	other bool
 }
 
 // cdDestination resolves target to a directory. `-` is the shell session's
@@ -195,7 +273,7 @@ func (a *app) cdDestination(ctx context.Context, dir, target string) (cdTarget, 
 		return cdTarget{dest: prev, cfg: cfg}, nil
 	}
 	res, cfg, err := a.resolve(ctx, dir, target, modeNavigate)
-	return cdTarget{dest: res.Path, cfg: cfg, w: res.Worktree, repo: res.Repo}, err
+	return cdTarget{dest: res.Path, cfg: cfg, w: res.Worktree, repo: res.Repo, other: res.Other}, err
 }
 
 // planCD decides the events of wt cd, which run at the root of the

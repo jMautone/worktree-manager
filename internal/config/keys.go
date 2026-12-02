@@ -234,6 +234,16 @@ func Keys(goos string) Registry {
 	}
 	reg = append(reg,
 		Key{
+			Name: "session.archive",
+			Type: "boolean",
+			// Whether a removed worktree's session is kept is the user's
+			// choice: a repository must not delete what the user wrote.
+			Default:  true,
+			InRepo:   false,
+			Validate: validateBool,
+			FromEnv:  parseBoolEnv,
+		},
+		Key{
 			Table:    "agents",
 			Name:     "command",
 			Type:     "argument list",

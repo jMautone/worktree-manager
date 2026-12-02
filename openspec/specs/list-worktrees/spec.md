@@ -267,7 +267,11 @@ Each element of `wt.list.v1` SHALL have these fields, null when the table leaves
 - `integration`: `merged` or `integrated`, as in "State column";
 - `diff`: with `--full`, an object with `added` and `deleted`; without it, null;
 - `marker`: the worktree's marker (see the `branch-state` capability), an object with `text`, `source` and `time` (RFC 3339, in UTC), null when it has none or its record is unreadable;
-- `vars`: an object with the worktree's variables, as strings, empty when it has none, and null when its record is unreadable.
+- `vars`: an object with the worktree's variables, as strings, empty when it has none, and null when its record is unreadable;
+- `agent`: the name of the session's agent (see the `sessions` capability), null when it has none or its record is unreadable;
+- `created` and `last_used`: the times of the record, in RFC 3339 in UTC, each null when it is not set or the record is unreadable.
+
+These fields are part of `wt.list.v1`, with and without `--all-repos`, and adding them SHALL NOT change its version.
 
 #### Scenario: State as JSON
 - **WHEN** `feat` has one untracked file, is three commits ahead of `origin/main`, and has no upstream, and the user runs `wt list --json`
@@ -283,6 +287,11 @@ Each element of `wt.list.v1` SHALL have these fields, null when the table leaves
 - **WHEN** `feat` has the marker `review` and the variable `ticket=ABC-123`, `fix` has neither, and the user runs `wt list --json`
 - **THEN** the element of `feat` has a `marker` whose `text` is `review` and `source` is `user`, and `"vars": {"ticket": "ABC-123"}`
 - **AND** the element of `fix` has `"marker": null` and `"vars": {}`
+
+#### Scenario: Session fields as JSON
+- **WHEN** the user ran `wt create feat --agent=claude --no-cd`, the worktree `old` was created with `git worktree add`, and the user runs `wt list --json`
+- **THEN** the element of `feat` has `"agent": "claude"` and a `last_used` time
+- **AND** the element of `old` has `"agent": null`, `"created": null` and `"last_used": null`
 
 ### Requirement: Mark column
 `MARK` SHALL show the text of the worktree's marker as `wt mark` set it (see the `branch-state` capability), or be blank when the worktree has none. The table SHALL measure its width as a terminal shows it, counting an emoji as two columns. `wt list` SHALL NOT show the worktree's variables in the table, with or without `--full`. When a worktree's record is unreadable, its `MARK` SHALL be blank, the other columns and rows SHALL be listed as usual, stderr SHALL have a warning naming the worktree and the record's path, and the exit code SHALL be 0. Reading the records SHALL NOT change them.

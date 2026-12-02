@@ -26,6 +26,35 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 - `wt config list` and `wt config get` show `agent` and every
   `agents.<name>.command|resume|env`, presets included; `env` is shown as a
   TOML inline table, as `KEY=value` lines, and as a JSON object.
+- `wt resume [<target>]` resumes a session: it moves the shell to the
+  worktree as `wt cd` does, with its hooks, prints the brief (path, branch,
+  changes, base, upstream, last commit, state, marker and agent) and runs
+  the session's agent in the foreground, its `resume` (or its `command`
+  with `--fresh` or without a `resume`), exiting with its exit code.
+  Without a target, in a terminal, it opens the picker of `wt cd` with the
+  sessions used most recently first; `--all-repos` lists every repository's.
+  `--agent[=<name>]` gives the session an agent, or another one, and records
+  it; `--no-agent` runs none, and with `--json` prints the `wt.session.v1`
+  document instead of the brief. A recorded agent that is no longer defined
+  fails with exit 1 and says how to pick another.
+- `wt session show <target> [--json]` prints the whole brief of a session,
+  with its variables, `created`, `last_used` and the path of its record;
+  with `--json`, the `wt.session.v1` document.
+- The session record (`session.toml`) stores `agent`, `created` and
+  `last_used`, and `wt list --json` (and `--all-repos`) adds them to each
+  element of `wt.list.v1`, without a new version.
+- The key `session.archive` (and `WT_SESSION_ARCHIVE`), `true` by default and
+  not allowed in `.wt.toml`: with `false`, `wt remove`, `wt merge`,
+  `wt prune` and `wt create` delete a record instead of archiving it. The
+  variable of a key with a `.` replaces it with `_`.
+
+### Changed
+
+- `wt create` writes the record of the new worktree (`created`,
+  `last_used` and, with `--agent`, `agent`) before `post-create`. Its output
+  does not change.
+- `wt cd` records the use of its destination worktree in `last_used`. Its
+  output does not change, and a record it cannot write is a warning.
 
 ## [0.4.0] — 2026-12-01
 
