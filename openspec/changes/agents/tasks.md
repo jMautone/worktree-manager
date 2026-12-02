@@ -32,9 +32,9 @@ Los tests de `internal/config`, `internal/agent` y `internal/process` son de tab
 ## 6. Docs e integración
 
 - [x] 6.1 Escribir el help según D7: `--agent` en `wt create --help` y la sección "Agents" en `wt config --help`. Verificar con el test de help existente y un test que `wt config --help` menciona `[agents.<name>]`, `command`, `resume`, `env` y `agent`, y que `wt create --help` menciona `--agent=<name>`.
-- [ ] 6.2 Actualizar `README.md` y `docs/design/product.md` según D7: §4 (la fila de `wt create`), §5 (el ejemplo de `[agents.claude]`) y la fila de `agents` en "M5, desglosado en changes" (sin `-x` sin argumento, con `detect` en `doctor`). Verificar con `grep -n "agents\|--agent" README.md docs/design/product.md`.
-- [ ] 6.3 Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows`), `go test -race ./...`, `openspec validate --all --strict` (CLI 1.13.0) y la cross-compilación de los 5 targets de `.goreleaser.yaml`. Verificar que gofmt no imprime nada y que no hay fallos.
-- [ ] 6.4 Integrar el change:
+- [x] 6.2 Actualizar `README.md` y `docs/design/product.md` según D7: §4 (la fila de `wt create`), §5 (el ejemplo de `[agents.claude]`) y la fila de `agents` en "M5, desglosado en changes" (sin `-x` sin argumento, con `detect` en `doctor`). Verificar con `grep -n "agents\|--agent" README.md docs/design/product.md`.
+- [x] 6.3 _(Corrido en Linux: gofmt, vet (también con `GOOS=windows`), `go test -race`, validate 1.13.0 sin fallos y la cross-compilación de los 5 targets. macOS y Windows los cubre el CI.)_ Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows`), `go test -race ./...`, `openspec validate --all --strict` (CLI 1.13.0) y la cross-compilación de los 5 targets de `.goreleaser.yaml`. Verificar que gofmt no imprime nada y que no hay fallos.
+- [x] 6.4 _(El PR #46 ya tiene el título.)_ Integrar el change:
   - Sumar en `## [Unreleased]` de `CHANGELOG.md`, en *Added*: los agentes como datos (`[agents.<name>]` con `command`, `resume` y `env`), los presets `claude`, `codex`, `gemini`, `opencode` y `copilot`, la clave `agent` y `wt create --agent` (`-a`).
   - Abrir el PR hacia `m5/sessions` titulado `feat(agents): start an agent by name with wt create --agent`.
 

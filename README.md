@@ -53,9 +53,11 @@ That is the workflow `wt` is built for.
   repository from anywhere, in every command.
 - 🔁 **Batch execution.** `wt each --all-repos npm test` runs a command in
   every worktree, one after the other, and sums up what failed.
-- 🤖 **Agents run in the foreground.** `wt create fix-login -x claude` creates
-  the worktree and starts the agent in it, in your terminal, with its exit
-  code passed through.
+- 🤖 **Agents run in the foreground.** `wt create fix-login -a` creates the
+  worktree and starts your default agent in it, in your terminal, with its
+  exit code passed through. Agents are configuration: `claude`, `codex`,
+  `copilot`, `gemini` and `opencode` come as presets, and `-x <cmd>` runs any
+  other command.
 - 🪝 **Hooks.** Copy `.env`, install dependencies or tear down a database
   around `create`, `cd` and `remove`. Slow cleanup runs in the background,
   with a log.
@@ -79,7 +81,7 @@ export WT_REPOS_ROOT=~/code
 
 # 3. Go.
 wt create auth-fix            # new worktree + branch, and you are in it
-wt create rate-limit -x claude # same, and start an agent there
+wt create rate-limit -a       # same, and start your agent there
 wt cd web                     # jump to another repository
 wt list --all-repos           # every worktree, every repository
 wt remove api:auth-fix        # done: worktree gone, merged branch deleted
@@ -126,7 +128,7 @@ several words reach the program as you typed them.
 
 | Command | What it does |
 |---|---|
-| `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>]` | Create a worktree on a new branch and move into it |
+| `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>\|--agent[=<name>]]` | Create a worktree on a new branch and move into it; optionally start an agent there |
 | `wt cd [<name>\|<repo>\|<repo>:<name>\|-\|^\|@] [--all-repos]` | Move the shell to a worktree or a repository; without a target, pick one |
 | `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
 | `wt repos` | List the repositories under your roots |
@@ -222,6 +224,14 @@ repos_depth   = 1                      # how deep to look under each root (1-3)
 worktree_path = "{repo_parent}/{repo}.worktrees/{name|sanitize}"
 branch_prefix = ""                     # e.g. "me/"
 default_base  = ""                     # defaults to the repository's default branch
+agent         = "claude"               # the agent of wt create -a
+
+[agents.claude]                        # a preset: set only what you change
+command = ["claude", "--model", "opus"]
+
+[agents.aider]                         # or define your own
+command = ["aider", "--no-auto-commits"]
+resume  = ["aider", "--restore-chat-history"]
 
 [hooks]
 post-create = ['cp "{repo_path}/.env" .env', "npm ci"]
@@ -231,6 +241,10 @@ post-remove = ["docker rm -f {repo}-{name|sanitize}-db"]
 Hooks run with `sh -c` on macOS and Linux and `cmd.exe` on Windows. `pre-*`
 and `post-create` block; `post-cd` and `post-remove` run in the background and
 write a log. `--no-hooks` skips them for one run.
+
+An agent's `command` and `resume` are argument lists, one element per
+argument, so there is no quoting to get right; `env` adds variables to its
+environment. A repository's `.wt.toml` cannot define agents.
 
 A repository can share its hooks in a `[hooks]` table of its `.wt.toml`. They
 run after yours, and only once you approve them: `wt hook list` shows what

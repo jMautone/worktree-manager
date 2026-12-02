@@ -7,6 +7,26 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## [Unreleased]
 
+### Added
+
+- Agents as configuration: a table `[agents.<name>]` in the user file with
+  `command` (required), `resume` and `env`. `command` and `resume` are
+  argument lists, each element one argument and a template with the
+  variables of the hooks of `create`; `env` adds variables to the agent's
+  environment. A repository's `.wt.toml` cannot define agents.
+- Presets for `claude`, `codex`, `copilot`, `gemini` and `opencode`. A table
+  `[agents.claude]` in the user file replaces only the fields it sets.
+- The key `agent` (and `WT_AGENT`) names the default agent. It is empty by
+  default; a name that is not an agent fails the configuration.
+- `wt create <name> --agent=<name>` (`-a<name>`) starts the agent in the new
+  worktree after `post-create`, in the foreground, as `-x` runs a command,
+  and exits with its exit code; `--agent` or `-a` alone starts the default
+  agent. `--agent` cannot be used with `-x` or `--json`, and its completions
+  offer the defined agents.
+- `wt config list` and `wt config get` show `agent` and every
+  `agents.<name>.command|resume|env`, presets included; `env` is shown as a
+  TOML inline table, as `KEY=value` lines, and as a JSON object.
+
 ## [0.4.0] — 2026-12-01
 
 ### Added
