@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -47,6 +48,33 @@ type Key struct {
 	// configuration, once every layer is applied; nil checks nothing. Its
 	// error names neither the key nor the origin: Resolve adds them.
 	Check func(v any, cfg *Config) error
+	// Rule, on a field of a named table, applies to the whole table: the
+	// first field that has one gives it.
+	Rule *TableRule
+}
+
+// TableRule is what a named table asks of its entries beyond the rules of
+// each field.
+type TableRule struct {
+	// Whole makes an entry that a file layer defines replace the entry of
+	// the same name of the layers below, rather than set its fields one by
+	// one: the user's [launchers.warp] with plugin = "x" is not also the
+	// preset's preset = "warp".
+	Whole bool
+	// Check validates an entry once every layer is applied, given its
+	// fields by name, each set or at its default. Its error names neither
+	// the entry nor the origin: Resolve adds them.
+	Check func(fields map[string]any) error
+}
+
+// rule returns the rule of the named table, nil when it has none.
+func (r Registry) rule(table string) *TableRule {
+	for _, k := range r {
+		if k.Table == table && k.Rule != nil {
+			return k.Rule
+		}
+	}
+	return nil
 }
 
 // Registry is the ordered set of known keys. It is passed to Resolve rather
@@ -267,8 +295,128 @@ func Keys(goos string) Registry {
 			Validate: validateStringTable,
 			NoEnv:    true,
 		},
+		Key{
+			Table:    "launchers",
+			Name:     "preset",
+			Type:     "string",
+			Default:  "",
+			Validate: validatePreset,
+			NoEnv:    true,
+			// A launcher is one of three forms: the user's entry is the
+			// form it chose, never a mix with a preset's.
+			Rule: &TableRule{Whole: true, Check: checkLauncher},
+		},
+		Key{
+			Table:    "launchers",
+			Name:     "command",
+			Type:     "argument list",
+			Default:  []string{},
+			Validate: validateLauncherArgv,
+			NoEnv:    true,
+		},
+		Key{
+			Table:    "launchers",
+			Name:     "plugin",
+			Type:     "string",
+			Default:  "",
+			Validate: validatePluginName,
+			NoEnv:    true,
+		},
 	)
 	return reg
+}
+
+// LauncherPresets are the presets of launchers, on every OS: a configuration
+// shared between machines names them all, and a preset of another OS fails
+// only when it is used.
+var LauncherPresets = []string{"pwsh", "terminal", "warp"}
+
+// LauncherVars are the variables of a launcher's command: those of the
+// hooks of cd, the session's title, and argv, the argv of the session.
+func LauncherVars() template.Vars {
+	v := hook.TemplateVars(hook.PreCD)
+	v.Names = append(slices.Clone(v.Names), "title", "argv")
+	return v
+}
+
+// argvElement matches an element that is only the expression {argv}.
+var argvElement = regexp.MustCompile(`^\{\s*argv\s*\}$`)
+
+// validateLauncherArgv accepts a launcher's command: a program and its
+// arguments, each a template with LauncherVars, where {argv}, when used,
+// is a whole element, which the launch replaces with the argv's elements.
+func validateLauncherArgv(v any) (any, error) {
+	elems, err := stringElems(v)
+	if err != nil {
+		return nil, err
+	}
+	if len(elems) == 0 {
+		return nil, errors.New("must have at least the program")
+	}
+	vars := LauncherVars()
+	for i, s := range elems {
+		if strings.TrimSpace(s) == "" {
+			return nil, fmt.Errorf("element %d is empty", i+1)
+		}
+		t, err := template.ParseVars(s, vars)
+		if err != nil {
+			return nil, fmt.Errorf("element %d: %w", i+1, err)
+		}
+		if usesArgv(t) && !argvElement.MatchString(s) {
+			return nil, fmt.Errorf("element %d: {argv} must be a whole element, as \"{argv}\"", i+1)
+		}
+	}
+	return slices.Clone(elems), nil
+}
+
+// usesArgv reports whether the template uses {argv}: rendering it with two
+// values of argv gives two texts.
+func usesArgv(t *template.Template) bool {
+	return t.Render(map[string]string{"argv": "\x01"}) != t.Render(map[string]string{"argv": "\x02"})
+}
+
+func validatePreset(v any) (any, error) {
+	s, err := validateString(v)
+	if err != nil {
+		return nil, err
+	}
+	if p := s.(string); p != "" && !slices.Contains(LauncherPresets, p) {
+		return nil, fmt.Errorf("no preset named %q; presets: %s", p, strings.Join(LauncherPresets, ", "))
+	}
+	return s, nil
+}
+
+// pluginName is the <x> of a program wt-launch-<x>.
+var pluginName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+func validatePluginName(v any) (any, error) {
+	s, err := validateString(v)
+	if err != nil {
+		return nil, err
+	}
+	if p := s.(string); p != "" && !pluginName.MatchString(p) {
+		return nil, fmt.Errorf("%q must have only letters, digits, - and _", p)
+	}
+	return s, nil
+}
+
+// checkLauncher checks that an entry of [launchers] sets exactly one of
+// preset, command and plugin.
+func checkLauncher(fields map[string]any) error {
+	n := 0
+	if s, _ := fields["preset"].(string); s != "" {
+		n++
+	}
+	if c, _ := fields["command"].([]string); len(c) > 0 {
+		n++
+	}
+	if s, _ := fields["plugin"].(string); s != "" {
+		n++
+	}
+	if n != 1 {
+		return errors.New("set exactly one of preset, command and plugin")
+	}
+	return nil
 }
 
 // checkEntry checks that a non-empty value names an entry of table; what

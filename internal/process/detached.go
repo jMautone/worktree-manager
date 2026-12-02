@@ -21,6 +21,21 @@ func StartDetached(path string, args []string, dir string, env []string, out *os
 	})
 }
 
+// StartDetachedLine starts cmdline with the OS's interpreter, as Run does,
+// in dir, detached from wt's terminal as StartDetached does, and does not
+// wait for it.
+func StartDetachedLine(dir, cmdline string, env []string, out *os.File) error {
+	path, args, raw := Command(goos, cmdline, lookupEnv(env, "ComSpec"))
+	if lp, err := exec.LookPath(path); err == nil {
+		path = lp
+	}
+	return detach(func() *exec.Cmd {
+		cmd := &exec.Cmd{Path: path, Args: args, Dir: dir, Env: env, Stdout: out, Stderr: out}
+		setCmdLine(cmd, raw)
+		return cmd
+	})
+}
+
 // Creation flags of CreateProcess on Windows, and the error it returns when
 // the job object a process runs in does not allow breakaway. They are
 // written by value so that detachFlags is testable on every OS.

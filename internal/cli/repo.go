@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 
 	"github.com/jMautone/worktree-manager/internal/agent"
 	"github.com/jMautone/worktree-manager/internal/config"
 	"github.com/jMautone/worktree-manager/internal/git"
+	"github.com/jMautone/worktree-manager/internal/launch"
 	"github.com/jMautone/worktree-manager/internal/worktree"
 )
 
@@ -188,8 +190,11 @@ func (a *app) loadConfigQuiet(repoRoot string) (*config.Config, error) {
 		return nil, err
 	}
 	// The presets are defaults, as a file would write them: a user file
-	// that sets a field of one replaces only that field.
-	layers := []config.Layer{{Source: config.SourceDefault, Values: agent.Presets()}}
+	// that sets a field of an agent replaces only that field, and one that
+	// sets a launcher replaces it whole.
+	defaults := agent.Presets()
+	maps.Copy(defaults, launch.Presets(a.env.GOOS))
+	layers := []config.Layer{{Source: config.SourceDefault, Values: defaults}}
 	load := func(path string, source config.Source) error {
 		layer, err := config.Load(path, source)
 		if layer != nil {
