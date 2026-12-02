@@ -66,7 +66,7 @@ func TestNamedTableEntries(t *testing.T) {
 	if !reflect.DeepEqual(tail, want) {
 		t.Errorf("fields in order %v, want %v", tail, want)
 	}
-	if cfg.Values[len(reg.Names())-1].Key != "hooks.post-commit" {
+	if cfg.Values[len(reg.Names())-1].Key != "session.archive" {
 		t.Errorf("last key before the fields is %s", cfg.Values[len(reg.Names())-1].Key)
 	}
 }

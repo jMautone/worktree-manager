@@ -4,13 +4,13 @@ Los tests de `internal/session` y de las funciones puras de `internal/cli` (brie
 
 ## 1. El registro de una sesión
 
-- [ ] 1.1 Sumar `Agent`, `Created` y `LastUsed` a `session.State` según D1: `Decode` (tipos y errores), `Record.With` (se escriben solo si no son cero; el registro con alguno no está vacío), `Clone`, y las funciones `Touch` y `Born`. Verificar con tests de tabla de `record_test.go`: ida y vuelta de los tres campos, `created = "ayer"` rechazado con el nombre de la clave, un registro con solo `last_used` que no se borra, y `Touch` truncando al segundo en UTC sin tocar marcador ni variables.
-- [ ] 1.2 Sumar `Store.Discard` según D2. Verificar con tests de `store_test.go`: borra el directorio con todo adentro, no falla sin registro, y espera el lock como `Archive`.
+- [x] 1.1 Sumar `Agent`, `Created` y `LastUsed` a `session.State` según D1: `Decode` (tipos y errores), `Record.With` (se escriben solo si no son cero; el registro con alguno no está vacío), `Clone`, y las funciones `Touch` y `Born`. Verificar con tests de tabla de `record_test.go`: ida y vuelta de los tres campos, `created = "ayer"` rechazado con el nombre de la clave, un registro con solo `last_used` que no se borra, y `Touch` truncando al segundo en UTC sin tocar marcador ni variables.
+- [x] 1.2 Sumar `Store.Discard` según D2. Verificar con tests de `store_test.go`: borra el directorio con todo adentro, no falla sin registro, y espera el lock como `Archive`.
 
 ## 2. `session.archive`
 
-- [ ] 2.1 Registrar `session.archive` en `config.Keys` y cambiar el nombre de la variable de entorno a `.` → `_` según D2. Verificar con tests de `config` de los escenarios "Session archive", "Repository sets session.archive" y "Key of a table from the environment", y que `WT_HOOKS_POST_CREATE` sigue sin efecto.
-- [ ] 2.2 Hacer que `app.archive` borre en vez de archivar con `session.archive = false`, en `remove`, `merge`, `prune` y `create`. Verificar con tests in-process de "Delete instead of archiving" y del mismo caso con `wt prune` (registro de un worktree borrado con git) y con `wt merge`.
+- [x] 2.1 Registrar `session.archive` en `config.Keys` y cambiar el nombre de la variable de entorno a `.` → `_` según D2. Verificar con tests de `config` de los escenarios "Session archive", "Repository sets session.archive" y "Key of a table from the environment", y que `WT_HOOKS_POST_CREATE` sigue sin efecto.
+- [x] 2.2 Hacer que `app.archive` borre en vez de archivar con `session.archive = false`, en `remove`, `merge`, `prune` y `create`. Verificar con tests in-process de "Delete instead of archiving" y del mismo caso con `wt prune` (registro de un worktree borrado con git) y con `wt merge`.
 
 ## 3. Crear y saltar sellan la sesión
 

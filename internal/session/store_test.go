@@ -202,3 +202,33 @@ func TestStoreIDs(t *testing.T) {
 		t.Errorf("IDs = %v, %v", ids, err)
 	}
 }
+
+func TestStoreDiscard(t *testing.T) {
+	s := newStore(t)
+	if err := s.Discard("feat"); err != nil {
+		t.Errorf("Discard without a record = %v", err)
+	}
+	s.Update("feat", mark("review"))
+	os.WriteFile(filepath.Join(s.Dir("feat"), "context.md"), []byte("x"), 0o644)
+	if err := s.Discard("feat"); err != nil {
+		t.Fatal(err)
+	}
+	if exists(s.Dir("feat")) {
+		t.Error("record still in sessions")
+	}
+	if exists(filepath.Join(s.Common, "wt", "archive")) {
+		t.Error("something archived")
+	}
+
+	// It waits for the lock as Archive does.
+	s.Update("feat", mark("review"))
+	s.LockWait = 50 * time.Millisecond
+	os.WriteFile(s.Path("feat")+".lock", nil, 0o644)
+	var le *session.LockedError
+	if err := s.Discard("feat"); !errors.As(err, &le) {
+		t.Errorf("Discard with the lock taken = %v", err)
+	}
+	if !exists(s.Path("feat")) {
+		t.Error("record deleted with the lock taken")
+	}
+}

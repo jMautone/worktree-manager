@@ -386,7 +386,9 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (worktr
 		Head:   head,
 		Fetch:  fetch,
 		CD:     f.cd || configBool(cfg, "create_cd") && !f.noCD,
-		Exec:   f.exec,
+
+		DiscardRecord: !configBool(cfg, "session.archive"),
+		Exec:          f.exec,
 	}
 
 	// The hooks, with the new worktree's values: its NAME is the last
@@ -514,7 +516,7 @@ func (a *app) create(ctx context.Context, plan worktree.CreatePlan, dir string) 
 		}
 		return gitError(err)
 	}
-	a.archiveLeftover(ctx, dir, plan.Path)
+	a.archiveLeftover(ctx, dir, plan.Path, plan.DiscardRecord)
 
 	if err := a.runBlocking(plan.PostHook); err != nil {
 		// The worktree is there, ready or not: the shell moves into it as

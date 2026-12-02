@@ -166,3 +166,61 @@ func TestWithEmpty(t *testing.T) {
 		t.Error("a new record without state is not empty")
 	}
 }
+
+func TestSessionKeys(t *testing.T) {
+	now := time.Date(2026, 12, 2, 15, 4, 5, 999, time.FixedZone("UYT", -3*3600))
+	s := session.Born(session.State{Vars: map[string]string{"a": "1"}}, now, "claude")
+	want := now.UTC().Truncate(time.Second)
+	if s.Agent != "claude" || !s.Created.Equal(want) || !s.LastUsed.Equal(want) || s.Vars["a"] != "1" {
+		t.Fatalf("born: %+v", s)
+	}
+	r, empty := (session.Record{}).With(s)
+	if empty {
+		t.Fatal("record with session keys is empty")
+	}
+	out, err := r.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "2026-12-02T18:04:05Z") || !strings.Contains(string(out), "agent = 'claude'") && !strings.Contains(string(out), `agent = "claude"`) {
+		t.Errorf("encoded:\n%s", out)
+	}
+	_, back, err := session.Decode(out)
+	if err != nil || back.Agent != "claude" || !back.Created.Equal(want) || !back.LastUsed.Equal(want) || back.LastUsed.Location() != time.UTC {
+		t.Errorf("round trip: %+v, %v", back, err)
+	}
+
+	later := now.Add(time.Hour)
+	touched := session.Touch(back, later)
+	if !touched.LastUsed.Equal(later.UTC().Truncate(time.Second)) || !touched.Created.Equal(want) || touched.Agent != "claude" {
+		t.Errorf("touch: %+v", touched)
+	}
+	if !back.LastUsed.Equal(want) {
+		t.Error("touch changed its input")
+	}
+
+	// Only last_used keeps the record.
+	r, s, _ = session.Decode([]byte("schema = \"wt.session.v1\"\nlast_used = 2026-12-02T10:00:00Z\n[marker]\ntext = \"a\""))
+	s.Marker = nil
+	if _, empty := r.With(s); empty {
+		t.Error("empty with last_used left")
+	}
+	// Clearing the keys drops them.
+	s.LastUsed = time.Time{}
+	if _, empty := r.With(s); !empty {
+		t.Error("not empty after clearing last_used")
+	}
+}
+
+func TestSessionKeysTypes(t *testing.T) {
+	for _, tc := range []struct{ doc, want string }{
+		{"created = \"ayer\"", "created"},
+		{"last_used = 3", "last_used"},
+		{"agent = 1", "agent"},
+	} {
+		_, _, err := session.Decode([]byte("schema = \"wt.session.v1\"\n" + tc.doc))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v", tc.doc, err)
+		}
+	}
+}

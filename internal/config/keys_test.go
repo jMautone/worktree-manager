@@ -33,6 +33,7 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 		{"hooks.post-merge", []string{}, false},
 		{"hooks.pre-commit", []string{}, false},
 		{"hooks.post-commit", []string{}, false},
+		{"session.archive", true, false},
 	} {
 		k, ok := reg.Lookup(tc.name)
 		if !ok {
@@ -46,8 +47,8 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 			t.Errorf("%s: its own default validates to %#v, %v", tc.name, v, err)
 		}
 	}
-	if len(reg) != 21 || len(reg.Names()) != 18 {
-		t.Errorf("registry has %d keys, %d of them not fields; want 21 and 18", len(reg), len(reg.Names()))
+	if len(reg) != 22 || len(reg.Names()) != 19 {
+		t.Errorf("registry has %d keys, %d of them not fields; want 22 and 19", len(reg), len(reg.Names()))
 	}
 	for _, f := range []string{"command", "resume", "env"} {
 		if _, ok := reg.Field("agents", f); !ok {
