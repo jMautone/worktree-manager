@@ -45,6 +45,13 @@ type Config struct {
 	// repository file sets none.
 	RepoHooks map[string][]string
 	RepoFile  string
+
+	entries map[string][]string // named table -> entry names, sorted
+}
+
+// Entries returns the names of the entries of a named table, sorted.
+func (c *Config) Entries(table string) []string {
+	return slices.Clone(c.entries[table])
 }
 
 // Get returns the effective value of key.
@@ -101,15 +108,27 @@ func Resolve(reg Registry, layers ...Layer) (*Config, error) {
 		return slices.Index(precedence, layers[i].Source) < slices.Index(precedence, layers[j].Source)
 	})
 
-	cfg := &Config{}
+	cfg := &Config{entries: map[string][]string{}}
 	for _, k := range reg {
-		cfg.Values = append(cfg.Values, Value{Key: k.Name, Value: k.Default, Source: SourceDefault})
+		if k.Table == "" {
+			cfg.Values = append(cfg.Values, Value{Key: k.Name, Value: k.Default, Source: SourceDefault})
+		}
 	}
+	// The fields of the entries of named tables, by key, and the origin of
+	// the first layer that defined each entry, by <table>.<entry>.
+	fields := map[string]Value{}
+	entryOrigin := map[string]string{}
 	for _, layer := range layers {
 		if layer.Source != SourceEnv {
-			flat, err := flattenTables(reg, layer)
+			flat, entries, warnings, err := flattenTables(reg, layer)
 			if err != nil {
 				return nil, err
+			}
+			cfg.Warnings = append(cfg.Warnings, warnings...)
+			for _, e := range entries {
+				if _, seen := entryOrigin[e]; !seen {
+					entryOrigin[e] = layer.Origin
+				}
 			}
 			layer.Values = flat
 		}
@@ -122,6 +141,19 @@ func Resolve(reg Registry, layers ...Layer) (*Config, error) {
 			origin := layer.Origin
 			if layer.Source == SourceEnv {
 				origin = EnvVar(name)
+			}
+			if table, _, field, ok := reg.SplitField(name); ok && layer.Source != SourceEnv {
+				k, ok := reg.Field(table, field)
+				if !ok {
+					cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("unknown key %q in %s", name, origin))
+					continue
+				}
+				v, err := k.Validate(layer.Values[name])
+				if err != nil {
+					return nil, fmt.Errorf("invalid value for %q in %s: %v", name, origin, err)
+				}
+				fields[name] = Value{Key: name, Value: v, Source: layer.Source, Origin: origin}
+				continue
 			}
 			k, ok := reg.Lookup(name)
 			if !ok {
@@ -159,15 +191,69 @@ func Resolve(reg Registry, layers ...Layer) (*Config, error) {
 			cfg.Values[i] = Value{Key: name, Value: v, Source: layer.Source, Origin: origin}
 		}
 	}
+	if err := cfg.completeEntries(reg, fields, entryOrigin); err != nil {
+		return nil, err
+	}
+	for _, k := range reg {
+		if k.Check == nil || k.Table != "" {
+			continue
+		}
+		v, _ := cfg.Get(k.Name)
+		if err := k.Check(v.Value, cfg); err != nil {
+			origin := v.Origin
+			if origin == "" {
+				origin = "the defaults"
+			}
+			return nil, fmt.Errorf("invalid value for %q in %s: %v", k.Name, origin, err)
+		}
+	}
 	return cfg, nil
+}
+
+// completeEntries appends to c.Values every field of every entry of every
+// named table, by table, then entry name, then field order: the value a
+// layer set, or the field's default. An entry that misses a required field
+// is an error.
+func (c *Config) completeEntries(reg Registry, fields map[string]Value, entryOrigin map[string]string) error {
+	for _, table := range reg.NamedTables() {
+		var names []string
+		for key := range entryOrigin {
+			if t, entry, ok := strings.Cut(key, "."); ok && t == table {
+				names = append(names, entry)
+			}
+		}
+		sort.Strings(names)
+		c.entries[table] = names
+		for _, entry := range names {
+			for _, k := range reg.fields(table) {
+				key := table + "." + entry + "." + k.Name
+				v, ok := fields[key]
+				if !ok {
+					if k.Required {
+						return fmt.Errorf("missing %q in %s: every entry of [%s] needs it", key, entryOrigin[table+"."+entry], table)
+					}
+					v = Value{Key: key, Value: k.Default, Source: SourceDefault}
+				}
+				c.Values = append(c.Values, v)
+			}
+		}
+	}
+	return nil
 }
 
 // flattenTables replaces each table of a file layer whose name the registry
 // uses as a prefix, such as [hooks], by its keys: post-create in [hooks]
 // becomes hooks.post-create. Any other value under that name is an error.
-// The layer's own map is not changed.
-func flattenTables(reg Registry, layer Layer) (map[string]any, error) {
-	values := maps.Clone(layer.Values)
+//
+// A named table, such as [agents], becomes the fields of its entries:
+// command in [agents.claude] becomes agents.claude.command. Its value must
+// be a table of tables, and each entry's name must be valid. In the
+// repository file a named table is not read at all: it is dropped with a
+// warning. entries are the <table>.<entry> the layer defines, sorted, even
+// those with no field, so that a missing required field is reported. The
+// layer's own map is not changed.
+func flattenTables(reg Registry, layer Layer) (values map[string]any, entries, warnings []string, err error) {
+	values = maps.Clone(layer.Values)
 	for _, table := range tables(reg) {
 		v, ok := values[table]
 		if !ok {
@@ -176,7 +262,7 @@ func flattenTables(reg Registry, layer Layer) (map[string]any, error) {
 		t, ok := v.(map[string]any)
 		if !ok {
 			example, _ := strings.CutPrefix(reg.firstIn(table), table+".")
-			return nil, fmt.Errorf("invalid value for %q in %s: expected a table, got %s; write it as [%s] with keys such as %s",
+			return nil, nil, nil, fmt.Errorf("invalid value for %q in %s: expected a table, got %s; write it as [%s] with keys such as %s",
 				table, layer.Origin, describe(v), table, example)
 		}
 		delete(values, table)
@@ -184,7 +270,39 @@ func flattenTables(reg Registry, layer Layer) (map[string]any, error) {
 			values[table+"."+k] = kv
 		}
 	}
-	return values, nil
+	for _, table := range reg.NamedTables() {
+		v, ok := values[table]
+		if !ok {
+			continue
+		}
+		delete(values, table)
+		t, ok := v.(map[string]any)
+		if !ok {
+			return nil, nil, nil, fmt.Errorf("invalid value for %q in %s: expected a table of tables, got %s; write each entry as [%s.<name>]",
+				table, layer.Origin, describe(v), table)
+		}
+		if layer.Source == SourceRepo {
+			warnings = append(warnings, fmt.Sprintf("ignoring %q in %s: repository configuration may not set it", table, layer.Origin))
+			continue
+		}
+		for entry, ev := range t {
+			name := table + "." + entry
+			if err := ValidEntryName(entry); err != nil {
+				return nil, nil, nil, fmt.Errorf("invalid name %q in %s: %v", name, layer.Origin, err)
+			}
+			fieldsOf, ok := ev.(map[string]any)
+			if !ok {
+				return nil, nil, nil, fmt.Errorf("invalid value for %q in %s: expected a table, got %s; write it as [%s]",
+					name, layer.Origin, describe(ev), name)
+			}
+			entries = append(entries, name)
+			for f, fv := range fieldsOf {
+				values[name+"."+f] = fv
+			}
+		}
+	}
+	sort.Strings(entries)
+	return values, entries, warnings, nil
 }
 
 // tables are the names before the . of the registry's keys, in order.

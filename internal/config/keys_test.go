@@ -22,6 +22,7 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 		{"create_cd", true, false},
 		{"repos_root", []string{}, false},
 		{"repos_depth", 1, false},
+		{"agent", "", false},
 		{"hooks.pre-create", []string{}, false},
 		{"hooks.post-create", []string{}, false},
 		{"hooks.pre-cd", []string{}, false},
@@ -45,11 +46,16 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 			t.Errorf("%s: its own default validates to %#v, %v", tc.name, v, err)
 		}
 	}
-	if len(reg) != 17 {
-		t.Errorf("registry has %d keys, want exactly 17", len(reg))
+	if len(reg) != 21 || len(reg.Names()) != 18 {
+		t.Errorf("registry has %d keys, %d of them not fields; want 21 and 18", len(reg), len(reg.Names()))
+	}
+	for _, f := range []string{"command", "resume", "env"} {
+		if _, ok := reg.Field("agents", f); !ok {
+			t.Errorf("field agents.%s is not registered", f)
+		}
 	}
 	for _, k := range reg {
-		if got, want := k.NoEnv, strings.HasPrefix(k.Name, "hooks."); got != want {
+		if got, want := k.NoEnv, strings.HasPrefix(k.Name, "hooks.") || k.Table != ""; got != want {
 			t.Errorf("%s: NoEnv %v, want %v", k.Name, got, want)
 		}
 	}

@@ -50,7 +50,7 @@ func TestResolveDefaults(t *testing.T) {
 	assertValue(t, cfg, "branch_prefix", "", SourceDefault)
 	assertValue(t, cfg, "fetch_before_create", true, SourceDefault)
 	assertValue(t, cfg, "create_cd", true, SourceDefault)
-	if len(cfg.Values) != 18 || cfg.Values[0].Key != "default_base" || cfg.Values[17].Key != "secret_cmd" {
+	if len(cfg.Values) != 19 || cfg.Values[0].Key != "default_base" || cfg.Values[18].Key != "secret_cmd" {
 		t.Errorf("values not in registry order: %+v", cfg.Values)
 	}
 	if len(cfg.Warnings) != 0 {
@@ -89,7 +89,7 @@ func TestResolvePrecedence(t *testing.T) {
 	t.Run("unrelated WT_ vars are ignored", func(t *testing.T) {
 		e := EnvLayer(reg, env(map[string]string{"WT_NOPE": "x", "WT_CONFIG": "/x"}))
 		cfg := mustResolve(t, reg, e)
-		if len(cfg.Warnings) != 0 || len(cfg.Values) != len(reg) {
+		if len(cfg.Warnings) != 0 || len(cfg.Values) != len(reg.Names()) {
 			t.Errorf("unrelated WT_ vars had an effect: %+v", cfg)
 		}
 	})

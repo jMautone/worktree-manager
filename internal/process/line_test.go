@@ -98,3 +98,35 @@ func msvcrtSplit(line string) []string {
 	}
 	return args
 }
+
+func TestArgvLine(t *testing.T) {
+	for _, tc := range []struct {
+		goos  string
+		words []string
+		want  string
+	}{
+		{"darwin", []string{"claude"}, "claude"},
+		{"windows", []string{"claude"}, "claude"},
+		{"darwin", []string{"/Applications/My Tool/agent"}, `'/Applications/My Tool/agent'`},
+		{"windows", []string{`C:\Program Files\agent.exe`}, `"C:\Program Files\agent.exe"`},
+		{"linux", []string{"echo a && echo b"}, `'echo a && echo b'`},
+		{"windows", []string{"a&b"}, `"a&b"`},
+		{"darwin", []string{"claude", "--model", "opus 4"}, "claude --model 'opus 4'"},
+		{"windows", []string{"claude", "--model", "opus 4"}, `claude --model "opus 4"`},
+	} {
+		if got := ArgvLine(tc.goos, tc.words); got != tc.want {
+			t.Errorf("ArgvLine(%s, %q) = %s, want %s", tc.goos, tc.words, got, tc.want)
+		}
+	}
+	// On windows each word reads back as one argument.
+	words := []string{`C:\Program Files\agent.exe`, "a b", `say "hi"`, ""}
+	if got := msvcrtSplit(ArgvLine("windows", words)); len(got) != len(words) {
+		t.Errorf("read back as %q", got)
+	} else {
+		for i := range words {
+			if got[i] != words[i] {
+				t.Errorf("word %d read back as %q, want %q", i, got[i], words[i])
+			}
+		}
+	}
+}

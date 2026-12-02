@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/jMautone/worktree-manager/internal/agent"
 	"github.com/jMautone/worktree-manager/internal/config"
 	"github.com/jMautone/worktree-manager/internal/git"
 	"github.com/jMautone/worktree-manager/internal/hook"
@@ -50,6 +51,13 @@ Windows, so their quoting and operators apply: && in sh, & in cmd. In
 PowerShell the line goes through pwsh first and then through cmd.exe:
 write it in single quotes, as in -x 'claude "fix it"'.
 
+--agent=<name> (-a<name>) runs the agent <name> instead: the command of
+[agents.<name>] in the configuration, or of the preset of that name (see
+"wt config --help"). It runs as a -x command does: in the new worktree,
+in this terminal, and wt exits with its exit code. --agent alone, or -a, runs the
+default agent, the one the key agent names. The name goes attached to the
+flag: in "wt create feat --agent codex", codex is a second argument.
+
 Hooks: wt create runs the commands of pre-create in the main worktree
 before it creates anything, and those of post-create in the new worktree
 once it exists, before the shell moves and before -x. It waits for both,
@@ -63,10 +71,19 @@ type createFlags struct {
 	branch  string
 	base    string
 	exec    string
+	agent   string // agentDefault for --agent without a name
 	cd      bool
 	noCD    bool
 	noHooks bool
 }
+
+// agentDefault is the value of --agent given without a name: it cannot be
+// an agent's name, so --agent and --agent=<name> are told apart. The help
+// shows it, as --agent agent[="(default)"].
+const agentDefault = "(default)"
+
+// agentGiven reports whether --agent was given, with or without a name.
+func (f createFlags) agentGiven() bool { return f.agent != "" }
 
 // exitStatus ends the command with code and prints nothing: the exit code
 // of the -x command, which replaces wt's own codes.
@@ -83,7 +100,7 @@ func (a *app) createCommand() *cobra.Command {
 		Use:   "create <name>",
 		Short: "Create a worktree on a new branch and move the shell into it",
 		Long:  createLong,
-		Args:  exactArgs("name"),
+		Args:  createArgs(&f),
 		// A name is new: only the repositories of <repo>:<name> are offered.
 		ValidArgsFunction: a.completeCreateName,
 		RunE: action(func(cmd *cobra.Command, args []string) error {
@@ -107,13 +124,53 @@ func (a *app) createCommand() *cobra.Command {
 	// never parses as a long flag (---x is a syntax error), so that it
 	// does not collide with -C, which has the empty name.
 	fs.StringVarP(&f.exec, "-x", "x", "", "run `cmd` in the new worktree and exit with its exit code")
+	fs.StringVarP(&f.agent, "agent", "a", "", "run `agent` in the new worktree, or the default agent without a name; write --agent=<name>")
+	fs.Lookup("agent").NoOptDefVal = agentDefault
 	fs.BoolVar(&f.cd, "cd", false, "move the shell into the new worktree, whatever create_cd says")
 	fs.BoolVar(&f.noCD, "no-cd", false, "do not move the shell")
 	fs.BoolVar(&f.noHooks, "no-hooks", false, "run no hook")
 	_ = cmd.RegisterFlagCompletionFunc("base", a.completeBases)
 	_ = cmd.RegisterFlagCompletionFunc("branch", cobra.NoFileCompletions)
 	_ = cmd.RegisterFlagCompletionFunc("-x", cobra.NoFileCompletions)
+	_ = cmd.RegisterFlagCompletionFunc("agent", a.completeAgents)
 	return cmd
+}
+
+// createArgs is exactArgs("name"), with a hint for the name of an agent
+// written apart from --agent: in wt create feat --agent codex, codex is an
+// argument, because the flag's value is optional.
+func createArgs(f *createFlags) cobra.PositionalArgs {
+	exact := exactArgs("name")
+	return func(cmd *cobra.Command, args []string) error {
+		err := exact(cmd, args)
+		if err == nil || len(args) != 2 || f.agent != agentDefault || agent.ValidName(args[1]) != nil {
+			return err
+		}
+		e := err.(*Error)
+		e.Hints = append([]string{fmt.Sprintf("to name the agent, attach it to the flag: --agent=%s", args[1])}, e.Hints...)
+		return e
+	}
+}
+
+// completeAgents offers the names of the defined agents for --agent.
+func (a *app) completeAgents(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	root := ""
+	if dir, err := a.workdir(); err == nil {
+		if repo, err := a.optionalRepository(cmd.Context(), dir); err == nil {
+			root = repo.root()
+		}
+	}
+	cfg, err := a.loadConfigQuiet(root)
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	var names []string
+	for _, n := range cfg.Entries(agent.Table) {
+		if strings.HasPrefix(n, toComplete) {
+			names = append(names, n)
+		}
+	}
+	return names, cobra.ShellCompDirectiveNoFileComp
 }
 
 // validate rejects the usage errors that need neither the repository nor
@@ -135,6 +192,12 @@ func (f createFlags) validate(cmd *cobra.Command, name string, asJSON bool) erro
 		return usageError(cmd, "-x needs a command")
 	case f.exec != "" && asJSON:
 		return usageError(cmd, "-x cannot be used with --json")
+	case cmd.Flags().Changed("agent") && !f.agentGiven():
+		return usageError(cmd, "--agent= needs the name of an agent")
+	case f.agentGiven() && cmd.Flags().Changed("-x"):
+		return usageError(cmd, "--agent and -x cannot be used together")
+	case f.agentGiven() && asJSON:
+		return usageError(cmd, "--agent cannot be used with --json")
 	}
 	return nil
 }
@@ -190,6 +253,16 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (worktr
 	cfg, err := a.loadConfig(root)
 	if err != nil {
 		return worktree.CreatePlan{}, "", err
+	}
+	// The agent, before anything is fetched.
+	var ag *agent.Agent
+	if f.agentGiven() {
+		sel, err := agent.Select(agent.FromConfig(cfg), f.agent, f.agent == agentDefault, configString(cfg, "agent"))
+		var uerr *agent.UsageError
+		if errors.As(err, &uerr) {
+			return worktree.CreatePlan{}, "", &Error{Code: ExitUsage, Msg: uerr.Msg, Hints: []string{uerr.Hint}}
+		}
+		ag = &sel
 	}
 	// A hook of the repository not approved fails before anything, the
 	// fetch included.
@@ -325,6 +398,14 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (worktr
 	if plan.PostHook, err = hooks.plan(hook.PostCreate, values, path); err != nil {
 		return worktree.CreatePlan{}, "", err
 	}
+	if ag != nil {
+		argv, err := agent.Argv(ag.Command, values)
+		if err != nil {
+			return worktree.CreatePlan{}, "", fmt.Errorf("agents.%s.command: %w", ag.Name, err)
+		}
+		plan.Exec = process.ArgvLine(goos, argv)
+		plan.Agent, plan.AgentEnv = ag.Name, ag.Env
+	}
 	return plan, dir, nil
 }
 
@@ -458,8 +539,12 @@ func (a *app) create(ctx context.Context, plan worktree.CreatePlan, dir string) 
 	if plan.Exec == "" {
 		return nil
 	}
-	code, err := runCommand(plan.Path, plan.Exec, shell.ChildEnviron(a.env.Environ, a.env.GOOS), a.env.Stdin, a.env.Stdout, a.env.Stderr)
+	env := agent.Environ(shell.ChildEnviron(a.env.Environ, a.env.GOOS), plan.AgentEnv, a.env.GOOS)
+	code, err := runCommand(plan.Path, plan.Exec, env, a.env.Stdin, a.env.Stdout, a.env.Stderr)
 	if err != nil {
+		if plan.Agent != "" {
+			return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot run agent %s: %v", plan.Agent, err)}
+		}
 		return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot run %s: %v", plan.Exec, err)}
 	}
 	if code != 0 {
