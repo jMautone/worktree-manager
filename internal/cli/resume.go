@@ -2,8 +2,10 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/jMautone/worktree-manager/internal/agent"
 	"github.com/jMautone/worktree-manager/internal/hook"
+	"github.com/jMautone/worktree-manager/internal/launch"
 	"github.com/jMautone/worktree-manager/internal/process"
 	"github.com/jMautone/worktree-manager/internal/session"
 	"github.com/jMautone/worktree-manager/internal/shell"
@@ -55,6 +58,7 @@ type resumeFlags struct {
 	noAgent  bool
 	noHooks  bool
 	allRepos bool
+	launchFlags
 }
 
 func (a *app) resumeCommand() *cobra.Command {
@@ -80,6 +84,7 @@ func (a *app) resumeCommand() *cobra.Command {
 	fs.BoolVar(&f.noHooks, "no-hooks", false, "run no hook")
 	fs.BoolVar(&f.allRepos, "all-repos", false, "without <target>, pick among the sessions of every repository under the roots")
 	_ = cmd.RegisterFlagCompletionFunc("agent", a.completeAgents)
+	f.launchFlags.register(cmd, a)
 	return cmd
 }
 
@@ -117,7 +122,11 @@ func (a *app) validateResume(cmd *cobra.Command, f resumeFlags, args []string) e
 	case len(args) == 0 && (!a.env.StdinTTY || !a.env.IsTTY || a.json):
 		return missingArg(cmd, "target")
 	}
-	if !shell.Active(a.env.Getenv) {
+	if err := f.launchFlags.validate(cmd); err != nil {
+		return err
+	}
+	// Another terminal moves no shell: it needs no function.
+	if f.in == "" && !shell.Active(a.env.Getenv) {
 		return &Error{
 			Code:  ExitError,
 			Msg:   "shell integration is not active",
@@ -199,6 +208,20 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 		line = process.ArgvLine(a.env.GOOS, argv)
 	}
 
+	// The launchers of --editor and --in, checked before any hook.
+	launches, err := selectLaunches(t.cfg, f.launchFlags)
+	if err != nil {
+		return err
+	}
+	ag := launch.Agent{}
+	if plan.Agent != nil {
+		ag = launch.Agent{Name: plan.Agent.Name, Fresh: f.fresh}
+	}
+	if err := a.planLaunches(ctx, launches, agentValues(v, a.env.GOOS), v.w.Path, v.w.Path, ag); err != nil {
+		return err
+	}
+	elsewhere := f.in != "" // the session runs in another terminal
+
 	t, pre, post, err := a.prepareCD(ctx, t, f.noHooks)
 	if err != nil {
 		return err
@@ -209,17 +232,25 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 		}
 		var b strings.Builder
 		previewHook(&b, pre)
-		fmt.Fprintf(&b, "would change directory to %s\n", t.dest)
-		b.WriteString(briefOf(v, a.now(), false).render())
+		if !elsewhere {
+			fmt.Fprintf(&b, "would change directory to %s\n", t.dest)
+			b.WriteString(briefOf(v, a.now(), false).render())
+		}
+		previewLaunches(&b, launches)
 		previewHook(&b, post)
-		if line != "" {
+		if line != "" && !elsewhere {
 			fmt.Fprintf(&b, "would run %s\n", line)
 		}
 		_, err := a.env.Stdout.Write([]byte(b.String()))
 		return err
 	}
 
-	if err := a.enterCD(pre, t.dest); err != nil {
+	if elsewhere {
+		err = a.runBlocking(pre)
+	} else {
+		err = a.enterCD(pre, t.dest)
+	}
+	if err != nil {
 		return err
 	}
 	a.touch(v.store, v.w, plan.Record, recordedAgent(plan))
@@ -227,14 +258,25 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 	if plan.Record {
 		v.record.Agent = plan.Agent.Name
 	}
-	if a.json {
+	var launched io.Writer = a.env.Stdout
+	switch {
+	case a.json:
+		launched = nil
 		err = a.writeJSON(sessionDocument(v))
-	} else {
+	case !elsewhere:
 		_, err = fmt.Fprint(a.env.Stdout, briefOf(v, a.now(), false).render())
 	}
-	a.finishCD(post)
-	if err != nil || plan.Agent == nil {
+	if err != nil {
+		a.finishCD(post)
 		return err
+	}
+	session := func() (json.RawMessage, error) { return json.Marshal(sessionDocument(v)) }
+	if err := a.runLaunches(launches, v.w.Path, session, launched); err != nil {
+		return err
+	}
+	a.finishCD(post)
+	if plan.Agent == nil || elsewhere {
+		return nil
 	}
 	return a.runExec(v.w.Path, line, plan.Agent.Env, plan.Agent.Name)
 }

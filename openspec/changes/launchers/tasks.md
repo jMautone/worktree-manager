@@ -28,9 +28,9 @@ Las decisiones puras (`launch.Select`, `Plan`, `Preflight`, `SessionArgv`, el do
 
 ## 5. `--in` y `--editor` en `wt resume`
 
-- [ ] 5.1 Sumar los flags, sus errores y el `Preflight` antes de `pre-cd`, y mover el chequeo de shell integration a `enterCD`, según D8. Verificar con tests in-process de "Unknown launcher for resume", "Preset as an editor" y "Another terminal without the function", y que los tests existentes de `resume` y `cd` siguen pasando sin cambios.
-- [ ] 5.2 Lanzar desde `resume` según D8: sin directiva con `--in`, sello del registro, `launched` en vez del brief, editor antes de `post-cd`, argv con el agente elegido. Verificar con tests in-process de "Resume in another terminal", "Resume with an editor", "Launch fails during a resume", "Argv of a resume", "Title of a session", "Session in the document" y "Plugin as an editor".
-- [ ] 5.3 `--dry-run` y completions de `resume` y `session` según D8 y D10. Verificar con tests in-process de "Preview a resume", "Preview a resume in another terminal", "Launchers for resume", "Editors for resume" y de `wt session ` (ofrece `run` y `show`), y que pedir completions no corre ningún launcher.
+- [x] 5.1 Sumar los flags, sus errores y el `Preflight` antes de `pre-cd`, y pedir shell integration solo sin `--in`, según D8. Verificar con tests in-process de "Unknown launcher for resume", "Preset as an editor" y "Another terminal without the function", y que los tests existentes de `resume` y `cd` siguen pasando sin cambios.
+- [x] 5.2 Lanzar desde `resume` según D8: sin directiva con `--in`, sello del registro, `launched` en vez del brief, editor antes de `post-cd`, argv con el agente elegido. Verificar con tests in-process de "Resume in another terminal", "Resume with an editor", "Launch fails during a resume", "Argv of a resume", "Title of a session", "Session in the document" y "Plugin as an editor".
+- [x] 5.3 `--dry-run` y completions de `resume` y `session` según D8 y D10. Verificar con tests in-process de "Preview a resume", "Preview a resume in another terminal", "Launchers for resume", "Editors for resume" y de `wt session ` (ofrece `run` y `show`), y que pedir completions no corre ningún launcher.
 
 ## 6. Windows y verificación manual
 
