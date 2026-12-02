@@ -47,6 +47,27 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   not allowed in `.wt.toml`: with `false`, `wt remove`, `wt merge`,
   `wt prune` and `wt create` delete a record instead of archiving it. The
   variable of a key with a `.` replaces it with `_`.
+- Launchers as configuration: a table `[launchers.<name>]` in the user file
+  with exactly one of `preset`, `command` or `plugin`. A `command` is an
+  argument list with the variables of the hooks of `cd` and `{title}`
+  (`<repo>:<name>`); an element `{argv}` becomes the session's argv and makes
+  the launcher a terminal, and one without it is an editor. It starts
+  detached, with its output in `.git/wt/logs/<name>/launch.log`. A `plugin`
+  runs `wt-launch-<x>` from `PATH` with the `wt.launch.v1` JSON document on
+  its standard input. A repository's `.wt.toml` cannot define launchers.
+- The presets `terminal` (macOS), `warp` (macOS and Windows) and `pwsh`
+  (Windows), defined without configuration. A table of the same name
+  replaces a preset whole.
+- `wt create --in <launcher>` and `wt resume --in <launcher>` open the
+  session in another terminal, which prints the brief, runs the agent and
+  then the user's shell; the current shell stays where it is.
+  `--editor=<launcher>` opens the worktree's folder in an editor. Every launch is checked before
+  anything is created or run, `--dry-run` prints `would launch <title> in
+  <launcher>`, and completions offer the defined launchers.
+- `wt session run <target> [--agent[=<name>]] [--fresh] [--no-agent]` runs a
+  session in the current terminal: its brief, its agent in the foreground,
+  and then the user's shell when stdin and stdout are a terminal. It is
+  what a terminal opened by `--in` runs.
 
 ### Changed
 

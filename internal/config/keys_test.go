@@ -47,13 +47,21 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 			t.Errorf("%s: its own default validates to %#v, %v", tc.name, v, err)
 		}
 	}
-	if len(reg) != 22 || len(reg.Names()) != 19 {
-		t.Errorf("registry has %d keys, %d of them not fields; want 22 and 19", len(reg), len(reg.Names()))
+	if len(reg) != 25 || len(reg.Names()) != 19 {
+		t.Errorf("registry has %d keys, %d of them not fields; want 25 and 19", len(reg), len(reg.Names()))
 	}
 	for _, f := range []string{"command", "resume", "env"} {
 		if _, ok := reg.Field("agents", f); !ok {
 			t.Errorf("field agents.%s is not registered", f)
 		}
+	}
+	for _, f := range []string{"preset", "command", "plugin"} {
+		if _, ok := reg.Field("launchers", f); !ok {
+			t.Errorf("field launchers.%s is not registered", f)
+		}
+	}
+	if got := reg.NamedTables(); !reflect.DeepEqual(got, []string{"agents", "launchers"}) {
+		t.Errorf("named tables %v", got)
 	}
 	for _, k := range reg {
 		if got, want := k.NoEnv, strings.HasPrefix(k.Name, "hooks.") || k.Table != ""; got != want {

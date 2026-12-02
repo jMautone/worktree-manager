@@ -128,6 +128,16 @@ func Resolve(reg Registry, layers ...Layer) (*Config, error) {
 			for _, e := range entries {
 				if _, seen := entryOrigin[e]; !seen {
 					entryOrigin[e] = layer.Origin
+					continue
+				}
+				// An entry of a table with Whole replaces the one below.
+				if table, _, _ := strings.Cut(e, "."); reg.rule(table) != nil && reg.rule(table).Whole {
+					for key := range fields {
+						if strings.HasPrefix(key, e+".") {
+							delete(fields, key)
+						}
+					}
+					entryOrigin[e] = layer.Origin
 				}
 			}
 			layer.Values = flat
@@ -194,6 +204,9 @@ func Resolve(reg Registry, layers ...Layer) (*Config, error) {
 	if err := cfg.completeEntries(reg, fields, entryOrigin); err != nil {
 		return nil, err
 	}
+	if err := cfg.checkEntries(reg, entryOrigin); err != nil {
+		return nil, err
+	}
 	for _, k := range reg {
 		if k.Check == nil || k.Table != "" {
 			continue
@@ -235,6 +248,32 @@ func (c *Config) completeEntries(reg Registry, fields map[string]Value, entryOri
 					v = Value{Key: key, Value: k.Default, Source: SourceDefault}
 				}
 				c.Values = append(c.Values, v)
+			}
+		}
+	}
+	return nil
+}
+
+// checkEntries runs the Check of each named table's rule on each of its
+// entries, in table and entry order.
+func (c *Config) checkEntries(reg Registry, entryOrigin map[string]string) error {
+	for _, table := range reg.NamedTables() {
+		rule := reg.rule(table)
+		if rule == nil || rule.Check == nil {
+			continue
+		}
+		for _, entry := range c.entries[table] {
+			fields := map[string]any{}
+			for _, k := range reg.fields(table) {
+				v, _ := c.Get(table + "." + entry + "." + k.Name)
+				fields[k.Name] = v.Value
+			}
+			if err := rule.Check(fields); err != nil {
+				origin := entryOrigin[table+"."+entry]
+				if origin == "" {
+					origin = "the defaults"
+				}
+				return fmt.Errorf("invalid entry %q in %s: %v", table+"."+entry, origin, err)
 			}
 		}
 	}
