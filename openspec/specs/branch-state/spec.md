@@ -36,8 +36,11 @@ A record SHALL be a TOML document, encoded in UTF-8, with these keys:
 | `marker.source` | string | who set the marker: `user` when `wt mark` set it |
 | `marker.time` | offset date-time | when the marker was set, in UTC |
 | `vars.<key>` | string | the value of the variable `<key>` |
+| `agent` | string | the name of the session's agent (see the `sessions` capability) |
+| `created` | offset date-time | when `wt create` created the worktree, in UTC |
+| `last_used` | offset date-time | the worktree's last use (see the `sessions` capability, "Last use"), in UTC |
 
-The table `marker` SHALL be present only when the worktree has a marker, and the table `vars` only when it has at least one variable. When a command changes a record, every key and table of the record that this table does not name SHALL be kept with its value. When a change leaves the record without a marker and without variables, and the record has no other key than `schema`, the file SHALL be deleted, and its directory too when it is left empty.
+The table `marker` SHALL be present only when the worktree has a marker, the table `vars` only when it has at least one variable, and `agent`, `created` and `last_used` only when they are set. When a command changes a record, every key and table of the record that this table does not name SHALL be kept with its value. When a change leaves the record without a marker and without variables, and the record has no other key than `schema`, the file SHALL be deleted, and its directory too when it is left empty; a record that keeps `agent`, `created` or `last_used` is not empty.
 
 #### Scenario: Marker and a variable
 - **WHEN** the user runs `wt mark feat "🤖 refactor"` and then `wt var feat ticket=ABC-123`
@@ -51,8 +54,16 @@ The table `marker` SHALL be present only when the worktree has a marker, and the
 - **THEN** the record still has `profile` `work` and `agent_state.resume_ref` `x`
 
 #### Scenario: Empty record deleted
-- **WHEN** the worktree `feat` has the marker `review` and no variables, and the user runs `wt mark feat --clear`
+- **WHEN** the worktree `feat`, created with `git worktree add`, has the marker `review` and no variables, and the user runs `wt mark feat --clear`
 - **THEN** the directory `<git-common-dir>/wt/sessions/feat` no longer exists
+
+#### Scenario: Session keys keep the record
+- **WHEN** the user ran `wt create feat --agent=claude`, then `wt mark feat review` and `wt mark feat --clear`
+- **THEN** the record of `feat` still exists, with `agent` `claude` and without `marker`
+
+#### Scenario: Session keys
+- **WHEN** the user runs `wt create feat --agent=claude`
+- **THEN** the record of `feat` has `agent` `claude`, and `created` and `last_used` are date-times in UTC
 
 ### Requirement: Reading a record
 A record SHALL be unreadable when it is not valid TOML, when its `schema` is missing or is not `wt.session.v1`, or when a key of the format table has a value of another type. A command that reads the state of one worktree to show it or change it (`wt mark`, `wt var`) SHALL fail on an unreadable record with exit code 1 and a message naming the record's path and the reason, and SHALL NOT change the file. A command that reads the state of many worktrees (`wt list`) or uses it in hook templates SHALL treat an unreadable record as no marker and no variables, and SHALL write a warning to stderr naming the worktree and the record's path, without changing the exit code.
@@ -210,12 +221,17 @@ A variable's `<key>` SHALL start with a lowercase ASCII letter and contain only 
 - **AND** the worktree `feat` has no variable `a`
 
 ### Requirement: Archiving a record
-When a worktree stops existing through `wt` (see the `remove-worktree` and `create-worktree` capabilities), its record SHALL be archived: the directory `<git-common-dir>/wt/sessions/<id>` SHALL be moved to `<git-common-dir>/wt/archive/<id>-<time>`, where `<time>` is the current time in UTC written `YYYYMMDDTHHMMSSZ`, followed by `-2`, `-3`, and so on, when that directory already exists. An archived record SHALL no longer be the state of any worktree. A worktree without a record SHALL have nothing to archive. A failure to archive SHALL write a warning to stderr naming the record and SHALL NOT change the exit code of the command.
+When a worktree stops existing through `wt` (see the `remove-worktree` and `create-worktree` capabilities), its record SHALL be archived, unless `session.archive` is false (see the `config-layers` capability): the directory `<git-common-dir>/wt/sessions/<id>` SHALL be moved to `<git-common-dir>/wt/archive/<id>-<time>`, where `<time>` is the current time in UTC written `YYYYMMDDTHHMMSSZ`, followed by `-2`, `-3`, and so on, when that directory already exists. An archived record SHALL no longer be the state of any worktree. When `session.archive` is false, the directory `<git-common-dir>/wt/sessions/<id>` SHALL be deleted instead, with everything in it, and nothing SHALL be written under `<git-common-dir>/wt/archive/`. A worktree without a record SHALL have nothing to archive or delete. A failure to archive or to delete SHALL write a warning to stderr naming the record and SHALL NOT change the exit code of the command.
 
 #### Scenario: Archive of a removed worktree
 - **WHEN** the worktree `feat` has the marker `review` and the user runs `wt remove feat`
 - **THEN** `<git-common-dir>/wt/sessions/feat` no longer exists
 - **AND** `<git-common-dir>/wt/archive/` has one directory whose name starts with `feat-`, holding a `session.toml` with `marker.text` `review`
+
+#### Scenario: Delete instead of archiving
+- **WHEN** the user file contains `[session]` with `archive = false`, the worktree `feat` has the marker `review`, and the user runs `wt remove feat`
+- **THEN** `<git-common-dir>/wt/sessions/feat` no longer exists
+- **AND** `<git-common-dir>/wt/archive/` has no directory whose name starts with `feat-`
 
 ### Requirement: JSON output of mark and var
 With `--json`, `wt mark` SHALL print, instead of its text, `{"schema":"wt.mark.v1","name":...,"path":...,"marker":...}`, where `name` is the worktree's `NAME`, `path` its absolute path in the operating system's native form, and `marker` the worktree's marker once the command is done: null when it has none, otherwise an object with `text`, `source` and `time` (RFC 3339, in UTC). `wt var` SHALL print `{"schema":"wt.var.v1","name":...,"path":...,"vars":{...}}`, where `vars` holds every variable of the worktree once the command is done, as strings, and is an empty object when it has none; reading a single variable that is not set SHALL fail as without `--json`, printing nothing to stdout.

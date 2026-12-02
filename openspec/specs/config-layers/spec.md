@@ -32,6 +32,7 @@ Defines where `wt` reads its configuration from on each operating system, how va
 | `agents.<name>.command` | list of arguments (see the `agents` capability) | the preset's, for a preset (see "Named tables") | no |
 | `agents.<name>.resume` | list of arguments | the preset's, for a preset; otherwise `[]` | no |
 | `agents.<name>.env` | table of strings (see "Table values") | `{}` | no |
+| `session.archive` | boolean: whether a session's record is archived, rather than deleted, when its worktree stops existing (see the `branch-state` capability, "Archiving a record") | `true` | no |
 
 Keys added by later changes SHALL declare the same four properties. The keys `agents.<name>.<field>` exist for each agent `<name>` that a preset or the user file defines (see "Named tables"). A key whose name contains a `.` SHALL be written in a configuration file as a key of the TOML table named by the part before the `.`: `hooks.post-create` is the key `post-create` of the table `[hooks]`. In a configuration file, a value SHALL have the TOML type of its key: a boolean key takes `true` or `false`, not a string; a list key takes an array of strings, not a single string; an integer key takes an integer, not a string or a float.
 
@@ -69,6 +70,16 @@ Keys added by later changes SHALL declare the same four properties. The keys `ag
 - **WHEN** the user file contains the table `[hooks]` with `post-create = ["npm ci"]`
 - **THEN** `wt config get hooks.post-create` prints `npm ci`
 - **AND** `wt config list` shows `hooks.post-create` with source `user`
+
+#### Scenario: Session archive
+- **WHEN** the user file contains the table `[session]` with `archive = false`
+- **THEN** `wt config get session.archive` prints `false`
+- **AND** `wt config list` shows `session.archive` with source `user`
+
+#### Scenario: Repository sets session.archive
+- **WHEN** `.wt.toml` at the worktree root contains the table `[session]` with `archive = false`
+- **THEN** stderr contains a warning naming `session.archive` and `.wt.toml`
+- **AND** `wt config get session.archive` prints `true`
 
 ### Requirement: User configuration file location
 The user configuration file SHALL be:
@@ -123,7 +134,7 @@ When the working directory is inside a worktree, the file `.wt.toml` at the root
 - **THEN** stdout is `trunk`
 
 ### Requirement: Layer precedence
-The effective value of each key SHALL come from the highest-precedence layer that sets it, in this order from lowest to highest: default, user file, repository file, environment. The environment variable for a key SHALL be `WT_` followed by the key in upper case (for example `WT_DEFAULT_BASE`), except for the keys `hooks.<event>` and the keys of a named table (see "Named tables"), which SHALL have no environment variable. An environment variable set to the empty string SHALL be treated as unset. `WT_*` variables that do not correspond to a key SHALL be ignored.
+The effective value of each key SHALL come from the highest-precedence layer that sets it, in this order from lowest to highest: default, user file, repository file, environment. The environment variable for a key SHALL be `WT_` followed by the key in upper case, with each `.` replaced by `_` (for example `WT_DEFAULT_BASE`, and `WT_SESSION_ARCHIVE` for `session.archive`), except for the keys `hooks.<event>` and the keys of a named table (see "Named tables"), which SHALL have no environment variable. An environment variable set to the empty string SHALL be treated as unset. `WT_*` variables that do not correspond to a key SHALL be ignored.
 
 #### Scenario: Environment beats files
 - **WHEN** the user file sets `default_base = "origin/main"`, `.wt.toml` sets `default_base = "origin/develop"`, and `WT_DEFAULT_BASE=origin/release`
@@ -145,6 +156,11 @@ The effective value of each key SHALL come from the highest-precedence layer tha
 #### Scenario: No environment variable for an agent
 - **WHEN** no configuration file defines agents and `WT_AGENTS_CLAUDE_COMMAND` is set to `x`
 - **THEN** `wt config get agents.claude.command` prints `claude`
+
+#### Scenario: Key of a table from the environment
+- **WHEN** the user file contains `[session]` with `archive = false` and `WT_SESSION_ARCHIVE=true` is set
+- **THEN** `wt config get session.archive` prints `true`
+- **AND** `wt config list` shows `session.archive` with source `env`
 
 ### Requirement: Invalid configuration
 A configuration file that is not valid TOML SHALL fail every command that reads configuration with exit code 1 and a message naming the file and the line of the error. A known key whose value has the wrong type or violates its constraint SHALL fail with exit code 1 and a message naming the key and the file (or the environment variable) that set it. An unknown key in the user file SHALL produce a warning naming the key and SHALL NOT fail the command.
