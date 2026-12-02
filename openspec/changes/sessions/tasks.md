@@ -19,9 +19,9 @@ Los tests de `internal/session` y de las funciones puras de `internal/cli` (brie
 
 ## 4. El brief y `wt session show`
 
-- [ ] 4.1 Implementar `Brief`, `briefOf` y `Render` según D6. Verificar con tests de tabla sin git: el escenario "Brief of a session", "Clean worktree without agent", `(detached)`, upstream `gone`, worktree de otro repo con título `repo:NAME`, y las líneas extra con `full` (`vars` ordenadas, `created`, `last used`, `record`).
-- [ ] 4.2 Sumar `sessionFields` a `wt list --json` según D8. Verificar con tests in-process de "Session fields as JSON", con y sin `--all-repos`, y que un registro ilegible deja los tres en `null` con el warning de siempre.
-- [ ] 4.3 Implementar `wt session` y `wt session show [--json]` según D7. Verificar con tests in-process de "Showing a session" ("Show a session", "Missing target"), "Worktree created before sessions", "Session as JSON", un registro ilegible (exit 1), un worktree con el directorio borrado, `wt session` sin subcomando (help, exit 0) y un subcomando desconocido (exit 2).
+- [x] 4.1 Implementar `Brief`, `briefOf` y `Render` según D6. Verificar con tests de tabla sin git: el escenario "Brief of a session", "Clean worktree without agent", `(detached)`, upstream `gone`, worktree de otro repo con título `repo:NAME`, y las líneas extra con `full` (`vars` ordenadas, `created`, `last used`, `record`).
+- [x] 4.2 Sumar `sessionFields` a `wt list --json` según D8. Verificar con tests in-process de "Session fields as JSON", con y sin `--all-repos`, y que un registro ilegible deja los tres en `null` con el warning de siempre.
+- [x] 4.3 Implementar `wt session` y `wt session show [--json]` según D7. Verificar con tests in-process de "Showing a session" ("Show a session", "Missing target"), "Worktree created before sessions", "Session as JSON", un registro ilegible (exit 1), un worktree con el directorio borrado, `wt session` sin subcomando (help, exit 0) y un subcomando desconocido (exit 2).
 
 ## 5. `wt resume`
 

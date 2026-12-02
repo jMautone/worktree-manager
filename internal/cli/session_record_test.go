@@ -203,3 +203,63 @@ func TestCdPickerRecordsTheUse(t *testing.T) {
 		t.Errorf("last_used = %v", got)
 	}
 }
+
+// element is the element of the worktree name in a wt.list.v1 document.
+func element(t *testing.T, stdout, name string) map[string]any {
+	t.Helper()
+	for _, w := range decodeOne(t, stdout)["worktrees"].([]any) {
+		if m := w.(map[string]any); m["name"] == name {
+			return m
+		}
+	}
+	t.Fatalf("no element %s in %s", name, stdout)
+	return nil
+}
+
+// --- list-worktrees: JSON state ---
+
+func TestListSessionFields(t *testing.T) {
+	t.Run("session fields as JSON", func(t *testing.T) {
+		h := newHarness(t)
+		repo, _ := cloneRepo(h)
+		h.quietClaude("fetch_before_create = false")
+		h.now = time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
+		h.run("create", "feat", "--agent=claude", "--no-cd").mustCode(t, 0)
+		h.sb.AddWorktree(repo, h.sb.Path("old"), "old")
+		r := h.run("list", "--json")
+		r.mustCode(t, 0)
+		feat := element(t, r.stdout, "feat")
+		if feat["agent"] != "claude" || feat["last_used"] != "2026-12-02T15:00:00Z" || feat["created"] != "2026-12-02T15:00:00Z" {
+			t.Errorf("feat = %v", feat)
+		}
+		old := element(t, r.stdout, "old")
+		for _, k := range []string{"agent", "created", "last_used"} {
+			if v, ok := old[k]; !ok || v != nil {
+				t.Errorf("old: %s = %v (present %v)", k, v, ok)
+			}
+		}
+	})
+	t.Run("every repository", func(t *testing.T) {
+		h := newHarness(t)
+		crossWorkspace(h)
+		h.activate()
+		h.now = time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
+		h.run("cd", "api:feat").mustCode(t, 0)
+		r := h.run("list", "--all-repos", "--json")
+		r.mustCode(t, 0)
+		if feat := element(t, r.stdout, "feat"); feat["last_used"] != "2026-12-02T15:00:00Z" || feat["agent"] != nil {
+			t.Errorf("feat = %v", feat)
+		}
+	})
+	t.Run("unreadable record", func(t *testing.T) {
+		h := newHarness(t)
+		repo, _ := markRepo(h)
+		h.sb.WriteFile(recordPath(repo, "feat"), "not = [toml")
+		r := h.run("list", "--json")
+		r.mustCode(t, 0)
+		feat := element(t, r.stdout, "feat")
+		if feat["agent"] != nil || feat["last_used"] != nil || feat["vars"] != nil {
+			t.Errorf("feat = %v", feat)
+		}
+	})
+}
