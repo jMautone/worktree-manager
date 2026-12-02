@@ -42,8 +42,8 @@ Las decisiones puras (`launch.Select`, `Plan`, `Preflight`, `SessionArgv`, el do
 
 - [x] 7.1 Escribir el help según D11: `wt create --help`, `wt resume --help`, `wt session --help`, `wt session run --help` y `[launchers.<name>]` en `wt config --help`. Verificar con el test de help existente y un test que `wt session run --help` menciona `--fresh`, `--no-agent` y la shell del final, y que `wt create --help` menciona `--in` y `--editor=<launcher>`.
 - [x] 7.2 Actualizar `README.md` y `docs/design/product.md` según D11: §4 (sin `--detach`; `wt resume` y `wt session run` con sus flags) y la fila de `launchers` en "M5, desglosado en changes" (las diferencias de `proposal.md`). Verificar con `grep -n "detach\|--in \|--editor\|session run" README.md docs/design/product.md`.
-- [ ] 7.3 Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows`), `go test -race ./...`, `openspec validate --all --strict` (CLI 1.13.0) y la cross-compilación de los 5 targets de `.goreleaser.yaml`. Verificar que gofmt no imprime nada y que no hay fallos.
-- [ ] 7.4 Integrar el change:
+- [x] 7.3 Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows`), `go test -race ./...`, `openspec validate --all --strict` (CLI 1.13.0) y la cross-compilación de los 5 targets de `.goreleaser.yaml`. Verificar que gofmt no imprime nada y que no hay fallos.
+- [x] 7.4 Integrar el change:
   - Sumar en `## [Unreleased]` de `CHANGELOG.md`, en *Added*: launchers (`[launchers.<name>]` con `preset`, `command` y `plugin`, los presets `terminal`, `warp` y `pwsh`, y el protocolo `wt.launch.v1`), `--in` y `--editor` en `wt create` y `wt resume`, y `wt session run`.
   - Usar el PR de la propuesta hacia `m5/sessions`, titulado `feat(launchers): open a session in another terminal with --in`.
 
