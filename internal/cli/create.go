@@ -61,6 +61,20 @@ in this terminal, and wt exits with its exit code. --agent alone, or -a, runs th
 default agent, the one the key agent names. The name goes attached to the
 flag: in "wt create feat --agent codex", codex is a second argument.
 
+--in <launcher> opens the new worktree in another terminal instead, which
+runs its session there: "wt session run", with the agent of --agent, if
+any, and then your shell. Your shell stays where it is, and wt exits once
+the terminal is launched. --editor=<launcher> also opens the worktree's
+folder in an editor, before --in or before -x and the agent. wt defines the
+terminals terminal (macOS), warp (macOS, Windows) and pwsh (Windows); an
+editor is yours to define, as in
+
+  [launchers.code]
+  command = ["code", "{path}"]
+
+and is named attached to the flag: --editor=code. See "wt config --help"
+for [launchers.<name>].
+
 The new worktree is a session: wt create writes its record, under the
 repository's .git/wt/sessions, with when it was created and, with
 --agent, the agent that "wt resume" resumes (see "wt resume --help").

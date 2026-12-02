@@ -71,6 +71,32 @@ letter. wt defines claude, codex, copilot, gemini and opencode as presets:
 a table [agents.claude] replaces only the fields it sets. A repository's
 .wt.toml may set neither agent nor agents.
 
+Launchers are where "--in" and "--editor" open a worktree. Each is a
+table [launchers.<name>] of the user file, with exactly one of:
+
+  [launchers.code]
+  command = ["code", "{path}"]       # a program, started and not waited for
+
+  [launchers.kitty]
+  command = ["kitty", "--directory", "{path}", "--title", "{title}", "{argv}"]
+
+  [launchers.tmux]
+  plugin = "tmux"                     # runs wt-launch-tmux from PATH
+
+  [launchers.mine]
+  preset = "warp"                     # a preset of wt
+
+Each element of command is one argument, and a template with the variables
+of the hooks of cd and {title}, <repo>:<name>. An element that is only
+{argv} becomes the session's argv, one argument per word: a launcher whose
+command has it is a terminal, for --in, and one without it an editor, for
+--editor. A command's output goes to the repository's
+.git/wt/logs/<name>/launch.log. A plugin is a terminal and an editor: it
+gets a wt.launch.v1 JSON document on its standard input, and wt waits for
+it. wt defines the presets terminal (macOS), warp (macOS, Windows) and
+pwsh (Windows), which are terminals; a table of the same name replaces a
+preset whole. A repository's .wt.toml may not define launchers.
+
 When "wt remove", "wt merge" or "wt prune" end a worktree, its session
 record ("wt mark", "wt var", its agent and times) moves to the repository's
 .git/wt/archive. To delete it instead, set in the user file:

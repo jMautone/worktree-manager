@@ -345,3 +345,22 @@ func TestCreateLaunchCompletions(t *testing.T) {
 		t.Errorf("--editor=: offered %q", got)
 	}
 }
+
+// The help of the launchers: create, resume, session run and config.
+func TestLaunchersHelp(t *testing.T) {
+	h := newHarness(t)
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"create", "-h"}, []string{"--in launcher", "--editor=<launcher>", "[launchers.code]", "wt session run", "terminal (macOS)"}},
+		{[]string{"resume", "-h"}, []string{"--in launcher", "--editor=<launcher>", "wt session run"}},
+		{[]string{"session", "-h"}, []string{"run ", "wt session run"}},
+		{[]string{"session", "run", "-h"}, []string{"--fresh", "--no-agent", "session run @", "your shell", "$SHELL -l", "pwsh -NoLogo"}},
+		{[]string{"config", "-h"}, []string{"[launchers.<name>]", "{argv}", "wt-launch-tmux", "wt.launch.v1", "launch.log", "pwsh (Windows)", "may not define launchers"}},
+	} {
+		r := h.run(tc.args...)
+		r.mustCode(t, 0)
+		mustContain(t, strings.Join(tc.args, " "), r.stdout, tc.want...)
+	}
+}

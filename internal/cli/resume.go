@@ -42,6 +42,13 @@ default agent (the agent key) or --agent=<name>, and records it. --no-agent
 runs none. The agent runs as with "wt create --agent": see "wt config
 --help" for [agents.<name>].
 
+--in <launcher> resumes the session in another terminal instead: wt runs
+the pre-cd hook and records the use, and the new terminal runs
+"wt session run" with the session's agent, then your shell. Your shell
+stays where it is. --editor=<launcher> also opens the worktree's folder in
+an editor, after the brief and before the agent. See "wt create --help"
+and "wt config --help" for launchers.
+
 Without <target>, in a terminal, wt resume opens the picker of "wt cd",
 with the sessions used most recently first; --all-repos lists those of
 every repository under the roots. Esc leaves the shell where it is, with
@@ -49,8 +56,8 @@ exit code 130.
 
 With --json, which needs --no-agent, wt resume prints the wt.session.v1
 document of "wt session show --json" instead of the brief. A binary cannot
-change the working directory of its shell, so wt resume only works through
-the wt shell function; see "wt shell init --help".`
+change the working directory of its shell, so wt resume, except with --in,
+only works through the wt shell function; see "wt shell init --help".`
 
 type resumeFlags struct {
 	agent    string // agentDefault for --agent without a name
