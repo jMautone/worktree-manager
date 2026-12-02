@@ -516,7 +516,7 @@ func (a *app) create(ctx context.Context, plan worktree.CreatePlan, dir string) 
 		}
 		return gitError(err)
 	}
-	a.archiveLeftover(ctx, dir, plan.Path, plan.DiscardRecord)
+	a.writeBorn(a.archiveLeftover(ctx, dir, plan.Path, plan.DiscardRecord), plan.Name, plan.Agent)
 
 	if err := a.runBlocking(plan.PostHook); err != nil {
 		// The worktree is there, ready or not: the shell moves into it as

@@ -157,10 +157,47 @@ func (a *app) archiveOrphans(ctx context.Context, gitDir string, discard bool) {
 
 // archiveLeftover archives a record found for the id git just gave the
 // worktree created at path: one left by an earlier worktree with the same
-// id, removed without wt. The new worktree starts without state.
-func (a *app) archiveLeftover(ctx context.Context, gitDir, path string, discard bool) {
+// id, removed without wt. The new worktree starts without state. It
+// returns where the new worktree's record lives, for writeBorn.
+func (a *app) archiveLeftover(ctx context.Context, gitDir, path string, discard bool) pendingArchive {
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		path = real
 	}
-	a.archive(a.recordOf(ctx, gitDir, worktree.Worktree{Name: filepath.Base(path), Path: path}, discard))
+	p := a.recordOf(ctx, gitDir, worktree.Worktree{Name: filepath.Base(path), Path: path}, discard)
+	a.archive(p)
+	return p
+}
+
+// writeBorn writes the record of the worktree wt create just created, as
+// archiveLeftover found it, with agent ("" for none). A failure warns: the
+// worktree is there.
+func (a *app) writeBorn(p pendingArchive, name, agent string) {
+	if p.w.ID == "" {
+		return
+	}
+	now := a.now()
+	if _, err := p.store.Update(p.w.ID, func(s session.State) (session.State, error) {
+		return session.Born(s, now, agent), nil
+	}); err != nil {
+		a.warn(fmt.Sprintf("cannot record the session of worktree %s: %s", name, err))
+	}
+}
+
+// touch sets the last use of w, of the repository whose common git
+// directory st reads, and with setAgent its agent too. A failure warns:
+// using a worktree never fails because its record cannot be written.
+func (a *app) touch(st session.Store, w worktree.Worktree, setAgent bool, agent string) {
+	if w.ID == "" {
+		return
+	}
+	now := a.now()
+	if _, err := st.Update(w.ID, func(s session.State) (session.State, error) {
+		s = session.Touch(s, now)
+		if setAgent {
+			s.Agent = agent
+		}
+		return s, nil
+	}); err != nil {
+		a.warn(fmt.Sprintf("cannot record the use of worktree %s: %s", w.Name, err))
+	}
 }
