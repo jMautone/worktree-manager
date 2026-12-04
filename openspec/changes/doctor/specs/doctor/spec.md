@@ -237,12 +237,12 @@ A profile's check SHALL be an `error`, with one problem per field named in the m
 - **THEN** the section `profiles` has a line with `error`, `p` and `profiles.p.terminal`
 
 #### Scenario: Profile of another machine (macOS)
-- **WHEN** on macOS the user file contains `[profiles.work]` with `terminal = "pwsh"`, `default_profile` is empty, and the user runs `wt doctor`
+- **WHEN** on macOS the user file contains `[launchers.win]` with `preset = "pwsh"` and `[profiles.work]` with `terminal = "win"`, `default_profile` is empty, and the user runs `wt doctor`
 - **THEN** the section `profiles` has a line with `warning`, `work` and `pwsh`
 - **AND** the exit code is 0
 
 #### Scenario: Default profile of another machine (macOS)
-- **WHEN** on macOS the user file contains `[profiles.work]` with `terminal = "pwsh"` and `default_profile = "work"`, and the user runs `wt doctor`
+- **WHEN** on macOS the user file contains `[launchers.win]` with `preset = "pwsh"`, `[profiles.work]` with `terminal = "win"` and `default_profile = "work"`, and the user runs `wt doctor`
 - **THEN** the section `profiles` has a line with `error` and `work`
 - **AND** the exit code is 1
 
