@@ -136,14 +136,15 @@ func (p *hookPlanner) configured(events ...hook.Event) bool {
 }
 
 // commands are the command templates of event e: the user's, then the
-// repository's.
+// repository's, then those of the session's profile.
 func (p *hookPlanner) commands(e hook.Event) []string {
 	user := configList(p.cfg, e.Key())
 	repo := p.cfg.RepoHooks[e.Key()]
-	if len(repo) == 0 {
+	prof := p.cfg.ProfileHooks[e.Key()]
+	if len(repo) == 0 && len(prof) == 0 {
 		return user
 	}
-	return append(slices.Clone(user), repo...)
+	return slices.Concat(user, repo, prof)
 }
 
 // check fails with exit 8 when a command of the repository's hooks of any

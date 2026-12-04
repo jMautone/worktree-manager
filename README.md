@@ -62,6 +62,10 @@ That is the workflow `wt` is built for.
   worktree, prints what state it was left in (changes, base, last commit,
   marker) and resumes its agent's conversation. `wt resume` alone picks among
   the sessions you used most recently.
+- 🎛️ **Profiles.** `wt create fix-login --profile bugfix` opens the session
+  in the terminal, editor and agent the profile names, and `wt resume`
+  opens it there again. Without a flag or a profile, nothing opens outside
+  your terminal.
 - 🪝 **Hooks.** Copy `.env`, install dependencies or tear down a database
   around `create`, `cd` and `remove`. Slow cleanup runs in the background,
   with a log.
@@ -169,7 +173,7 @@ wt resume feat --editor=code              # resume here, and open VS Code too
 wt ships the terminals `terminal` (macOS), `warp` (macOS, Windows) and
 `pwsh` (Windows). Anything else is a line of your config: a program with
 `{argv}` where the session's command goes, or a `wt-launch-<x>` plugin that
-reads a JSON document. Nothing opens without the flag.
+reads a JSON document. Nothing opens without the flag or a profile.
 
 ```toml
 [launchers.code]
@@ -179,14 +183,42 @@ command = ["code", "{path}"]
 command = ["kitty", "--directory", "{path}", "--title", "{title}", "{argv}"]
 ```
 
+### Profiles
+
+A profile names an agent, a terminal and an editor for a kind of work, so
+one flag opens all three. The session remembers it, and `wt resume` opens
+it the same way:
+
+```toml
+[profiles.bugfix]
+agent    = "claude"
+terminal = "warp"
+editor   = "code"
+
+[profiles.bugfix.hooks]
+post-create = ["npm ci"]           # runs after your hooks and the repository's
+```
+
+```sh
+wt create fix-login --profile bugfix   # Warp with Claude Code, and VS Code
+wt resume fix-login                    # the same, again
+wt resume fix-login --no-launch        # here, in this terminal
+```
+
+`default_profile = "<name>"` applies a profile to every session that does
+not record one, including worktrees created before profiles. `-x`,
+`--agent=<name>`, `--no-agent`, `--in` and `--editor` replace what the
+profile says for one run, and `wt config list --profile bugfix` shows the
+values a session of that profile gets.
+
 ### Commands
 
 | Command | What it does |
 |---|---|
-| `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>\|--agent[=<name>]] [--in <launcher>] [--editor=<launcher>]` | Create a worktree on a new branch and move into it; optionally start an agent there, or in another terminal |
+| `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>\|--agent[=<name>]\|--no-agent] [--in <launcher>] [--editor=<launcher>] [--profile <name>] [--no-launch]` | Create a worktree on a new branch and move into it; optionally start an agent there, or in another terminal |
 | `wt cd [<name>\|<repo>\|<repo>:<name>\|-\|^\|@] [--all-repos]` | Move the shell to a worktree or a repository; without a target, pick one |
-| `wt resume [<target>] [--agent[=<name>]] [--fresh] [--no-agent] [--in <launcher>] [--editor=<launcher>]` | Move the shell to a session, print its brief and resume its agent; without a target, pick one |
-| `wt session show <target> [--json]` | Print a session's record: its agent, last use, variables and state |
+| `wt resume [<target>] [--agent[=<name>]] [--fresh] [--no-agent] [--in <launcher>] [--editor=<launcher>] [--profile <name>] [--no-launch]` | Move the shell to a session, print its brief and resume its agent; without a target, pick one |
+| `wt session show <target> [--json]` | Print a session's record: its profile, its agent, last use, variables and state |
 | `wt session run <target> [--agent[=<name>]] [--fresh] [--no-agent]` | Run a session in this terminal: its brief, its agent and then your shell, as `--in` does |
 | `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
 | `wt repos` | List the repositories under your roots |
@@ -201,7 +233,7 @@ command = ["kitty", "--directory", "{path}", "--title", "{title}", "{argv}"]
 | `wt mark <target> [<text>] [--clear]` | Set, print or clear a worktree's marker, shown by `wt list` |
 | `wt var <target> [<key>[=<value>]...] [--unset <key>]` | List, print, set or unset a worktree's variables, for scripts and hooks |
 | `wt statusline [--format <template>] [--timeout <duration>]` | Print the current worktree's state in one line, for a prompt or a status line |
-| `wt config list\|get\|path` | Inspect the configuration and where each value comes from |
+| `wt config list\|get\|path [--profile <name>]` | Inspect the configuration and where each value comes from |
 
 Every command takes `--json`, `--dry-run`, `--no-color` and `-C <dir>`.
 `wt <command> --help` explains each one in detail.
@@ -273,7 +305,7 @@ session inside the worktree.
 
 `wt` works with no configuration. Values come from, lowest to highest
 precedence: defaults, your user file, the repository's `.wt.toml` (allowlisted
-keys only) and `WT_<KEY>` environment variables. `wt config path` shows where
+keys only), the session's profile and `WT_<KEY>` environment variables. `wt config path` shows where
 the files are, and `wt config list` shows every value and its source.
 
 ```toml
@@ -305,7 +337,8 @@ write a log. `--no-hooks` skips them for one run.
 
 An agent's `command` and `resume` are argument lists, one element per
 argument, so there is no quoting to get right; `env` adds variables to its
-environment. A repository's `.wt.toml` cannot define agents.
+environment. A repository's `.wt.toml` cannot define agents, launchers or
+profiles.
 
 A repository can share its hooks in a `[hooks]` table of its `.wt.toml`. They
 run after yours, and only once you approve them: `wt hook list` shows what

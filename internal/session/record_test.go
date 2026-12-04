@@ -169,7 +169,7 @@ func TestWithEmpty(t *testing.T) {
 
 func TestSessionKeys(t *testing.T) {
 	now := time.Date(2026, 12, 2, 15, 4, 5, 999, time.FixedZone("UYT", -3*3600))
-	s := session.Born(session.State{Vars: map[string]string{"a": "1"}}, now, "claude")
+	s := session.Born(session.State{Vars: map[string]string{"a": "1"}}, now, "claude", "")
 	want := now.UTC().Truncate(time.Second)
 	if s.Agent != "claude" || !s.Created.Equal(want) || !s.LastUsed.Equal(want) || s.Vars["a"] != "1" {
 		t.Fatalf("born: %+v", s)
@@ -217,10 +217,37 @@ func TestSessionKeysTypes(t *testing.T) {
 		{"created = \"ayer\"", "created"},
 		{"last_used = 3", "last_used"},
 		{"agent = 1", "agent"},
+		{"profile = 3", "profile"},
 	} {
 		_, _, err := session.Decode([]byte("schema = \"wt.session.v1\"\n" + tc.doc))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v", tc.doc, err)
 		}
+	}
+}
+
+func TestProfileKey(t *testing.T) {
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	s := session.Born(session.State{}, now, "", "bugfix")
+	r, _ := (session.Record{}).With(s)
+	out, err := r.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "profile = 'bugfix'") && !strings.Contains(string(out), `profile = "bugfix"`) {
+		t.Errorf("encoded:\n%s", out)
+	}
+	if strings.Contains(string(out), "agent") {
+		t.Errorf("encoded an empty agent:\n%s", out)
+	}
+	back, st, err := session.Decode(out)
+	if err != nil || st.Profile != "bugfix" {
+		t.Fatalf("round trip: %+v, %v", st, err)
+	}
+	st.Profile = ""
+	r2, _ := back.With(st)
+	out, _ = r2.Encode()
+	if strings.Contains(string(out), "profile") {
+		t.Errorf("an empty profile was written:\n%s", out)
 	}
 }

@@ -51,7 +51,21 @@ type Key struct {
 	// Rule, on a field of a named table, applies to the whole table: the
 	// first field that has one gives it.
 	Rule *TableRule
+	// Unknown, on a key whose value is a table, returns the keys of the
+	// value that the key does not know, sorted: Validate leaves them out,
+	// and Resolve warns about each as <key>.<name>. nil knows every key.
+	Unknown func(v any) []string
 }
+
+// SubKeyError is an invalid value of one key of a table value, such as the
+// event post-create of a profile's hooks: Resolve names the key as
+// <key>.<Key>.
+type SubKeyError struct {
+	Key string
+	Err error
+}
+
+func (e *SubKeyError) Error() string { return e.Err.Error() }
 
 // TableRule is what a named table asks of its entries beyond the rules of
 // each field.
@@ -246,6 +260,16 @@ func Keys(goos string) Registry {
 			Validate: validateString,
 			Check:    checkEntry("agents", "agent"),
 		},
+		{
+			Name: "default_profile",
+			Type: "string",
+			// No default profile: without one, wt opens nothing and runs
+			// no agent of its own accord.
+			Default:  "",
+			InRepo:   false,
+			Validate: validateString,
+			Check:    checkEntry("profiles", "profile"),
+		},
 	}
 	for _, e := range hook.Events {
 		reg = append(reg, Key{
@@ -322,8 +346,127 @@ func Keys(goos string) Registry {
 			Validate: validatePluginName,
 			NoEnv:    true,
 		},
+		// A profile names agents and launchers; whether they exist is
+		// checked when the profile is used, since a configuration shared
+		// between machines names launchers of another OS.
+		Key{
+			Table:    "profiles",
+			Name:     "agent",
+			Type:     "string",
+			Default:  "",
+			Validate: validateOptionalName,
+			NoEnv:    true,
+		},
+		Key{
+			Table:    "profiles",
+			Name:     "terminal",
+			Type:     "string",
+			Default:  "",
+			Validate: validateOptionalName,
+			NoEnv:    true,
+		},
+		Key{
+			Table:    "profiles",
+			Name:     "editor",
+			Type:     "string",
+			Default:  "",
+			Validate: validateOptionalName,
+			NoEnv:    true,
+		},
+		Key{
+			Table:    "profiles",
+			Name:     "hooks",
+			Type:     "hook table",
+			Default:  HookTable{},
+			Validate: validateHookTable,
+			Unknown:  unknownEvents,
+			NoEnv:    true,
+		},
 	)
 	return reg
+}
+
+// RootOnlyInProfile are the keys that exist only in a profile: at the root
+// of a file, their warning says where they belong.
+var RootOnlyInProfile = []string{"terminal", "editor"}
+
+// HookTable is the hooks of a profile: commands by event name, such as
+// post-create.
+type HookTable map[string][]string
+
+// Events are the events of t, in the order of hook.Events.
+func (t HookTable) Events() []hook.Event {
+	var events []hook.Event
+	for _, e := range hook.Events {
+		if _, ok := t[string(e)]; ok {
+			events = append(events, e)
+		}
+	}
+	return events
+}
+
+// validateOptionalName accepts "" or the name of an entry of a named table.
+func validateOptionalName(v any) (any, error) {
+	s, err := validateString(v)
+	if err != nil {
+		return nil, err
+	}
+	if n := s.(string); n != "" {
+		if err := ValidEntryName(n); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+// validateHookTable accepts a table of command lists by event, each
+// validated as the key hooks.<event>. Keys that are not events are left
+// out: unknownEvents names them. The value is a HookTable, never nil;
+// an event with an empty list is left out too.
+func validateHookTable(v any) (any, error) {
+	var raw map[string]any
+	switch v := v.(type) {
+	case HookTable:
+		raw = map[string]any{}
+		for k, c := range v {
+			raw[k] = c
+		}
+	case map[string]any:
+		raw = v
+	default:
+		return nil, fmt.Errorf("expected a table of command lists by event, got %s", describe(v))
+	}
+	out := HookTable{}
+	for _, e := range hook.Events {
+		c, ok := raw[string(e)]
+		if !ok {
+			continue
+		}
+		commands, err := validateCommands(e)(c)
+		if err != nil {
+			return nil, &SubKeyError{Key: string(e), Err: err}
+		}
+		if list := commands.([]string); len(list) > 0 {
+			out[string(e)] = list
+		}
+	}
+	return out, nil
+}
+
+// unknownEvents are the keys of a hook table that are not events, sorted.
+func unknownEvents(v any) []string {
+	t, ok := v.(map[string]any)
+	if !ok {
+		return nil
+	}
+	var names []string
+	for k := range t {
+		if !slices.Contains(hook.Events, hook.Event(k)) {
+			names = append(names, k)
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 // LauncherPresets are the presets of launchers, on every OS: a configuration
@@ -426,6 +569,9 @@ func checkEntry(table, what string) func(any, *Config) error {
 		name, _ := v.(string)
 		if name == "" || slices.Contains(cfg.Entries(table), name) {
 			return nil
+		}
+		if len(cfg.Entries(table)) == 0 {
+			return fmt.Errorf("no %s named %q; none is defined: write one as [%s.<name>]", what, name, table)
 		}
 		return fmt.Errorf("no %s named %q; defined: %s", what, name, strings.Join(cfg.Entries(table), ", "))
 	}

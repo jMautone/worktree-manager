@@ -16,6 +16,7 @@ import (
 	"github.com/jMautone/worktree-manager/internal/hook"
 	"github.com/jMautone/worktree-manager/internal/launch"
 	"github.com/jMautone/worktree-manager/internal/process"
+	"github.com/jMautone/worktree-manager/internal/profile"
 	"github.com/jMautone/worktree-manager/internal/session"
 	"github.com/jMautone/worktree-manager/internal/shell"
 	"github.com/jMautone/worktree-manager/internal/worktree"
@@ -31,15 +32,15 @@ wt resume does, in order:
   2. runs the pre-cd hook and moves the shell there, as "wt cd" does
   3. records the use of the session, which orders the picker
   4. prints the brief: path, branch, changes, base, upstream, last commit,
-     state, marker and agent (see "wt session show --help")
+     state, marker, profile and agent (see "wt session show --help")
   5. starts the post-cd hook, and runs the session's agent in the
      foreground: its resume command, or its command with --fresh or when
      it has no resume; wt exits with the agent's exit code
 
 The session's agent is the one "wt create --agent" or "wt resume --agent"
-recorded. A session without an agent runs none: --agent gives it one, the
-default agent (the agent key) or --agent=<name>, and records it. --no-agent
-runs none. The agent runs as with "wt create --agent": see "wt config
+recorded, else its profile's. A session without either runs none: --agent
+gives it one, the default agent (the agent key) or --agent=<name>, and
+records it. --no-agent runs none. The agent runs as with "wt create --agent": see "wt config
 --help" for [agents.<name>].
 
 --in <launcher> resumes the session in another terminal instead: wt runs
@@ -49,6 +50,15 @@ stays where it is. --editor=<launcher> also opens the worktree's folder in
 an editor, after the brief and before the agent. See "wt create --help"
 and "wt config --help" for launchers.
 
+The session's profile is the one "wt create --profile" or
+"wt resume --profile" recorded, else the one default_profile names. Its
+terminal and editor open as --in and --editor would, unless --in or
+--editor replaces them: the session resumes in the profile's terminal and
+your shell stays where it is. Its hooks run after the repository's.
+--profile <name> uses another profile and records it; --no-launch opens
+neither the terminal nor the editor. See "wt config --help" for
+[profiles.<name>].
+
 Without <target>, in a terminal, wt resume opens the picker of "wt cd",
 with the sessions used most recently first; --all-repos lists those of
 every repository under the roots. Esc leaves the shell where it is, with
@@ -56,8 +66,9 @@ exit code 130.
 
 With --json, which needs --no-agent, wt resume prints the wt.session.v1
 document of "wt session show --json" instead of the brief. A binary cannot
-change the working directory of its shell, so wt resume, except with --in,
-only works through the wt shell function; see "wt shell init --help".`
+change the working directory of its shell, so wt resume, except with --in
+or a profile's terminal, only works through the wt shell function; see
+"wt shell init --help".`
 
 type resumeFlags struct {
 	agent    string // agentDefault for --agent without a name
@@ -132,15 +143,37 @@ func (a *app) validateResume(cmd *cobra.Command, f resumeFlags, args []string) e
 	if err := f.launchFlags.validate(cmd); err != nil {
 		return err
 	}
-	// Another terminal moves no shell: it needs no function.
-	if f.in == "" && !shell.Active(a.env.Getenv) {
-		return &Error{
-			Code:  ExitError,
-			Msg:   "shell integration is not active",
-			Hints: []string{"load it with the line for your shell from 'wt shell init --help'"},
-		}
+	// Another terminal moves no shell: it needs no function. When only a
+	// profile's terminal could open one, resume checks once it knows the
+	// session's profile.
+	if f.in == "" && !shell.Active(a.env.Getenv) && (f.noLaunch || !a.profileTerminals()) {
+		return shellInactiveError()
 	}
 	return nil
+}
+
+func shellInactiveError() error {
+	return &Error{
+		Code:  ExitError,
+		Msg:   "shell integration is not active",
+		Hints: []string{"load it with the line for your shell from 'wt shell init --help'"},
+	}
+}
+
+// profileTerminals reports whether a profile of the user's configuration
+// declares a terminal. A configuration that cannot be read declares none:
+// its error comes later.
+func (a *app) profileTerminals() bool {
+	cfg, err := a.loadConfigQuiet("")
+	if err != nil {
+		return false
+	}
+	for _, p := range profile.FromConfig(cfg) {
+		if p.Terminal != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
@@ -196,13 +229,33 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 	if err != nil {
 		return err
 	}
+	// The session's profile: --profile's, which is recorded, or its own.
+	var prof *profile.Profile
+	if f.profile != "" {
+		if prof, err = a.selectProfile(t.cfg, f.profile); err != nil {
+			return err
+		}
+		if t.cfg, err = withProfile(t.cfg, prof); err != nil {
+			return err
+		}
+		v.record.Profile = f.profile
+	} else if t.cfg, prof, err = a.applySessionProfile(t.cfg, v.profiles, v.record.Profile, v.w.Name); err != nil {
+		return err
+	}
+	t.profiled = true
+	profAgent := ""
+	if !f.noAgent && f.agent == "" && v.record.Agent == "" {
+		if profAgent, err = a.profileAgent(t.cfg, prof); err != nil {
+			return err
+		}
+	}
 	plan, err := agent.PlanResume(agent.ResumeFlags{
 		Name:    strings.TrimPrefix(f.agent, agentDefault),
 		Agent:   f.agent != "",
 		Bare:    f.agent == agentDefault,
 		Fresh:   f.fresh,
 		NoAgent: f.noAgent,
-	}, v.record.Agent, agent.FromConfig(t.cfg), configString(t.cfg, "agent"))
+	}, v.record.Agent, profAgent, agent.FromConfig(t.cfg), configString(t.cfg, "agent"))
 	if err != nil {
 		return resumeAgentError(err, v)
 	}
@@ -216,9 +269,13 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 	}
 
 	// The launchers of --editor and --in, checked before any hook.
-	launches, err := selectLaunches(t.cfg, f.launchFlags)
+	launches, err := selectLaunches(t.cfg, prof, f.launchFlags, false)
 	if err != nil {
 		return err
+	}
+	elsewhere := terminal(launches) // the session runs in another terminal
+	if !elsewhere && !shell.Active(a.env.Getenv) {
+		return shellInactiveError()
 	}
 	ag := launch.Agent{}
 	if plan.Agent != nil {
@@ -227,7 +284,6 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 	if err := a.planLaunches(ctx, launches, agentValues(v, a.env.GOOS), v.w.Path, v.w.Path, ag); err != nil {
 		return err
 	}
-	elsewhere := f.in != "" // the session runs in another terminal
 
 	t, pre, post, err := a.prepareCD(ctx, t, f.noHooks)
 	if err != nil {
@@ -260,7 +316,7 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.touch(v.store, v.w, plan.Record, recordedAgent(plan))
+	a.touch(v.store, v.w, recordChange{agent: recordedAgent(plan), profile: f.profile})
 	v.record = session.Touch(v.record, a.now())
 	if plan.Record {
 		v.record.Agent = plan.Agent.Name

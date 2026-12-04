@@ -43,11 +43,12 @@ The brief has a line per field, each with the notation of "wt list":
   commit     the AGE of the last commit and its subject
   state      the STATE column
   marker     the marker of "wt mark"
-  agent      the session's agent, or none
+  profile    the session's profile: recorded, else default_profile
+  agent      the session's agent: recorded, else its profile's, or none
 
 A field without a value is left out, except agent. With --json, print the
 wt.session.v1 document instead: repo, repo_path, name, path, branch, main,
-record, agent, created, last_used, marker, vars, and the state fields of
+record, agent, profile, created, last_used, marker, vars, and the state fields of
 "wt list --json".`
 
 func (a *app) sessionCommand() *cobra.Command {
@@ -200,13 +201,23 @@ func (a *app) runSession(ctx context.Context, dir, target string, f sessionRunFl
 	if err != nil {
 		return dir, err
 	}
+	cfg, prof, err := a.applySessionProfile(cfg, v.profiles, v.record.Profile, v.w.Name)
+	if err != nil {
+		return dir, err
+	}
+	profAgent := ""
+	if !f.noAgent && f.agent == "" && v.record.Agent == "" {
+		if profAgent, err = a.profileAgent(cfg, prof); err != nil {
+			return dir, err
+		}
+	}
 	plan, err := agent.PlanResume(agent.ResumeFlags{
 		Name:    strings.TrimPrefix(f.agent, agentDefault),
 		Agent:   f.agent != "",
 		Bare:    f.agent == agentDefault,
 		Fresh:   f.fresh,
 		NoAgent: f.noAgent,
-	}, v.record.Agent, agent.FromConfig(cfg), configString(cfg, "agent"))
+	}, v.record.Agent, profAgent, agent.FromConfig(cfg), configString(cfg, "agent"))
 	if err != nil {
 		return dir, resumeAgentError(err, v)
 	}

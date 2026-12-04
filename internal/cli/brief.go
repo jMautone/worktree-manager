@@ -23,6 +23,13 @@ type sessionView struct {
 	state    worktree.State    // with Session set to &record
 	record   session.State
 	store    session.Store
+	profiles profileSet // to show the session's profile and its agent
+}
+
+// effective is the record as the brief and the document show it: with the
+// session's profile and its agent, the recorded one or its profile's.
+func (v sessionView) effective() session.State {
+	return v.profiles.effective(v.record)
 }
 
 // recordPath is the path of the session's record file, whether it exists
@@ -63,6 +70,7 @@ func (a *app) readSession(ctx context.Context, cfg *config.Config, repo *reposit
 		w:        w,
 		record:   rec,
 		store:    st,
+		profiles: a.profilesOf(cfg),
 	}
 	if other {
 		v.title = v.repoName + ":" + w.Name
@@ -101,7 +109,7 @@ const briefLabelWidth = 10
 // briefOf decides the brief of v at now: the lines in their order, without
 // those whose value is blank, except agent.
 func briefOf(v sessionView, now time.Time, full bool) brief {
-	w, s, rec := v.w, v.state, v.record
+	w, s, rec := v.w, v.state, v.effective()
 	b := brief{title: v.title}
 	add := func(label, value string) {
 		if value != "" {
@@ -135,6 +143,7 @@ func briefOf(v sessionView, now time.Time, full bool) brief {
 	if rec.Marker != nil {
 		add("marker", rec.Marker.Text)
 	}
+	add("profile", rec.Profile)
 	agent := rec.Agent
 	if agent == "" {
 		agent = "none"
@@ -200,7 +209,8 @@ type sessionJSON struct {
 // come from the element wt list --json would print for the worktree.
 func sessionDocument(v sessionView) sessionJSON {
 	st := v.state
-	st.Session = &v.record
+	rec := v.effective()
+	st.Session = &rec
 	j := toWorktreeJSON(v.w, st, false)
 	return sessionJSON{
 		Schema:        "wt.session.v1",

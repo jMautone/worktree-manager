@@ -33,6 +33,7 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 		{"hooks.post-merge", []string{}, false},
 		{"hooks.pre-commit", []string{}, false},
 		{"hooks.post-commit", []string{}, false},
+		{"default_profile", "", false},
 		{"session.archive", true, false},
 	} {
 		k, ok := reg.Lookup(tc.name)
@@ -47,8 +48,8 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 			t.Errorf("%s: its own default validates to %#v, %v", tc.name, v, err)
 		}
 	}
-	if len(reg) != 25 || len(reg.Names()) != 19 {
-		t.Errorf("registry has %d keys, %d of them not fields; want 25 and 19", len(reg), len(reg.Names()))
+	if len(reg) != 30 || len(reg.Names()) != 20 {
+		t.Errorf("registry has %d keys, %d of them not fields; want 30 and 20", len(reg), len(reg.Names()))
 	}
 	for _, f := range []string{"command", "resume", "env"} {
 		if _, ok := reg.Field("agents", f); !ok {
@@ -60,7 +61,12 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 			t.Errorf("field launchers.%s is not registered", f)
 		}
 	}
-	if got := reg.NamedTables(); !reflect.DeepEqual(got, []string{"agents", "launchers"}) {
+	for _, f := range []string{"agent", "terminal", "editor", "hooks"} {
+		if _, ok := reg.Field("profiles", f); !ok {
+			t.Errorf("field profiles.%s is not registered", f)
+		}
+	}
+	if got := reg.NamedTables(); !reflect.DeepEqual(got, []string{"agents", "launchers", "profiles"}) {
 		t.Errorf("named tables %v", got)
 	}
 	for _, k := range reg {

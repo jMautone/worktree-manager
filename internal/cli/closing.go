@@ -54,6 +54,10 @@ func (a *app) readClosing(ctx context.Context, target string, withTarget bool, m
 			return c, err
 		}
 	}
+	// The session's profile: its hooks run with the step's.
+	if cfg, _, err = a.sessionProfile(ctx, cfg, w, res.GitDir); err != nil {
+		return c, err
+	}
 	c.res, c.cfg, c.w, c.main, c.gitDir = res, cfg, w, mainWorktree(res.Repo), res.GitDir
 
 	if withTarget && target == "" {

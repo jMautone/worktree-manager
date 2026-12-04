@@ -6,17 +6,18 @@ Defines sessions: a worktree together with its record, which keeps what `wt` nee
 ## Requirements
 
 ### Requirement: Sessions
-Every worktree, the main one included, SHALL be a session, named and resolved as the worktree is. A worktree without a record (see the `branch-state` capability, "Worktree record") SHALL be a session without an agent, without a creation time and without a last use, and nothing SHALL be migrated for it. A session's record SHALL hold, besides the marker and the variables of `branch-state`:
+Every worktree, the main one included, SHALL be a session, named and resolved as the worktree is. A worktree without a record (see the `branch-state` capability, "Worktree record") SHALL be a session without a recorded agent or profile, without a creation time and without a last use, and nothing SHALL be migrated for it. A session's record SHALL hold, besides the marker and the variables of `branch-state`:
 
 | Key | Meaning |
 |---|---|
-| `agent` | the name of the session's agent (see the `agents` capability) |
+| `agent` | the name of the session's agent (see the `agents` capability), when it was named with `--agent` |
+| `profile` | the name of the session's profile (see the `profiles` capability), when it was named with `--profile` |
 | `created` | when `wt create` created the worktree |
 | `last_used` | the last time a command of "Last use" left the shell in the worktree |
 
 #### Scenario: Worktree created before sessions
 - **WHEN** the linked worktree `old` was created with `git worktree add` and has no record, and the user runs `wt session show old --json`
-- **THEN** stdout parses as a JSON object with `"agent": null`, `"created": null` and `"last_used": null`
+- **THEN** stdout parses as a JSON object with `"agent": null`, `"profile": null`, `"created": null` and `"last_used": null`
 - **AND** the exit code is 0
 - **AND** the worktree `old` still has no record
 
@@ -44,7 +45,7 @@ Every worktree, the main one included, SHALL be a session, named and resolved as
 - **THEN** the worktree `feat` still has no record
 
 ### Requirement: Resume command line
-`wt resume` SHALL take at most one argument, `<target>`, and these flags: `--agent` (short form `-a`), which takes an optional value written `--agent=<name>` or `-a<name>`; `--fresh`; `--no-agent`; `--no-hooks`; `--all-repos`; `--in <launcher>`; and `--editor`, which takes a value written `--editor=<launcher>` (see the `launchers` capability). These SHALL be usage errors (exit 2), detected before anything is read or changed: `--no-agent` with `--agent` or with `--fresh`; `--json` without `--no-agent`, with a hint naming `--no-agent` and `wt session show`; `--all-repos` with a `<target>`; a second argument; when `--agent` is given without a value and the second argument follows the rule of agent names (see the `agents` capability), that second argument, with a hint naming `--agent=<that argument>`; and the launcher errors of the `launchers` capability, "Terminals and editors".
+`wt resume` SHALL take at most one argument, `<target>`, and these flags: `--agent` (short form `-a`), which takes an optional value written `--agent=<name>` or `-a<name>`; `--fresh`; `--no-agent`; `--no-hooks`; `--all-repos`; `--in <launcher>`; `--editor`, which takes a value written `--editor=<launcher>` (see the `launchers` capability); `--profile <profile>` (see the `profiles` capability, "Selecting a profile"); and `--no-launch` (see the `profiles` capability, "Opening nothing"). These SHALL be usage errors (exit 2), detected before anything is read or changed: `--no-agent` with `--agent` or with `--fresh`; `--json` without `--no-agent`, with a hint naming `--no-agent` and `wt session show`; `--all-repos` with a `<target>`; `--no-launch` with `--in` or with `--editor`; an unknown `--profile`; a second argument; when `--agent` is given without a value and the second argument follows the rule of agent names (see the `agents` capability), that second argument, with a hint naming `--agent=<that argument>`; and the launcher errors of the `launchers` capability, "Terminals and editors".
 
 #### Scenario: Agent and no agent
 - **WHEN** the user runs `wt resume feat --agent --no-agent`
@@ -69,7 +70,7 @@ Every worktree, the main one included, SHALL be a session, named and resolved as
 - **AND** the exit code is 2
 
 ### Requirement: Resume target
-`wt resume <target>` SHALL resolve `<target>` as `wt cd` does (see the `navigate` capability, "Targets" and "Resolving a name"), with the same errors and exit codes, ambiguity (exit 4) included, except that `-` SHALL be a usage error (exit 2). A target that resolves to a repository SHALL designate its main worktree. A target that designates no worktree, such as a bare repository, SHALL fail with exit code 3. A worktree whose directory no longer exists SHALL fail as `wt cd` does for a missing destination. Without `--in`, `wt resume` SHALL require the shell integration, and fail without it, as the `navigate` capability specifies for `wt cd` ("Shell integration required"); with `--in`, it SHALL NOT require it.
+`wt resume <target>` SHALL resolve `<target>` as `wt cd` does (see the `navigate` capability, "Targets" and "Resolving a name"), with the same errors and exit codes, ambiguity (exit 4) included, except that `-` SHALL be a usage error (exit 2). A target that resolves to a repository SHALL designate its main worktree. A target that designates no worktree, such as a bare repository, SHALL fail with exit code 3. A worktree whose directory no longer exists SHALL fail as `wt cd` does for a missing destination. `wt resume` SHALL require the shell integration, and fail without it, as the `navigate` capability specifies for `wt cd` ("Shell integration required"), except when the session opens in another terminal: with `--in`, or with the `terminal` of the session's profile and without `--no-launch` (see the `profiles` capability, "Opening a session from a profile"). When only the profile tells, the check SHALL happen once the session's record is read, and before any hook runs.
 
 #### Scenario: Worktree of another repository
 - **WHEN** `repos_root` is `["<root>"]`, `<root>/api` has the linked worktree `feat`, and from inside `<root>/web` the user runs `wt resume api:feat --no-agent` through the function
@@ -160,7 +161,7 @@ Every worktree, the main one included, SHALL be a session, named and resolved as
 - **AND** the exit code is 1
 
 ### Requirement: Agent of a resume
-The agent that `wt resume` runs SHALL be, in this order of precedence: none with `--no-agent`; the agent `--agent` selects, chosen as the `agents` capability specifies ("Selecting an agent"), with its usage errors (exit 2); the agent named by the record's `agent`; and none when the record names no agent. An agent named by the record that is not a defined agent SHALL fail with exit code 1, before any hook runs, with a message naming the agent and the worktree, and hints naming `--agent=<name>` and `--no-agent` and listing the defined agents in alphabetical order. The command line SHALL be the agent's `resume`; its `command` when `--fresh` is given or its `resume` is empty. `--fresh` without an agent to run SHALL do nothing more. The agent SHALL run as the `agents` capability specifies ("Running an agent"), in the worktree's root, with the variables of the hooks of `cd` and the values of that worktree, and `wt resume` SHALL exit with the agent's exit code.
+The agent that `wt resume` runs SHALL be, in this order of precedence: none with `--no-agent`; the agent `--agent` selects, chosen as the `agents` capability specifies ("Selecting an agent"), with its usage errors (exit 2); the agent named by the record's `agent`; the agent of the session's profile, when the record names no agent and the profile declares `agent` (see the `profiles` capability, "Agent of a profile"), with the error that capability specifies when it is not defined; and none otherwise. An agent named by the record that is not a defined agent SHALL fail with exit code 1, before any hook runs, with a message naming the agent and the worktree, and hints naming `--agent=<name>` and `--no-agent` and listing the defined agents in alphabetical order. The command line SHALL be the agent's `resume`; its `command` when `--fresh` is given or its `resume` is empty. `--fresh` without an agent to run SHALL do nothing more. The agent SHALL run as the `agents` capability specifies ("Running an agent"), in the worktree's root, with the variables of the hooks of `cd` and the values of that worktree, and `wt resume` SHALL exit with the agent's exit code.
 
 #### Scenario: Resume the session's agent
 - **WHEN** the user file contains `[agents.echo]` with `command = ["echo", "new"]` and `resume = ["echo", "again", "{name}"]`, the user ran `wt create feat --agent=echo`, and the user runs `wt resume feat` through the function
@@ -192,8 +193,12 @@ The agent that `wt resume` runs SHALL be, in this order of precedence: none with
 - **THEN** the shell's working directory is the path of `feat`
 - **AND** the exit code is 4
 
+#### Scenario: Agent of the session's profile
+- **WHEN** the user file contains `[agents.echo]` with `command = ["echo", "new"]` and `resume = ["echo", "again"]` and `[profiles.p]` with `agent = "echo"`, the user ran `wt create feat --profile p --no-agent`, and runs `wt resume feat` through the function
+- **THEN** stdout ends with `again`
+
 ### Requirement: Brief
-The brief of a session SHALL be one line naming the session, `<NAME>` or, for a worktree of another repository than the current one, `<repo>:<NAME>`, followed by one line per field, in this order, each with its label left-aligned in a column of 10 characters and then its value: `path`, the worktree's absolute path in the operating system's native form; `branch`, the branch, or `(detached)`; `changes`, `base`, `upstream`, `commit` and `state`, with the values of the `CHANGES`, `BASE`, `UPSTREAM`, `AGE` and `STATE` columns of `wt list` (see the `list-worktrees` capability), where `base` and `upstream` are preceded by the reference's name and `commit` is followed by the commit's subject; `marker`, the marker's text; and `agent`, the session's agent, or `none`. A line whose value is blank SHALL be left out, except `agent`; `changes` SHALL read `clean` for a worktree without changes. The brief SHALL be computed as `wt list` computes its state, without contacting any remote, and a part that cannot be read SHALL be left out with the warning that `wt list` writes. It SHALL contain no color or terminal control sequence.
+The brief of a session SHALL be one line naming the session, `<NAME>` or, for a worktree of another repository than the current one, `<repo>:<NAME>`, followed by one line per field, in this order, each with its label left-aligned in a column of 10 characters and then its value: `path`, the worktree's absolute path in the operating system's native form; `branch`, the branch, or `(detached)`; `changes`, `base`, `upstream`, `commit` and `state`, with the values of the `CHANGES`, `BASE`, `UPSTREAM`, `AGE` and `STATE` columns of `wt list` (see the `list-worktrees` capability), where `base` and `upstream` are preceded by the reference's name and `commit` is followed by the commit's subject; `marker`, the marker's text; `profile`, the session's profile (see the `profiles` capability, "Profile of a session"); and `agent`, the session's agent, the recorded one or its profile's (see "Agent of a resume"), or `none`. A line whose value is blank SHALL be left out, except `agent`; `changes` SHALL read `clean` for a worktree without changes. The brief SHALL be computed as `wt list` computes its state, without contacting any remote, and a part that cannot be read SHALL be left out with the warning that `wt list` writes. It SHALL contain no color or terminal control sequence.
 
 #### Scenario: Brief of a session
 - **WHEN** the worktree `feat` of the current repository, on the branch `feat`, has two modified files, three commits that `origin/main` does not contain, no upstream, a HEAD commit with the subject `fix the token test` committed 3 hours ago, the marker `review`, and the agent `claude`, and the user runs `wt resume feat --no-agent`
@@ -204,6 +209,10 @@ The brief of a session SHALL be one line naming the session, `<NAME>` or, for a 
 - **THEN** stdout contains the line `changes   clean`
 - **AND** the line `agent     none`
 - **AND** no line starts with `marker`
+
+#### Scenario: Brief of a session with a profile
+- **WHEN** the user file contains `[profiles.p]` with `agent = "claude"`, the session `feat` records the profile `p` and no agent, and the user runs `wt resume feat --no-agent`
+- **THEN** stdout has the lines `profile   p` and `agent     claude`, in that order
 
 ### Requirement: Dry run of resume
 With `--dry-run`, `wt resume` SHALL resolve the target, choose the agent and the launchers and perform every check, with the same errors and exit codes, SHALL read the worktree's state, and SHALL NOT run a hook, write the directive, change a record, write a file for a launcher, launch, or run an agent. On success it SHALL print to stdout, in this order: the lines of the `pre-cd` hook; without `--in`, `would change directory to <path>` and the brief; `would launch <title> in <launcher>` for the launcher of `--editor`, if any, and then for that of `--in`, if any; the lines of the `post-cd` hook; and, without `--in`, `would run <command line>` with the agent's command line as the interpreter would receive it, when there is an agent to run; and exit 0. The lines of a hook SHALL be those the `hooks` capability specifies for a dry run. With `--json` (and `--no-agent`), it SHALL print only the `wt.session.v1` document that it would print without `--dry-run`.
@@ -235,7 +244,7 @@ With `--dry-run`, `wt resume` SHALL resolve the target, choose the agent and the
 - **THEN** the exit code is 2
 
 ### Requirement: Session document
-`wt session show <target> --json`, and `wt resume <target> --no-agent --json` in place of its brief, SHALL print the `wt.session.v1` document: a JSON object with `schema` `wt.session.v1`; `repo` and `repo_path`, the repository's name and path as `wt repos` shows them; `name`; `path`; `branch` (null when detached); `main`; `record`, the record file's path; `agent` (null when none); `created` and `last_used` (RFC 3339 in UTC, null when not set); `marker` and `vars`, as in `wt.list.v1`; and the state fields of `wt.list.v1` (`changes`, `base`, `upstream`, `last_commit`, `operation`, `integration`), with the same values and nulls. Paths SHALL be absolute, in the operating system's native form. With `wt resume`, the shell SHALL move as without `--json`.
+`wt session show <target> --json`, and `wt resume <target> --no-agent --json` in place of its brief, SHALL print the `wt.session.v1` document: a JSON object with `schema` `wt.session.v1`; `repo` and `repo_path`, the repository's name and path as `wt repos` shows them; `name`; `path`; `branch` (null when detached); `main`; `record`, the record file's path; `profile`, the session's profile (null when none); `agent`, the session's agent as the brief shows it (null when none); `created` and `last_used` (RFC 3339 in UTC, null when not set); `marker` and `vars`, as in `wt.list.v1`; and the state fields of `wt.list.v1` (`changes`, `base`, `upstream`, `last_commit`, `operation`, `integration`), with the same values and nulls. Paths SHALL be absolute, in the operating system's native form. With `wt resume`, the shell SHALL move as without `--json`.
 
 #### Scenario: Session as JSON
 - **WHEN** the user ran `wt create feat --agent=claude --no-cd` and runs `wt session show feat --json`
@@ -248,7 +257,7 @@ With `--dry-run`, `wt resume` SHALL resolve the target, choose the agent and the
 - **AND** the shell's working directory is the path of `feat`
 
 ### Requirement: Completions of resume and session
-Completions SHALL offer, for the `<target>` of `wt resume`, what they offer for the `<target>` of `wt cd`, without `-`; for the value of `--agent` of `wt resume` and of `wt session run`, the defined agents, as for `wt create`; for the value of `--in` of `wt resume`, the defined launchers that are terminals, and for the value of `--editor`, those that are command or plugin entries (see the `launchers` capability, "Terminals and editors"); for `wt session`, its subcommands `run` and `show`; and for the `<target>` of `wt session show` and of `wt session run`, what they offer for `wt mark`. They SHALL never offer file names, and requesting a completion SHALL never write to the terminal or change a record.
+Completions SHALL offer, for the `<target>` of `wt resume`, what they offer for the `<target>` of `wt cd`, without `-`; for the value of `--agent` of `wt resume` and of `wt session run`, the defined agents, as for `wt create`; for the value of `--profile` of `wt resume`, the defined profiles; for the value of `--in` of `wt resume`, the defined launchers that are terminals, and for the value of `--editor`, those that are command or plugin entries (see the `launchers` capability, "Terminals and editors"); for `wt session`, its subcommands `run` and `show`; and for the `<target>` of `wt session show` and of `wt session run`, what they offer for `wt mark`. They SHALL never offer file names, and requesting a completion SHALL never write to the terminal or change a record.
 
 #### Scenario: Agents for resume
 - **WHEN** no agent is defined in the user file and the user requests completions for `wt resume feat --agent=`

@@ -17,6 +17,7 @@ import (
 	"github.com/jMautone/worktree-manager/internal/config"
 	"github.com/jMautone/worktree-manager/internal/git"
 	"github.com/jMautone/worktree-manager/internal/launch"
+	"github.com/jMautone/worktree-manager/internal/profile"
 	"github.com/jMautone/worktree-manager/internal/shell"
 	"github.com/jMautone/worktree-manager/internal/template"
 )
@@ -25,10 +26,13 @@ import (
 // be a launcher's name, so the usage error can say how to name one.
 const editorBare = "(none)"
 
-// launchFlags are --in and --editor, of wt create and wt resume.
+// launchFlags are --in, --editor, --profile and --no-launch, of wt create
+// and wt resume.
 type launchFlags struct {
-	in     string
-	editor string
+	in       string
+	editor   string
+	profile  string
+	noLaunch bool
 }
 
 func (f *launchFlags) register(cmd *cobra.Command, a *app) {
@@ -36,12 +40,22 @@ func (f *launchFlags) register(cmd *cobra.Command, a *app) {
 	fs.StringVar(&f.in, "in", "", "open the session in the terminal `launcher` instead of this one")
 	fs.StringVar(&f.editor, "editor", "", "also open the worktree's folder with the editor `launcher`; write --editor=<launcher>")
 	fs.Lookup("editor").NoOptDefVal = editorBare
+	fs.StringVar(&f.profile, "profile", "", "use the profile `profile` and record it in the session")
+	fs.BoolVar(&f.noLaunch, "no-launch", false, "open neither the terminal nor the editor of the profile")
+	_ = cmd.RegisterFlagCompletionFunc("profile", a.completeProfiles)
 	_ = cmd.RegisterFlagCompletionFunc("in", a.completeLaunchers(launch.ModeTerminal))
 	_ = cmd.RegisterFlagCompletionFunc("editor", a.completeLaunchers(launch.ModeEditor))
 }
 
-// validate rejects --editor without a launcher.
+// validate rejects --editor without a launcher, and --no-launch with --in
+// or --editor.
 func (f launchFlags) validate(cmd *cobra.Command) error {
+	switch {
+	case f.noLaunch && f.in != "":
+		return usageError(cmd, "--no-launch cannot be used with --in")
+	case f.noLaunch && f.editor != "":
+		return usageError(cmd, "--no-launch cannot be used with --editor")
+	}
 	if f.editor == editorBare {
 		e := usageError(cmd, "--editor needs the name of a launcher")
 		e.Hints = []string{"name it attached to the flag: --editor=<launcher>; see 'wt config --help' for [launchers.<name>]"}
@@ -53,30 +67,38 @@ func (f launchFlags) validate(cmd *cobra.Command) error {
 // launchStep is one launch of a command: the editor of --editor, then the
 // terminal of --in.
 type launchStep struct {
+	field    string // the profile's key that named the launcher; "" for a flag
 	launcher launch.Launcher
 	mode     launch.Mode
 	req      launch.Request
 	action   launch.Action
 }
 
-// selectLaunches selects the launchers of f, editor first, with the usage
-// errors of launch.Select.
-func selectLaunches(cfg *config.Config, f launchFlags) ([]launchStep, error) {
+// selectLaunches selects the launchers of f and of the profile p (nil for
+// none), editor first: a flag replaces the profile's, --no-launch drops
+// the profile's, and stay (-x or --cd of wt create) its terminal. A
+// launcher a flag names fails with the usage errors of launch.Select; one
+// the profile names, with exit 1 naming its field.
+func selectLaunches(cfg *config.Config, p *profile.Profile, f launchFlags, stay bool) ([]launchStep, error) {
 	ls := launch.FromConfig(cfg)
+	editor, term := profile.Launches(p, profile.LaunchFlags{In: f.in, Editor: f.editor, NoLaunch: f.noLaunch, Stay: stay})
 	var steps []launchStep
 	for _, s := range []struct {
-		name string
-		mode launch.Mode
-	}{{f.editor, launch.ModeEditor}, {f.in, launch.ModeTerminal}} {
-		if s.name == "" {
+		choice profile.Choice
+		mode   launch.Mode
+	}{{editor, launch.ModeEditor}, {term, launch.ModeTerminal}} {
+		if s.choice.Name == "" {
 			continue
 		}
-		l, err := launch.Select(ls, s.name, s.mode)
+		l, err := launch.Select(ls, s.choice.Name, s.mode)
 		var ue *launch.UsageError
 		if errors.As(err, &ue) {
+			if s.choice.Field != "" {
+				return nil, profileLaunchError(s.choice.Field, p.Origin, ue)
+			}
 			return nil, &Error{Code: ExitUsage, Msg: ue.Msg, Hints: []string{ue.Hint}}
 		}
-		steps = append(steps, launchStep{launcher: l, mode: s.mode})
+		steps = append(steps, launchStep{field: s.choice.Field, launcher: l, mode: s.mode})
 	}
 	return steps, nil
 }
@@ -130,7 +152,12 @@ func (a *app) planLaunches(ctx context.Context, steps []launchStep, values map[s
 			return err
 		}
 		if err := launch.Preflight(action, a.env.GOOS, a.lookPath); err != nil {
-			return &Error{Code: ExitError, Msg: err.Error()}
+			e := &Error{Code: ExitError, Msg: err.Error()}
+			if s.field != "" {
+				e.Msg = s.field + ": " + e.Msg
+				e.Hints = []string{"to open nothing of the profile, add --no-launch"}
+			}
+			return e
 		}
 		s.action = action
 	}

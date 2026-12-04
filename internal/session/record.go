@@ -32,13 +32,14 @@ type State struct {
 	Marker   *Marker
 	Vars     map[string]string
 	Agent    string
+	Profile  string // the profile named with --profile, "" for none
 	Created  time.Time
 	LastUsed time.Time
 }
 
 // Clone returns a copy of s that shares nothing with it.
 func (s State) Clone() State {
-	c := State{Vars: maps.Clone(s.Vars), Agent: s.Agent, Created: s.Created, LastUsed: s.LastUsed}
+	c := State{Vars: maps.Clone(s.Vars), Agent: s.Agent, Profile: s.Profile, Created: s.Created, LastUsed: s.LastUsed}
 	if c.Vars == nil {
 		c.Vars = map[string]string{}
 	}
@@ -118,6 +119,11 @@ func Decode(data []byte) (Record, State, error) {
 			return Record{}, State{}, errors.New("agent is not a string")
 		}
 	}
+	if v, ok := raw["profile"]; ok {
+		if s.Profile, ok = v.(string); !ok {
+			return Record{}, State{}, errors.New("profile is not a string")
+		}
+	}
 	for _, f := range []struct {
 		key string
 		dst *time.Time
@@ -140,12 +146,13 @@ func Touch(s State, now time.Time) State {
 	return s
 }
 
-// Born is s for a worktree wt create just created at now, with agent ("" for
-// none): created and last used at now.
-func Born(s State, now time.Time, agent string) State {
+// Born is s for a worktree wt create just created at now, with agent and
+// profile ("" for none): created and last used at now.
+func Born(s State, now time.Time, agent, profile string) State {
 	s = Touch(s, now)
 	s.Created = s.LastUsed
 	s.Agent = agent
+	s.Profile = profile
 	return s
 }
 
@@ -157,7 +164,7 @@ func tomlValue(v any) string {
 	return fmt.Sprintf("%v", v)
 }
 
-// With returns r with its marker, variables, agent and times replaced by
+// With returns r with its marker, variables, agent, profile and times replaced by
 // s's, every other key kept, and whether the result is empty: no key left
 // but schema. A marker table keeps the keys of the old one that Marker does
 // not name.
@@ -191,10 +198,12 @@ func (r Record) With(s State) (Record, bool) {
 		raw["vars"] = t
 	}
 
-	if s.Agent == "" {
-		delete(raw, "agent")
-	} else {
-		raw["agent"] = s.Agent
+	for _, f := range []struct{ key, v string }{{"agent", s.Agent}, {"profile", s.Profile}} {
+		if f.v == "" {
+			delete(raw, f.key)
+		} else {
+			raw[f.key] = f.v
+		}
 	}
 	for _, f := range []struct {
 		key string
