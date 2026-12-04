@@ -153,7 +153,7 @@ func (a *app) cdTo(ctx context.Context, t cdTarget, noHooks bool) error {
 		if err := a.enterCD(pre, t.dest); err != nil {
 			return err
 		}
-		a.touchCD(ctx, t, false, "")
+		a.touchCD(ctx, t, recordChange{})
 	}
 	if a.json {
 		if err := a.writeJSON(struct {
@@ -183,6 +183,14 @@ func (a *app) prepareCD(ctx context.Context, t cdTarget, noHooks bool) (cdTarget
 			t.w, t.repo = w, repo
 		}
 	}
+	// The profile of the session moved to: its hooks run with the jump's.
+	if t.w != nil && t.cfg != nil && !t.profiled {
+		cfg, _, err := a.sessionProfile(ctx, t.cfg, *t.w, t.w.Path)
+		if err != nil {
+			return t, hook.Run{}, hook.Run{}, err
+		}
+		t.cfg = cfg
+	}
 	pre, post, err := a.planCD(&hookPlanner{a: a, ctx: ctx, cfg: t.cfg, noHooks: noHooks}, t)
 	return t, pre, post, err
 }
@@ -208,9 +216,9 @@ func (a *app) finishCD(post hook.Run) {
 // harmless.
 const cdLockWait = 250 * time.Millisecond
 
-// touchCD records the use of the worktree t is in, and with setAgent its
-// agent: none when t is inside no worktree. A failure warns.
-func (a *app) touchCD(ctx context.Context, t cdTarget, setAgent bool, agent string) {
+// touchCD records the use of the worktree t is in, and what change names:
+// none when t is inside no worktree. A failure warns.
+func (a *app) touchCD(ctx context.Context, t cdTarget, change recordChange) {
 	if t.w == nil || t.w.Bare {
 		return
 	}
@@ -219,7 +227,7 @@ func (a *app) touchCD(ctx context.Context, t cdTarget, setAgent bool, agent stri
 		a.warn(fmt.Sprintf("cannot record the use of worktree %s: %s", t.w.Name, err))
 		return
 	}
-	if !setAgent {
+	if change == (recordChange{}) {
 		st.LockWait = cdLockWait
 	}
 	ws := []worktree.Worktree{*t.w}
@@ -227,7 +235,7 @@ func (a *app) touchCD(ctx context.Context, t cdTarget, setAgent bool, agent stri
 		a.warn(fmt.Sprintf("cannot record the use of worktree %s: %s", t.w.Name, err))
 		return
 	}
-	a.touch(st, ws[0], setAgent, agent)
+	a.touch(st, ws[0], change)
 }
 
 // containingWorktree is the worktree whose root is dir or that contains
@@ -255,6 +263,9 @@ type cdTarget struct {
 	// other says that repo is not the working directory's: a session of
 	// another repository is named repo:NAME.
 	other bool
+	// profiled says that cfg already has the layer of the session's
+	// profile, or that it has none.
+	profiled bool
 }
 
 // cdDestination resolves target to a directory. `-` is the shell session's

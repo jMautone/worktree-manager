@@ -28,7 +28,7 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   TOML inline table, as `KEY=value` lines, and as a JSON object.
 - `wt resume [<target>]` resumes a session: it moves the shell to the
   worktree as `wt cd` does, with its hooks, prints the brief (path, branch,
-  changes, base, upstream, last commit, state, marker and agent) and runs
+  changes, base, upstream, last commit, state, marker, profile and agent) and runs
   the session's agent in the foreground, its `resume` (or its `command`
   with `--fresh` or without a `resume`), exiting with its exit code.
   Without a target, in a terminal, it opens the picker of `wt cd` with the
@@ -40,9 +40,12 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 - `wt session show <target> [--json]` prints the whole brief of a session,
   with its variables, `created`, `last_used` and the path of its record;
   with `--json`, the `wt.session.v1` document.
-- The session record (`session.toml`) stores `agent`, `created` and
-  `last_used`, and `wt list --json` (and `--all-repos`) adds them to each
-  element of `wt.list.v1`, without a new version.
+- The session record (`session.toml`) stores `agent`, `profile`, `created`
+  and `last_used`, and `wt list --json` (and `--all-repos`) adds them to
+  each element of `wt.list.v1`, without a new version. The `agent` and
+  `profile` of `wt.list.v1`, `wt.session.v1` and the brief are the
+  session's effective ones: the recorded agent, else its profile's, and the
+  recorded profile, else `default_profile`.
 - The key `session.archive` (and `WT_SESSION_ARCHIVE`), `true` by default and
   not allowed in `.wt.toml`: with `false`, `wt remove`, `wt merge`,
   `wt prune` and `wt create` delete a record instead of archiving it. The
@@ -68,11 +71,35 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   session in the current terminal: its brief, its agent in the foreground,
   and then the user's shell when stdin and stdout are a terminal. It is
   what a terminal opened by `--in` runs.
+- Profiles as configuration: a table `[profiles.<name>]` in the user file
+  with `agent`, `terminal`, `editor` and `hooks`, all optional, and the key
+  `default_profile` (and `WT_DEFAULT_PROFILE`), the profile of a session
+  that records none. A profile is a configuration layer between the
+  repository's `.wt.toml` and the environment: its `agent` beats the user
+  file's and loses to `WT_AGENT`, and its hooks run after the user's and
+  the repository's, without approval. It applies in every command that
+  acts on a session: `create`, `resume`, `cd`, `remove`, `merge`, `step` and
+  `session`. `terminal` and `editor` at the root are a warning that points
+  to a profile, and a repository's `.wt.toml` cannot define profiles.
+- `wt create --profile <name>` and `wt resume --profile <name>` use a
+  profile and record it in the session; `default_profile` is not recorded.
+  The profile's agent starts without `--agent`, and its terminal and editor
+  open as `--in` and `--editor` would, unless a flag replaces them; with
+  `-x` or `--cd`, `wt create` opens only its editor. `--no-launch` opens
+  neither. An unknown profile is a usage error that lists the defined ones,
+  and a profile's agent or launcher that is not defined fails with exit 1
+  when it is used.
+- `wt create --no-agent` runs no agent, not even the profile's.
+- `wt config list --profile <name>` and `wt config get <key> --profile
+  <name>` resolve the configuration as a session of that profile would,
+  with the source `profile`. Completions of `--profile` offer the defined
+  profiles.
 
 ### Changed
 
 - `wt create` writes the record of the new worktree (`created`,
-  `last_used` and, with `--agent`, `agent`) before `post-create`. Its output
+  `last_used`, with `--agent` the `agent` and with `--profile` the
+  `profile`) before `post-create`. Its output
   does not change.
 - `wt cd` records the use of its destination worktree in `last_used`. Its
   output does not change, and a record it cannot write is a warning.

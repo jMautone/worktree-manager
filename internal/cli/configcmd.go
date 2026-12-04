@@ -23,8 +23,8 @@ func (a *app) configCommand() *cobra.Command {
 		Long: `Inspect the configuration.
 
 Values come from, lowest to highest precedence: defaults, the user file,
-the repository's .wt.toml (allowlisted keys only) and WT_<KEY> environment
-variables. Edit the files by hand; "wt config path" shows where they are.
+the repository's .wt.toml (allowlisted keys only), the session's profile
+and WT_<KEY> environment variables. Edit the files by hand; "wt config path" shows where they are.
 
 Hooks are commands wt runs around "wt create", "wt cd", "wt remove",
 "wt merge" and "wt step".
@@ -96,6 +96,31 @@ gets a wt.launch.v1 JSON document on its standard input, and wt waits for
 it. wt defines the presets terminal (macOS), warp (macOS, Windows) and
 pwsh (Windows), which are terminals; a table of the same name replaces a
 preset whole. A repository's .wt.toml may not define launchers.
+
+Profiles name an agent, a terminal and an editor for a kind of work. Each
+is a table [profiles.<name>] of the user file, with no environment
+variable, and every field is optional:
+
+  default_profile = "work"  # the profile of a session that records none
+
+  [profiles.bugfix]
+  agent    = "claude"       # an agent of [agents.<name>]
+  terminal = "warp"         # a terminal of [launchers.<name>], as --in
+  editor   = "code"         # an editor of [launchers.<name>], as --editor
+
+  [profiles.bugfix.hooks]
+  post-create = ["npm ci"]  # runs after the user's and the repository's
+
+"wt create --profile" and "wt resume --profile" pick one and record it in
+the session; a session without one follows default_profile (or
+WT_DEFAULT_PROFILE). The commands that act on a session (create, resume,
+cd, remove, merge, step and session) apply its profile as a layer: its
+agent beats the user file and the repository's, and loses to WT_AGENT.
+--no-launch opens neither its terminal nor its editor. terminal and editor
+belong in a profile, not at the root. "wt config list --profile <name>"
+and "wt config get <key> --profile <name>" show the values with that
+profile. A repository's .wt.toml may set neither profiles nor
+default_profile.
 
 When "wt remove", "wt merge" or "wt prune" end a worktree, its session
 record ("wt mark", "wt var", its agent and times) moves to the repository's
@@ -199,8 +224,29 @@ type configValueJSON struct {
 	Source string `json:"source"`
 }
 
+// configWithProfile is the configuration of wt config list and get: with
+// the layer of the profile name, when given.
+func (a *app) configWithProfile(root, name string) (*config.Config, error) {
+	cfg, err := a.loadConfig(root)
+	if err != nil || name == "" {
+		return cfg, err
+	}
+	p, err := a.selectProfile(cfg, name)
+	if err != nil {
+		return nil, err
+	}
+	return withProfile(cfg, p)
+}
+
+// profileFlag adds --profile to a command of wt config.
+func (a *app) profileFlag(cmd *cobra.Command, name *string) {
+	cmd.Flags().StringVar(name, "profile", "", "resolve as a session of the profile `profile` would")
+	_ = cmd.RegisterFlagCompletionFunc("profile", a.completeProfiles)
+}
+
 func (a *app) configListCommand() *cobra.Command {
-	return &cobra.Command{
+	var prof string
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List every key with its effective value and where it comes from",
 		Args:  noArgs,
@@ -209,7 +255,7 @@ func (a *app) configListCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			cfg, err := a.loadConfig(root)
+			cfg, err := a.configWithProfile(root, prof)
 			if err != nil {
 				return err
 			}
@@ -239,6 +285,8 @@ func (a *app) configListCommand() *cobra.Command {
 			return err
 		}),
 	}
+	a.profileFlag(cmd, &prof)
+	return cmd
 }
 
 // displayValue shows a value in the `config list` table, where an empty
@@ -246,6 +294,16 @@ func (a *app) configListCommand() *cobra.Command {
 // array and a table of strings as a TOML inline table with its keys sorted,
 // as they are written in the file.
 func displayValue(v any) string {
+	if hooks, ok := v.(config.HookTable); ok {
+		if len(hooks) == 0 {
+			return "{}"
+		}
+		entries := make([]string, 0, len(hooks))
+		for _, e := range hooks.Events() {
+			entries = append(entries, tomlKey(string(e))+" = "+displayValue(hooks[string(e)]))
+		}
+		return "{ " + strings.Join(entries, ", ") + " }"
+	}
 	if table, ok := v.(map[string]string); ok {
 		if len(table) == 0 {
 			return "{}"
@@ -279,7 +337,8 @@ func tomlKey(k string) string {
 }
 
 func (a *app) configGetCommand() *cobra.Command {
-	return &cobra.Command{
+	var prof string
+	cmd := &cobra.Command{
 		Use:   "get <key>",
 		Short: "Print the effective value of a key",
 		Args:  exactArgs("key"),
@@ -300,7 +359,7 @@ func (a *app) configGetCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			cfg, err := a.loadConfig(root)
+			cfg, err := a.configWithProfile(root, prof)
 			if err != nil {
 				return err
 			}
@@ -322,6 +381,16 @@ func (a *app) configGetCommand() *cobra.Command {
 			// A list prints one element per line, and a table one
 			// <key>=<value> per line by key, and nothing when empty, so that
 			// a script can read it line by line.
+			if hooks, ok := v.Value.(config.HookTable); ok {
+				var buf bytes.Buffer
+				for _, e := range hooks.Events() {
+					for _, c := range hooks[string(e)] {
+						fmt.Fprintf(&buf, "%s=%s\n", e, c)
+					}
+				}
+				_, err = a.env.Stdout.Write(buf.Bytes())
+				return err
+			}
 			if table, ok := v.Value.(map[string]string); ok {
 				var buf bytes.Buffer
 				for _, k := range slices.Sorted(maps.Keys(table)) {
@@ -342,4 +411,6 @@ func (a *app) configGetCommand() *cobra.Command {
 			return err
 		}),
 	}
+	a.profileFlag(cmd, &prof)
+	return cmd
 }

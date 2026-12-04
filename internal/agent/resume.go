@@ -48,8 +48,10 @@ func (e *UndefinedError) Hints(target string) []string {
 
 // PlanResume decides the agent wt resume runs: none with --no-agent; the
 // one --agent selects, as Select does, which is then recorded; the one the
-// record names (recorded); or none. def is the configuration's agent.
-func PlanResume(f ResumeFlags, recorded string, agents map[string]Agent, def string) (ResumePlan, error) {
+// record names (recorded); the one of the session's profile (profile),
+// which the caller checked is defined; or none. def is the configuration's
+// agent.
+func PlanResume(f ResumeFlags, recorded, profile string, agents map[string]Agent, def string) (ResumePlan, error) {
 	var a Agent
 	var plan ResumePlan
 	switch {
@@ -65,6 +67,11 @@ func PlanResume(f ResumeFlags, recorded string, agents map[string]Agent, def str
 		var ok bool
 		if a, ok = agents[recorded]; !ok {
 			return ResumePlan{}, &UndefinedError{Name: recorded, Defined: slices.Sorted(maps.Keys(agents))}
+		}
+	case profile != "":
+		var ok bool
+		if a, ok = agents[profile]; !ok {
+			return ResumePlan{}, &UndefinedError{Name: profile, Defined: slices.Sorted(maps.Keys(agents))}
 		}
 	default:
 		return ResumePlan{}, nil

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -16,16 +17,22 @@ const (
 	SourceDefault Source = "default"
 	SourceUser    Source = "user"
 	SourceRepo    Source = "repo"
+	// SourceProfile is the layer of a session's profile: its agent. Its
+	// hooks are kept apart, in Config.ProfileHooks.
+	SourceProfile Source = "profile"
 	SourceEnv     Source = "env"
 )
 
-var precedence = []Source{SourceDefault, SourceUser, SourceRepo, SourceEnv}
+var precedence = []Source{SourceDefault, SourceUser, SourceRepo, SourceProfile, SourceEnv}
 
 // Layer is one source of values, already read and decoded.
 type Layer struct {
 	Source Source
 	Origin string // the file the values came from; unused for SourceEnv
 	Values map[string]any
+	// Profile names the profile of a SourceProfile layer, whose Values are
+	// keys of the registry, already flat: agent and hooks.<event>.
+	Profile string
 }
 
 // Value is the effective value of one key.
@@ -45,8 +52,15 @@ type Config struct {
 	// repository file sets none.
 	RepoHooks map[string][]string
 	RepoFile  string
+	// Profile is the profile whose layer this configuration has, "" for
+	// none, and ProfileHooks its hooks by key (hooks.<event>), which run
+	// after the repository's.
+	Profile      string
+	ProfileHooks map[string][]string
 
 	entries map[string][]string // named table -> entry names, sorted
+	reg     Registry
+	layers  []Layer // as given to Resolve, for WithProfile
 }
 
 // Entries returns the names of the entries of a named table, sorted.
@@ -108,7 +122,7 @@ func Resolve(reg Registry, layers ...Layer) (*Config, error) {
 		return slices.Index(precedence, layers[i].Source) < slices.Index(precedence, layers[j].Source)
 	})
 
-	cfg := &Config{entries: map[string][]string{}}
+	cfg := &Config{entries: map[string][]string{}, reg: reg, layers: slices.Clone(layers)}
 	for _, k := range reg {
 		if k.Table == "" {
 			cfg.Values = append(cfg.Values, Value{Key: k.Name, Value: k.Default, Source: SourceDefault})
@@ -119,6 +133,12 @@ func Resolve(reg Registry, layers ...Layer) (*Config, error) {
 	fields := map[string]Value{}
 	entryOrigin := map[string]string{}
 	for _, layer := range layers {
+		if layer.Source == SourceProfile {
+			if err := cfg.applyProfile(reg, layer); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if layer.Source != SourceEnv {
 			flat, entries, warnings, err := flattenTables(reg, layer)
 			if err != nil {
@@ -160,20 +180,29 @@ func Resolve(reg Registry, layers ...Layer) (*Config, error) {
 				}
 				v, err := k.Validate(layer.Values[name])
 				if err != nil {
-					return nil, fmt.Errorf("invalid value for %q in %s: %v", name, origin, err)
+					return nil, invalidValue(name, origin, err)
+				}
+				if k.Unknown != nil {
+					for _, u := range k.Unknown(layer.Values[name]) {
+						cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("unknown key %q in %s", name+"."+u, origin))
+					}
 				}
 				fields[name] = Value{Key: name, Value: v, Source: layer.Source, Origin: origin}
 				continue
 			}
 			k, ok := reg.Lookup(name)
 			if !ok {
-				cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("unknown key %q in %s", name, origin))
+				w := fmt.Sprintf("unknown key %q in %s", name, origin)
+				if slices.Contains(RootOnlyInProfile, name) {
+					w += fmt.Sprintf("; %s belongs in a profile: [profiles.<name>]", name)
+				}
+				cfg.Warnings = append(cfg.Warnings, w)
 				continue
 			}
 			if layer.Source == SourceRepo && k.RepoApart {
 				v, err := k.Validate(layer.Values[name])
 				if err != nil {
-					return nil, fmt.Errorf("invalid value for %q in %s: %v", name, origin, err)
+					return nil, invalidValue(name, origin, err)
 				}
 				if cfg.RepoHooks == nil {
 					cfg.RepoHooks = map[string][]string{}
@@ -221,6 +250,94 @@ func Resolve(reg Registry, layers ...Layer) (*Config, error) {
 		}
 	}
 	return cfg, nil
+}
+
+// invalidValue is the error of an invalid value of key, set in origin: a
+// SubKeyError names the key of the table value.
+func invalidValue(key, origin string, err error) error {
+	var sub *SubKeyError
+	if errors.As(err, &sub) {
+		key += "." + sub.Key
+	}
+	return fmt.Errorf("invalid value for %q in %s: %v", key, origin, err)
+}
+
+// applyProfile applies the layer of a profile: its values for keys of the
+// registry, and its hooks, kept apart in ProfileHooks.
+func (c *Config) applyProfile(reg Registry, layer Layer) error {
+	c.Profile = layer.Profile
+	for _, name := range slices.Sorted(maps.Keys(layer.Values)) {
+		k, ok := reg.Lookup(name)
+		if !ok {
+			return fmt.Errorf("profile layer sets %q, which is not a key", name)
+		}
+		v, err := k.Validate(layer.Values[name])
+		if err != nil {
+			return invalidValue(name, layer.Origin, err)
+		}
+		if k.RepoApart {
+			if c.ProfileHooks == nil {
+				c.ProfileHooks = map[string][]string{}
+			}
+			c.ProfileHooks[name] = v.([]string)
+			continue
+		}
+		i := slices.IndexFunc(c.Values, func(v Value) bool { return v.Key == name })
+		c.Values[i] = Value{Key: name, Value: v, Source: SourceProfile, Origin: layer.Origin}
+	}
+	return nil
+}
+
+// ProfileLayer is the layer of the profile name of c: its agent, when it
+// declares one that c defines, and its hooks. An agent that c does not
+// define is left out, so that it fails only where the profile's agent is
+// used, not wherever the configuration is read. ok is false when c has no
+// profile name.
+func (c *Config) ProfileLayer(name string) (layer Layer, ok bool) {
+	if !slices.Contains(c.Entries("profiles"), name) {
+		return Layer{}, false
+	}
+	prefix := "profiles." + name + "."
+	values := map[string]any{}
+	origin := ""
+	if v, _ := c.Get(prefix + "agent"); v.Value != "" {
+		origin = v.Origin
+		if a := v.Value.(string); slices.Contains(c.Entries("agents"), a) {
+			values["agent"] = a
+		}
+	}
+	if v, _ := c.Get(prefix + "hooks"); len(v.Value.(HookTable)) > 0 {
+		origin = v.Origin
+		for e, commands := range v.Value.(HookTable) {
+			values["hooks."+e] = commands
+		}
+	}
+	if origin == "" {
+		origin = "the profile"
+	}
+	return Layer{Source: SourceProfile, Origin: fmt.Sprintf("%s [profiles.%s]", origin, name), Values: values, Profile: name}, true
+}
+
+// WithProfile resolves again the layers of c with the layer of the profile
+// name. Its warnings are those of c, which were already reported. ok is
+// false when c defines no profile name; c is then returned as is.
+func (c *Config) WithProfile(name string) (*Config, bool, error) {
+	layer, ok := c.ProfileLayer(name)
+	if !ok {
+		return c, false, nil
+	}
+	layers := make([]Layer, 0, len(c.layers)+1)
+	for _, l := range c.layers {
+		if l.Source != SourceProfile {
+			layers = append(layers, l)
+		}
+	}
+	out, err := Resolve(c.reg, append(layers, layer)...)
+	if err != nil {
+		return nil, false, err
+	}
+	out.Warnings = nil
+	return out, true, nil
 }
 
 // completeEntries appends to c.Values every field of every entry of every

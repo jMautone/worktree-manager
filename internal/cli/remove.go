@@ -126,6 +126,11 @@ func (a *app) planRemove(ctx context.Context, target string, f removeFlags) (wor
 func (a *app) planRemoveOf(ctx context.Context, res resolved, cfg *config.Config, f removeFlags) (worktree.RemovePlan, worktree.Worktree, error) {
 	var plan worktree.RemovePlan
 	w := *res.Worktree
+	// The session's profile: its hooks run with the removal's.
+	cfg, _, err := a.sessionProfile(ctx, cfg, w, res.GitDir)
+	if err != nil {
+		return worktree.RemovePlan{}, worktree.Worktree{}, err
+	}
 	if err := removeBlocked(worktree.CheckRemovable(w, res.Repo.worktrees, a.env.GOOS)); err != nil {
 		return plan, worktree.Worktree{}, err
 	}
@@ -148,7 +153,6 @@ func (a *app) planRemoveOf(ctx context.Context, res resolved, cfg *config.Config
 	main := mainWorktree(res.Repo)
 
 	var m worktree.Merged
-	var err error
 	if w.Branch != "" && !f.keepBranch && !f.forceDelete {
 		if m, err = a.readMerged(ctx, res.GitDir, cfg, main, w); err != nil {
 			return plan, worktree.Worktree{}, err

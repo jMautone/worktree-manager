@@ -187,7 +187,8 @@ func (a *app) stateJobs(ctx context.Context, repos []listRepo) (jobs []stateJob,
 			a.warn(fmt.Sprintf("cannot read the markers of %s: %s", r.dir, oneLine(gitMessage(err))))
 		}
 		for _, w := range r.worktrees {
-			jobs = append(jobs, stateJob{dir: r.dir, w: w, base: b, store: store})
+			profiles := a.profilesOf(r.cfg)
+			jobs = append(jobs, stateJob{dir: r.dir, w: w, base: b, store: store, profiles: &profiles})
 		}
 	}
 	integrated = len(jobs) > 0 && a.canTellIntegrated(ctx, repos[0].dir)
@@ -482,12 +483,13 @@ func toWorktreeJSON(w worktree.Worktree, s worktree.State, full bool) worktreeJS
 // wt.session.v1: null when not set or the record is unreadable.
 type sessionFields struct {
 	Agent    *string `json:"agent"`
+	Profile  *string `json:"profile"`
 	Created  *string `json:"created"`
 	LastUsed *string `json:"last_used"`
 }
 
 func toSessionFields(s session.State) sessionFields {
-	return sessionFields{Agent: nullable(s.Agent), Created: jsonTime(s.Created), LastUsed: jsonTime(s.LastUsed)}
+	return sessionFields{Agent: nullable(s.Agent), Profile: nullable(s.Profile), Created: jsonTime(s.Created), LastUsed: jsonTime(s.LastUsed)}
 }
 
 // jsonTime is t in RFC 3339 in UTC, or nil when t is zero.

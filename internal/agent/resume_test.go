@@ -33,7 +33,7 @@ func TestPlanResume(t *testing.T) {
 		{name: "default", f: agent.ResumeFlags{Agent: true, Bare: true}, def: "claude", agent: "claude", argv: []string{"claude", "--continue"}, record: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			plan, err := agent.PlanResume(tc.f, tc.recorded, agents, tc.def)
+			plan, err := agent.PlanResume(tc.f, tc.recorded, "", agents, tc.def)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -50,14 +50,14 @@ func TestPlanResume(t *testing.T) {
 	}
 
 	var ue *agent.UsageError
-	if _, err := agent.PlanResume(agent.ResumeFlags{Agent: true, Bare: true}, "", agents, ""); !errors.As(err, &ue) {
+	if _, err := agent.PlanResume(agent.ResumeFlags{Agent: true, Bare: true}, "", "", agents, ""); !errors.As(err, &ue) {
 		t.Errorf("--agent without agent: %v", err)
 	}
-	if _, err := agent.PlanResume(agent.ResumeFlags{Agent: true, Name: "cluade"}, "", agents, ""); !errors.As(err, &ue) {
+	if _, err := agent.PlanResume(agent.ResumeFlags{Agent: true, Name: "cluade"}, "", "", agents, ""); !errors.As(err, &ue) {
 		t.Errorf("unknown --agent: %v", err)
 	}
 	var undef *agent.UndefinedError
-	_, err := agent.PlanResume(agent.ResumeFlags{}, "aider", agents, "")
+	_, err := agent.PlanResume(agent.ResumeFlags{}, "aider", "", agents, "")
 	if !errors.As(err, &undef) || undef.Name != "aider" || !slices.Equal(undef.Defined, []string{"claude", "once"}) {
 		t.Fatalf("undefined: %v", err)
 	}
@@ -66,5 +66,24 @@ func TestPlanResume(t *testing.T) {
 		if !strings.Contains(hints, w) {
 			t.Errorf("hints %q lack %q", hints, w)
 		}
+	}
+}
+
+func TestPlanResumeProfile(t *testing.T) {
+	agents := map[string]agent.Agent{
+		"claude": {Name: "claude", Command: []string{"claude"}, Resume: []string{"claude", "--continue"}},
+		"codex":  {Name: "codex", Command: []string{"codex"}},
+	}
+	plan, err := agent.PlanResume(agent.ResumeFlags{}, "", "codex", agents, "")
+	if err != nil || plan.Agent == nil || plan.Agent.Name != "codex" || plan.Record {
+		t.Errorf("profile's agent: %+v, %v", plan, err)
+	}
+	plan, _ = agent.PlanResume(agent.ResumeFlags{}, "claude", "codex", agents, "")
+	if plan.Agent == nil || plan.Agent.Name != "claude" {
+		t.Errorf("recorded agent loses to the profile's: %+v", plan)
+	}
+	plan, _ = agent.PlanResume(agent.ResumeFlags{NoAgent: true}, "", "codex", agents, "")
+	if plan.Agent != nil {
+		t.Errorf("--no-agent ran %+v", plan.Agent)
 	}
 }

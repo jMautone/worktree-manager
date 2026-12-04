@@ -216,7 +216,7 @@ func TestListAllReposJSON(t *testing.T) {
 	}
 	for _, w := range doc["worktrees"].([]any) {
 		m := w.(map[string]any)
-		if _, ok := m["repo"]; ok || len(m) != 24 {
+		if _, ok := m["repo"]; ok || len(m) != 25 {
 			t.Errorf("element %v has fields of --all-repos", m)
 		}
 	}

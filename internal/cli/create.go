@@ -17,6 +17,7 @@ import (
 	"github.com/jMautone/worktree-manager/internal/hook"
 	"github.com/jMautone/worktree-manager/internal/launch"
 	"github.com/jMautone/worktree-manager/internal/process"
+	"github.com/jMautone/worktree-manager/internal/profile"
 	"github.com/jMautone/worktree-manager/internal/shell"
 	"github.com/jMautone/worktree-manager/internal/template"
 	"github.com/jMautone/worktree-manager/internal/workspace"
@@ -75,9 +76,20 @@ editor is yours to define, as in
 and is named attached to the flag: --editor=code. See "wt config --help"
 for [launchers.<name>].
 
+--profile <name> uses the profile [profiles.<name>] of the configuration;
+without it, wt create uses the one default_profile names, if any. A
+profile's agent runs as --agent=<name> would, unless --agent, -x or
+--no-agent is given; its terminal opens as --in would and its editor as
+--editor would, unless --in or --editor replaces them, and with -x or --cd
+only its editor opens; its hooks run after the repository's. --no-launch
+opens neither its terminal nor its editor. See "wt config --help" for
+[profiles.<name>].
+
 The new worktree is a session: wt create writes its record, under the
-repository's .git/wt/sessions, with when it was created and, with
---agent, the agent that "wt resume" resumes (see "wt resume --help").
+repository's .git/wt/sessions, with when it was created, with --agent the
+agent that "wt resume" resumes, and with --profile the profile (see
+"wt resume --help"). A session without a recorded profile follows
+default_profile.
 
 Hooks: wt create runs the commands of pre-create in the main worktree
 before it creates anything, and those of post-create in the new worktree
@@ -96,6 +108,7 @@ type createFlags struct {
 	cd      bool
 	noCD    bool
 	noHooks bool
+	noAgent bool
 	launchFlags
 }
 
@@ -151,6 +164,7 @@ func (a *app) createCommand() *cobra.Command {
 	fs.BoolVar(&f.cd, "cd", false, "move the shell into the new worktree, whatever create_cd says")
 	fs.BoolVar(&f.noCD, "no-cd", false, "do not move the shell")
 	fs.BoolVar(&f.noHooks, "no-hooks", false, "run no hook")
+	fs.BoolVar(&f.noAgent, "no-agent", false, "run no agent, not even the profile's")
 	_ = cmd.RegisterFlagCompletionFunc("base", a.completeBases)
 	_ = cmd.RegisterFlagCompletionFunc("branch", cobra.NoFileCompletions)
 	_ = cmd.RegisterFlagCompletionFunc("-x", cobra.NoFileCompletions)
@@ -221,6 +235,10 @@ func (f createFlags) validate(cmd *cobra.Command, name string, asJSON bool) erro
 		return usageError(cmd, "--agent and -x cannot be used together")
 	case f.agentGiven() && asJSON:
 		return usageError(cmd, "--agent cannot be used with --json")
+	case f.noAgent && f.agentGiven():
+		return usageError(cmd, "--no-agent cannot be used with --agent")
+	case f.noAgent && cmd.Flags().Changed("-x"):
+		return usageError(cmd, "--no-agent cannot be used with -x")
 	case f.in != "" && f.cd:
 		return usageError(cmd, "--in cannot be used with --cd: the shell stays where it is, and the new terminal opens in the worktree")
 	case f.in != "" && cmd.Flags().Changed("-x"):
@@ -243,6 +261,10 @@ type createPlan struct {
 	worktree.CreatePlan
 	launches []launchStep
 	cfg      *config.Config
+	// What the new record keeps: the agent of --agent and the profile of
+	// --profile, never those that came from a profile.
+	recordAgent   string
+	recordProfile string
 }
 
 func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (createPlan, string, error) {
@@ -289,8 +311,22 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (create
 	if err != nil {
 		return createPlan{}, "", err
 	}
-	// The agent, before anything is fetched.
+	// The profile: --profile's, or default_profile's, with its layer.
+	var prof *profile.Profile
+	if f.profile != "" {
+		if prof, err = a.selectProfile(cfg, f.profile); err != nil {
+			return createPlan{}, "", err
+		}
+	} else if def := configString(cfg, "default_profile"); def != "" {
+		p := profile.FromConfig(cfg)[def]
+		prof = &p
+	}
+	if cfg, err = withProfile(cfg, prof); err != nil {
+		return createPlan{}, "", err
+	}
+	// The agent, before anything is fetched: --agent's, or the profile's.
 	var ag *agent.Agent
+	exec := cmd.Flags().Changed("-x")
 	if f.agentGiven() {
 		sel, err := agent.Select(agent.FromConfig(cfg), f.agent, f.agent == agentDefault, configString(cfg, "agent"))
 		var uerr *agent.UsageError
@@ -298,12 +334,22 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (create
 			return createPlan{}, "", &Error{Code: ExitUsage, Msg: uerr.Msg, Hints: []string{uerr.Hint}}
 		}
 		ag = &sel
+	} else if profile.StartsAgent(prof, profile.AgentFlags{Exec: exec, NoAgent: f.noAgent, JSON: a.json}) {
+		name, err := a.profileAgent(cfg, prof)
+		if err != nil {
+			return createPlan{}, "", err
+		}
+		if name != "" {
+			sel := agent.FromConfig(cfg)[name]
+			ag = &sel
+		}
 	}
 	// The launchers, before anything is fetched too.
-	launches, err := selectLaunches(cfg, f.launchFlags)
+	launches, err := selectLaunches(cfg, prof, f.launchFlags, f.cd || exec)
 	if err != nil {
 		return createPlan{}, "", err
 	}
+	elsewhere := terminal(launches) // the session runs in another terminal
 	// A hook of the repository not approved fails before anything, the
 	// fetch included.
 	hooks := &hookPlanner{a: a, ctx: ctx, cfg: cfg, noHooks: f.noHooks, gitDir: dir}
@@ -434,7 +480,7 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (create
 		Base:   base,
 		Head:   head,
 		Fetch:  fetch,
-		CD:     f.cd || configBool(cfg, "create_cd") && !f.noCD && f.in == "",
+		CD:     f.cd || configBool(cfg, "create_cd") && !f.noCD && !elsewhere,
 
 		DiscardRecord: !configBool(cfg, "session.archive"),
 		Exec:          f.exec,
@@ -456,11 +502,15 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (create
 		}
 		plan.Exec = process.ArgvLine(goos, argv)
 		plan.Agent, plan.AgentEnv = ag.Name, ag.Env
-		if f.in != "" {
+		if elsewhere {
 			plan.Exec = "" // the new terminal runs it
 		}
 	}
-	return createPlan{CreatePlan: plan, launches: launches, cfg: cfg}, dir, nil
+	cp := createPlan{CreatePlan: plan, launches: launches, cfg: cfg, recordProfile: f.profile}
+	if ag != nil && f.agentGiven() {
+		cp.recordAgent = ag.Name
+	}
+	return cp, dir, nil
 }
 
 // readDefaultBranch reads what DefaultBranch decides with: origin/HEAD and,
@@ -569,7 +619,7 @@ func (a *app) create(ctx context.Context, plan createPlan, dir string) error {
 		}
 		return gitError(err)
 	}
-	a.writeBorn(a.archiveLeftover(ctx, dir, plan.Path, plan.DiscardRecord), plan.Name, plan.Agent)
+	a.writeBorn(a.archiveLeftover(ctx, dir, plan.Path, plan.DiscardRecord), plan.Name, plan.recordAgent, plan.recordProfile)
 
 	if err := a.runBlocking(plan.PostHook); err != nil {
 		// The worktree is there, ready or not: the shell moves into it as
