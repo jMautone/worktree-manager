@@ -614,3 +614,13 @@ func TestDoctorReportOfADiagnosis(t *testing.T) {
 		t.Errorf("stderr %q", r.stderr)
 	}
 }
+
+func TestDoctorHelp(t *testing.T) {
+	h := newHarness(t)
+	r := h.run("doctor", "--help")
+	r.mustCode(t, 0)
+	mustContain(t, "stdout", r.stdout, "wt.doctor.v1", "detect", "repos_root", "in use", "exit code is 1")
+	r = h.run("config", "--help")
+	r.mustCode(t, 0)
+	mustContain(t, "stdout", r.stdout, `detect  = ["claude", "--version"]`, "wt doctor")
+}

@@ -34,11 +34,11 @@ Las decisiones puras (`doctor.Git`, `Shell`, `Config`, `Roots`, `Agents`, `Launc
 
 ## 5. Docs e integración
 
-- [ ] 5.1 Escribir el help según D8: `wt doctor --help` (secciones, "en uso", estados, exit code, `--json`) y `detect` en `wt config --help`. Verificar con el test de help existente y un test que `wt doctor --help` menciona `wt.doctor.v1` y `detect`.
-- [ ] 5.2 Actualizar `README.md` y `docs/design/product.md` según D8: §4, §5, §6 (fila de `doctor` y conteo) y la fila de `doctor` en "M5, desglosado en changes" (las diferencias de `proposal.md`). Verificar con `grep -n "doctor\|detect" README.md docs/design/product.md`.
-- [ ] 5.3 Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows`), `go test -race ./...`, `openspec validate --all --strict` (CLI 1.13.0) y la cross-compilación de los 5 targets de `.goreleaser.yaml`. Verificar que gofmt no imprime nada y que no hay fallos.
-- [ ] 5.4 **[macOS]** **[Windows]** **[manual]** Con la config real (perfil `bugfix` con Claude, Warp y VS Code), correr `wt doctor` en zsh y en pwsh, y `git-wt doctor` sin la función: el reporte refleja lo instalado, Warp se detecta en los dos OS, y el exit code es 0. Diferida al pase manual final, según la política de tests manuales del proyecto.
-- [ ] 5.5 Integrar el change:
+- [x] 5.1 Escribir el help según D8: `wt doctor --help` (secciones, "en uso", estados, exit code, `--json`) y `detect` en `wt config --help`. Verificar con el test de help existente y un test que `wt doctor --help` menciona `wt.doctor.v1` y `detect`.
+- [x] 5.2 Actualizar `README.md` y `docs/design/product.md` según D8: §4, §5, §6 (fila de `doctor` y conteo) y la fila de `doctor` en "M5, desglosado en changes" (las diferencias de `proposal.md`). Verificar con `grep -n "doctor\|detect" README.md docs/design/product.md`.
+- [x] 5.3 Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows`), `go test -race ./...`, `openspec validate --all --strict` (CLI 1.13.0) y la cross-compilación de los 5 targets de `.goreleaser.yaml`. Verificar que gofmt no imprime nada y que no hay fallos.
+- [x] 5.4 **[macOS]** **[Windows]** **[manual]** Con la config real (perfil `bugfix` con Claude, Warp y VS Code), correr `wt doctor` en zsh y en pwsh, y `git-wt doctor` sin la función: el reporte refleja lo instalado, Warp se detecta en los dos OS, y el exit code es 0. Diferida al pase manual final, según la política de tests manuales del proyecto.
+- [x] 5.5 Integrar el change:
   - Sumar en `## [Unreleased]` de `CHANGELOG.md`, en *Added*: `wt doctor` (con `--json` y `wt.doctor.v1`) y `detect` en `[agents.<name>]`, con el `detect` de los presets.
   - Usar el PR de la propuesta hacia `m5/sessions`, titulado `feat(doctor): check the setup and what the config names with wt doctor`.
 
