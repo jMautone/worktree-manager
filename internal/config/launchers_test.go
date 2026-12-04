@@ -56,9 +56,9 @@ func TestLauncherAfterAgents(t *testing.T) {
 	for _, v := range cfg.Values {
 		keys = append(keys, v.Key)
 	}
-	i, j := indexOf(keys, "agents.claude.env"), indexOf(keys, "launchers.terminal.preset")
+	i, j := indexOf(keys, "agents.claude.detect"), indexOf(keys, "launchers.terminal.preset")
 	if i < 0 || j != i+1 {
-		t.Errorf("agents.claude.env at %d, launchers.terminal.preset at %d", i, j)
+		t.Errorf("agents.claude.detect at %d, launchers.terminal.preset at %d", i, j)
 	}
 }
 

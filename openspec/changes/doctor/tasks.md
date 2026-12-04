@@ -4,15 +4,15 @@ Las decisiones puras (`doctor.Git`, `Shell`, `Config`, `Roots`, `Agents`, `Launc
 
 ## 1. `detect` en los agentes
 
-- [ ] 1.1 Registrar `agents.<name>.detect` (lista de argumentos, `NoEnv`, fuera de `.wt.toml`, default `[]`, sin plantillas) y sumar `Detect` a `agent.Agent` según D3. Verificar con tests de `config` de "Detect of a user agent", "Detect is not a template", "Empty element of detect" y "Detect of a preset", y que `wt config list` lo muestra después de `env`.
-- [ ] 1.2 Sumar `detect = ["<agente>", "--version"]` a los cinco presets según D3, después de confirmar el flag `--version` en la documentación de cada CLI (dejar el enlace en un comentario de `presets.go`). Verificar con los escenarios de "Presets" de `agents` (`detect` con fuente `default`, y que pisar `command` no toca `detect`).
+- [x] 1.1 Registrar `agents.<name>.detect` (lista de argumentos, `NoEnv`, fuera de `.wt.toml`, default `[]`, sin plantillas) y sumar `Detect` a `agent.Agent` según D3. Verificar con tests de `config` de "Detect of a user agent", "Detect is not a template", "Empty element of detect" y "Detect of a preset", y que `wt config list` lo muestra después de `env`.
+- [x] 1.2 Sumar `detect = ["<agente>", "--version"]` a los cinco presets según D3, después de confirmar el flag `--version` en la documentación de cada CLI (dejar el enlace en un comentario de `presets.go`). Verificar con los escenarios de "Presets" de `agents` (`detect` con fuente `default`, y que pisar `command` no toca `detect`).
 
 ## 2. Efectos nuevos
 
-- [ ] 2.1 Implementar `process.Probe` según D3: argv sin intérprete, stdin vacío, stdout y stderr capturados (64 KiB), límite de tiempo con `WaitDelay`, y en unix el grupo de procesos. Verificar con tests de `process`: exit 0 con salida, exit 3 con stderr, programa inexistente, y un programa que duerme cortado por el límite (con un límite corto inyectado) sin dejar el `Wait` colgado aunque un hijo herede los pipes (unix).
-- [ ] 2.2 Implementar `launch.Installed` e `InstallEnv` según D5, con `URIScheme` en un archivo `windows` que lee el registro con `golang.org/x/sys/windows/registry`. Verificar con tests de tabla por preset y OS (`InstallEnv` falso), y que `GOOS=windows go vet ./...` compila. **[Windows]** el `URIScheme` real se prueba en el job de Windows del PR de release.
-- [ ] 2.3 Mover la tabla de líneas de instalación a `internal/shell` (`shell.InstallLine`) y usarla en el help de `wt shell init` según D6. Verificar con el test existente de "Help shows the lines" sin cambios.
-- [ ] 2.4 Sumar `Reported` a `cli.Error` según D2. Verificar con un test de `Run`: con `--json` y `Reported`, stderr queda vacío y el exit code es el del error; sin `--json`, stderr es `wt: <msg>`.
+- [x] 2.1 Implementar `process.Probe` según D3: argv sin intérprete, stdin vacío, stdout y stderr capturados (64 KiB), límite de tiempo con `WaitDelay`, y en unix el grupo de procesos. Verificar con tests de `process`: exit 0 con salida, exit 3 con stderr, programa inexistente, y un programa que duerme cortado por el límite (con un límite corto inyectado) sin dejar el `Wait` colgado aunque un hijo herede los pipes (unix).
+- [x] 2.2 Implementar `launch.Installed` e `InstallEnv` según D5, con `URIScheme` en un archivo `windows` que lee el registro con `golang.org/x/sys/windows/registry`. Verificar con tests de tabla por preset y OS (`InstallEnv` falso), y que `GOOS=windows go vet ./...` compila. **[Windows]** el `URIScheme` real se prueba en el job de Windows del PR de release.
+- [x] 2.3 Mover la tabla de líneas de instalación a `internal/shell` (`shell.InstallLine`) y usarla en el help de `wt shell init` según D6. Verificar con el test existente de "Help shows the lines" sin cambios.
+- [x] 2.4 Sumar `Reported` a `cli.Error` según D2. Verificar con un test de `Run`: con `--json` y `Reported`, stderr queda vacío y el exit code es el del error; sin `--json`, stderr es `wt: <msg>`.
 
 ## 3. Los chequeos
 

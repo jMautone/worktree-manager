@@ -301,6 +301,9 @@ func missingArg(cmd *cobra.Command, name string) *Error {
 // wt.error.v1 JSON document.
 func (a *app) printError(e *Error, asJSON bool) {
 	msg := oneLine(e.Msg)
+	if asJSON && e.Reported {
+		return
+	}
 	if asJSON {
 		doc := struct {
 			Schema  string   `json:"schema"`
