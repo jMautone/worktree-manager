@@ -72,7 +72,7 @@ func TestSessionRun(t *testing.T) {
 		h.sb.WriteFile(recordPath(repo, "feat"), "schema = \"wt.session.v1\"\nagent = \"echo\"\n")
 		r := h.run("-C", feat, "session", "run", "@")
 		r.mustCode(t, 0)
-		if !strings.HasPrefix(r.stdout, "feat\npath      "+feat+"\n") || strings.TrimSpace(lastLine(r.stdout)) != "again feat" {
+		if !strings.HasPrefix(r.stdout, "feat\npath      "+testutil.Comparable(t, feat)+"\n") || strings.TrimSpace(lastLine(r.stdout)) != "again feat" {
 			t.Errorf("stdout:\n%s", r.stdout)
 		}
 	})
@@ -180,6 +180,9 @@ func TestShellAfterASession(t *testing.T) {
 		}
 	})
 	t.Run("protocol variables not passed", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("the shell is $SHELL, an sh script; Windows opens pwsh")
+		}
 		h := newHarness(t)
 		markRepo(h)
 		out := h.sb.Path("env.txt")

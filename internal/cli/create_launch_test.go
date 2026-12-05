@@ -80,6 +80,19 @@ func otherPreset() string {
 	return "terminal"
 }
 
+// launcherNames is the hint's list of launchers: names, plus the presets
+// available on the OS the test runs on, sorted.
+func launcherNames(names ...string) string {
+	presets, _ := launch.Presets(runtime.GOOS)[launch.Table].(map[string]any)
+	for p := range presets {
+		if !slices.Contains(names, p) {
+			names = append(names, p)
+		}
+	}
+	slices.Sort(names)
+	return strings.Join(names, ", ")
+}
+
 // Scenarios of "Arguments and flags" with --in and --editor, and of
 // "Terminals and editors" and "Launch failures" of launchers: nothing is
 // created.
@@ -101,7 +114,7 @@ func TestCreateLaunchErrors(t *testing.T) {
 	}{
 		{[]string{"--in", "rec", "-x", "echo hi"}, 2, []string{"--in", "-x"}},
 		{[]string{"--in", "rec", "--cd"}, 2, []string{"--in", "--cd"}},
-		{[]string{"--in", "nope"}, 2, []string{`"nope"`, "ed, missing, other, p, pl, rec"}},
+		{[]string{"--in", "nope"}, 2, []string{`"nope"`, launcherNames("ed", "missing", "other", "p", "pl", "rec")}},
 		{[]string{"--in", "ed"}, 2, []string{"ed", "--editor=ed"}},
 		{[]string{"--editor=p"}, 2, []string{"p", "--in p"}},
 		{[]string{"--editor"}, 2, []string{"--editor=<launcher>"}},

@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -68,7 +69,7 @@ func TestSessionShow(t *testing.T) {
 		if doc["created"] != "2026-12-02T15:00:00Z" || doc["last_used"] != "2026-12-02T15:00:00Z" {
 			t.Errorf("times %v %v", doc["created"], doc["last_used"])
 		}
-		if doc["repo"] != "repo" || doc["repo_path"] != testutil.Comparable(t, repo) || doc["record"] != recordPath(testutil.Comparable(t, repo), "feat") {
+		if doc["repo"] != "repo" || doc["repo_path"] != testutil.Comparable(t, repo) || testutil.Comparable(t, fmt.Sprint(doc["record"])) != recordPath(testutil.Comparable(t, repo), "feat") {
 			t.Errorf("repo %v, repo_path %v, record %v", doc["repo"], doc["repo_path"], doc["record"])
 		}
 		for _, k := range []string{"changes", "base", "upstream", "last_commit", "operation", "integration", "vars"} {

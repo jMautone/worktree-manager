@@ -17,7 +17,9 @@ import (
 func resumeRepo(h *harness) (repo, feat, directive string) {
 	h.t.Helper()
 	repo, feat = markRepo(h)
-	return repo, feat, h.activate()
+	// The path git reports, symbolic links resolved (macOS's /var), is the
+	// one wt prints, records and moves the shell to.
+	return repo, testutil.Comparable(h.t, feat), h.activate()
 }
 
 // echoAgent is the user file with the agent echo: its command prints new,
@@ -158,7 +160,7 @@ func TestResumeSession(t *testing.T) {
 		h.sb.WriteFile(recordPath(repo, "feat"), "not = [toml")
 		r := h.run("resume", "feat")
 		r.mustCode(t, 1)
-		mustContain(t, "stderr", firstLine(r.stderr), recordPath(repo, "feat"))
+		mustContainPath(t, "stderr", firstLine(r.stderr), recordPath(repo, "feat"))
 		if readDirective(t, directive) != "" || fileExists(filepath.Join(repo, "pre.txt")) {
 			t.Error("moved or ran a hook")
 		}
@@ -319,9 +321,7 @@ func TestResumePicker(t *testing.T) {
 			io.WriteString(w, keyEnter)
 		}, "resume", "--no-agent")
 		p.mustCode(t, 0)
-		if got := readDirective(t, directive); got != alpha {
-			t.Errorf("directive %q, want alpha", got)
-		}
+		mustDirective(t, directive, alpha)
 	})
 	t.Run("cancel", func(t *testing.T) {
 		h := newHarness(t)

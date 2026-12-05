@@ -159,10 +159,9 @@ func TestCdRecordsTheUse(t *testing.T) {
 		h.sb.WriteFile(recordPath(repo, "feat"), "not = [toml")
 		r := h.run("cd", "feat")
 		r.mustCode(t, 0)
-		mustContain(t, "stderr", r.stderr, "feat", recordPath(repo, "feat"))
-		if got := readDirective(t, directive); got != feat {
-			t.Errorf("directive %q", got)
-		}
+		mustContain(t, "stderr", r.stderr, "feat")
+		mustContainPath(t, "stderr", r.stderr, recordPath(repo, "feat"))
+		mustDirective(t, directive, feat)
 		if fileText(t, recordPath(repo, "feat")) != "not = [toml" {
 			t.Error("the record changed")
 		}

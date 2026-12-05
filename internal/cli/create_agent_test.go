@@ -133,7 +133,7 @@ func TestCreateRunsAnAgent(t *testing.T) {
 		h.activate()
 		h.sb.Setenv("WT_PREVIOUS_DIR", h.sb.Root)
 		record := h.sb.Path("env.txt")
-		h.agentConfig("envtest", shellArgv("env > '"+record+"'", "set > \""+record+"\""),
+		h.agentConfig("envtest", shellArgv("env > '"+record+"'", "set > "+record),
 			"[agents.envtest.env]", `WT_TEST_AGENT = "yes"`)
 		h.run("create", "feat", "--agent=envtest").mustCode(t, 0)
 		b, err := os.ReadFile(record)

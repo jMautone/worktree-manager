@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jMautone/worktree-manager/internal/cli"
+	"github.com/jMautone/worktree-manager/internal/config"
 	"github.com/jMautone/worktree-manager/internal/testutil"
 )
 
@@ -101,6 +102,23 @@ func (h *harness) repo() string {
 
 // userConfigPath is where the sandbox's user configuration file lives.
 func (h *harness) userConfigPath() string {
+	goos := h.goos
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	if goos != runtime.GOOS {
+		// The file wt reads when it runs as goos, as a test that fakes
+		// macOS on Windows does.
+		home := h.sb.Getenv("HOME")
+		if goos == "windows" {
+			home = h.sb.Getenv("USERPROFILE")
+		}
+		p, err := config.UserFile(goos, h.sb.Getenv, home)
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		return p
+	}
 	if runtime.GOOS == "windows" {
 		return filepath.Join(h.sb.Getenv("APPDATA"), "wt", "config.toml")
 	}

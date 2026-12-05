@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jMautone/worktree-manager/internal/launch"
 	"github.com/jMautone/worktree-manager/internal/testutil"
 )
 
@@ -136,7 +137,9 @@ func TestConfigListSources(t *testing.T) {
 	r.mustCode(t, 0)
 	doc := decodeOne(t, r.stdout)
 	keys, _ := doc["keys"].([]any)
-	if doc["schema"] != "wt.config.list.v1" || len(keys) != 41 {
+	// Three keys for each launcher preset of this OS: none on Linux.
+	presets, _ := launch.Presets(runtime.GOOS)[launch.Table].(map[string]any)
+	if doc["schema"] != "wt.config.list.v1" || len(keys) != 41+3*len(presets) {
 		t.Fatalf("document = %v", doc)
 	}
 	first, _ := keys[0].(map[string]any)

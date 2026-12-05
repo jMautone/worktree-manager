@@ -341,7 +341,8 @@ func TestExternalCommandProtocolVariables(t *testing.T) {
 	h.isolatePath()
 	h.activate()
 	env := h.sb.Path("env.txt")
-	h.script("wt-env", "env > "+env)
+	// export -p, a builtin: the isolated PATH has no env on macOS.
+	h.script("wt-env", "export -p > "+env)
 	h.run("env").mustCode(t, 0)
 	b, err := os.ReadFile(env)
 	if err != nil {

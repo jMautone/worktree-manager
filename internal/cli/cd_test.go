@@ -46,6 +46,16 @@ func mustDirective(t *testing.T, path, want string) {
 	}
 }
 
+// mustContainPath checks that s names the path p, either as written or with
+// its symbolic links and short names resolved, as git may report it
+// (macOS's /private/var, Windows's RUNNER~1).
+func mustContainPath(t *testing.T, name, s, p string) {
+	t.Helper()
+	if !strings.Contains(s, p) && !strings.Contains(s, testutil.Comparable(t, p)) {
+		t.Errorf("%s %q does not name %q", name, s, p)
+	}
+}
+
 // cdRepo creates <sandbox>/repo with the linked worktree
 // <sandbox>/repo.worktrees/feat, and starts in a subdirectory of the main one.
 func cdRepo(h *harness) (repo, feat string) {
