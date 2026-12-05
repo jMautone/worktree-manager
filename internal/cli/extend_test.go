@@ -568,3 +568,13 @@ func TestCompletionWithAnInvalidConfiguration(t *testing.T) {
 		t.Errorf("offered = %v", offered)
 	}
 }
+
+func TestHelpMentionsAliasesAndExternalCommands(t *testing.T) {
+	h := newHarness(t)
+	r := h.run("--help")
+	r.mustCode(t, 0)
+	mustContain(t, "wt --help", r.stdout, "[aliases]", "wt-<name>", `"wt help <name>"`)
+	r = h.run("config", "--help")
+	r.mustCode(t, 0)
+	mustContain(t, "wt config --help", r.stdout, "[aliases]", "{args}", "hash_port", "codename(n)")
+}

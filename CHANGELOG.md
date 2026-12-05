@@ -107,6 +107,26 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   `wt doctor` runs with the agent's `env` and that must exit 0 within 10
   seconds; the first line it prints is shown. The presets have
   `detect = ["<agent>", "--version"]`.
+- Aliases: a table `[aliases]` in the user file, `name = "command line"`.
+  `wt <alias> [<arg>...]` runs the line as `-x` runs a command, in the
+  current directory, and exits with its exit code. The line is a template
+  with the variables of the hooks of every event of the current worktree
+  and `{args}`, the arguments, each quoted as one argument (appended when
+  the line has no `{args}`). A repository's `.wt.toml` cannot set aliases.
+- External commands: `wt <x> [<arg>...]` runs the program `wt-<x>` on the
+  `PATH` with the arguments as they are, and exits with its exit code. A
+  command of `wt` always wins over an alias, and an alias over a `wt-<x>`;
+  `wt-launch-<x>` plugins are not commands. Neither moves the shell.
+  Before the name, `--dry-run` prints the line that would run, `--json` is
+  a usage error and `--no-color` sets `NO_COLOR=1`.
+- `wt help <name>` says what an alias or an external command runs, and
+  completions offer both.
+- `wt doctor` has the sections `aliases` and `external`, which warn about an
+  alias or a `wt-<x>` that a command of `wt`, or an alias, hides.
+- The template filters `hash_port` (a port from 10000 to 19999, the 32-bit
+  FNV-1a hash of the text modulo 10000 plus 10000) and `codename(n)` (`n`
+  words, 2 by default, from two lists of 256 words), the same on every OS,
+  in every template. A filter may take an integer argument in parentheses.
 
 ### Changed
 

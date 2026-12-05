@@ -93,8 +93,8 @@ func Suggest(name string, candidates []string) []string
 // External es un wt-<x> encontrado; Externals se queda con el primero de
 // cada nombre en el orden de PATH, filtra los inválidos y los launch-, y
 // en Windows quita la extensión de PATHEXT.
-type External struct{ Name, Path string }
-func Externals(dirs []Listing, goos string, pathext []string) []External
+type ExternalCommand struct{ Name, Path string }
+func Externals(dirs []Listing, goos string, pathext []string) []ExternalCommand
 ```
 
 La línea de un alias también es pura: `AliasLine(t *template.Template, values map[string]string, args []string, goos string) string`. Para `{args}` se suma a `template` un render con variables de lista:
@@ -104,8 +104,8 @@ La línea de un alias también es pura: `AliasLine(t *template.Template, values 
 // se aplican a cada elemento y join arma el resultado.
 func (t *Template) RenderLists(values map[string]string, lists map[string][]string,
     join func([]string) string) string
-func (t *Template) Uses(name string) bool          // ¿aparece la variable?
-func (t *Template) UsesAny(names []string) bool
+func (t *Template) Uses(name string) bool              // ¿aparece la variable?
+func (t *Template) UsesOther(names ...string) bool    // ¿usa una variable que no es ninguna de names?
 ```
 
 `join` es `process.ArgvLine(goos, words)` para no repetir las reglas de comillas; sin `{args}` en la plantilla, `AliasLine` agrega `" " + ArgvLine(args)` si hay argumentos. `ArgvLine` y no `Line`: un solo argumento también va entre comillas, porque es un argumento y no una línea.
@@ -145,7 +145,7 @@ A verificar al implementar (tarea 4.1): que cobra llama al `ValidArgsFunction` d
 
 ```go
 func Aliases(aliases map[string]string, builtin func(string) bool) []Check
-func External(found []extend.External, builtin func(string) bool, aliases map[string]string) []Check
+func External(found []extend.ExternalCommand, builtin func(string) bool, aliases map[string]string) []Check
 ```
 
 `doctor.Sections` suma `aliases` y `external` entre `profiles` y `repository`. `cli/doctor.go` arma los hechos: los aliases de la config ya cargada, y los externos con `os.ReadDir` de cada directorio del `PATH` pasado por `extend.Externals` (en unix, `lookPath` confirma el bit de ejecución de cada candidato). Con la config inválida, las dos secciones quedan afuera como las demás que dependen de la config, salvo `external`, que se arma igual sin aliases.

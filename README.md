@@ -70,6 +70,10 @@ That is the workflow `wt` is built for.
   integration and everything your configuration uses: agents, terminals,
   editors, profiles, and the current repository's unapproved hooks and
   leftover records. It never checks what you do not use.
+- 🧱 **Extend it without forking it.** `[aliases]` turns your own command
+  lines into `wt` commands, with the worktree's values (`wt dev` can start a
+  dev server on `{branch|hash_port}`, a port of its own per branch), and any
+  `wt-<x>` program on your `PATH` runs as `wt <x>`, as git does.
 - 🪝 **Hooks.** Copy `.env`, install dependencies or tear down a database
   around `create`, `cd` and `remove`. Slow cleanup runs in the background,
   with a log.
@@ -254,6 +258,37 @@ repository's sessions. Each agent's `detect` (for the presets,
 `<agent> --version`) must exit 0 within 10 seconds. The exit code is 1 when
 a check is an error, and `--json` prints the `wt.doctor.v1` document.
 
+### Extend wt
+
+Aliases are command lines of your user file. They run in the current
+directory, with `sh -c` on macOS and Linux and `cmd.exe` on Windows, and
+`wt` exits with their exit code:
+
+```toml
+[aliases]
+dev = "npm run dev -- --port {branch|hash_port}"
+db  = "docker run -d --name {repo}-{name|sanitize}-db -p {branch|hash_port}:5432 postgres {args}"
+```
+
+```console
+$ wt dev                   # npm run dev -- --port 15681 on the branch feat
+$ wt help dev
+dev is an alias for: npm run dev -- --port {branch|hash_port}
+```
+
+An alias takes the variables of the hooks (`{repo}`, `{name}`, `{branch}`,
+`{path}`, `{marker}`, `{var.<key>}`) and `{args}`, the arguments you type
+after its name, each quoted as one argument; without `{args}` they are
+appended. Any program named `wt-<x>` on your `PATH` runs as `wt <x>`, with
+your arguments as they are. A command of `wt` always wins over an alias,
+and an alias over a `wt-<x>`; `wt doctor` warns about the ones that never
+run. Completions offer both.
+
+The filters `hash_port` (a port from 10000 to 19999) and `codename(n)` (a
+name of `n` words, like `pink-gorilla`) work in every template: hooks,
+`worktree_path`, agents, launchers and aliases. They give the same result
+on every OS.
+
 ### Commands
 
 | Command | What it does |
@@ -278,6 +313,7 @@ a check is an error, and `--json` prints the `wt.doctor.v1` document.
 | `wt statusline [--format <template>] [--timeout <duration>]` | Print the current worktree's state in one line, for a prompt or a status line |
 | `wt config list\|get\|path [--profile <name>]` | Inspect the configuration and where each value comes from |
 | `wt doctor` | Check git, the shell integration and what the configuration uses |
+| `wt <alias>` / `wt <x>` | Run an alias of `[aliases]`, or the program `wt-<x>` on the `PATH` |
 
 Every command takes `--json`, `--dry-run`, `--no-color` and `-C <dir>`.
 `wt <command> --help` explains each one in detail.
@@ -373,6 +409,9 @@ post-remove = ["docker rm -f {repo}-{name|sanitize}-db"]
 
 [session]
 archive = false                        # session.archive: delete a removed worktree's record, not archive it
+
+[aliases]                              # wt dev, wt up ...
+dev = "npm run dev -- --port {branch|hash_port}"
 ```
 
 Hooks run with `sh -c` on macOS and Linux and `cmd.exe` on Windows. `pre-*`
@@ -381,8 +420,8 @@ write a log. `--no-hooks` skips them for one run.
 
 An agent's `command` and `resume` are argument lists, one element per
 argument, so there is no quoting to get right; `env` adds variables to its
-environment. A repository's `.wt.toml` cannot define agents, launchers or
-profiles.
+environment. A repository's `.wt.toml` cannot define agents, launchers,
+profiles or aliases.
 
 A repository can share its hooks in a `[hooks]` table of its `.wt.toml`. They
 run after yours, and only once you approve them: `wt hook list` shows what
@@ -416,7 +455,7 @@ milestone are on [Releases](https://github.com/jMautone/worktree-manager/release
 | ✅ | **The differentiator**: multi-repo workspace, cross-repo names, batch | `0.2.0` | released |
 | 🚧 | **Closing the loop**: hooks, project hooks, sync, merge | `0.3.0` | in progress |
 | ⏳ | **Richness**: one rich list view, branch state, picker, statusline | `0.4.0` | |
-| ⏳ | **Extension and sessions**: agents, sessions, resume, launchers, profiles, doctor | `1.0.0` | |
+| ⏳ | **Extension and sessions**: agents, sessions, resume, launchers, profiles, doctor, aliases and plugins | `1.0.0` | |
 | ⏳ | **Orchestration**: session context, agent integrations, MCP server, dashboard | `1.1.0` | |
 | ⏳ | **Product**: distribution, docs generation, forge, LLM commits | `1.2.0` | |
 

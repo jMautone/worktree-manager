@@ -49,6 +49,11 @@ A command is a template, like worktree_path, with {repo}, {repo_parent},
 are: write the quotes a path with spaces needs. {{ and }} write a literal
 { and }, as in awk '{{print $1}}'.
 
+Every template takes the filters sanitize (a valid directory name),
+lower, hash_port (a port from 10000 to 19999, the same for the same text
+on every OS) and codename(n) (n words, 2 by default, from 1 to 8, as
+pink-gorilla), applied left to right: {branch|sanitize|lower}.
+
 A repository's .wt.toml may have a [hooks] table too. Its commands run
 after the user's of the same event, and only once approved with
 "wt hook approve"; "wt config get" and "wt config list" show only the
@@ -122,6 +127,22 @@ belong in a profile, not at the root. "wt config list --profile <name>"
 and "wt config get <key> --profile <name>" show the values with that
 profile. A repository's .wt.toml may set neither profiles nor
 default_profile.
+
+Aliases are commands of your own: "wt dev" runs the alias dev. They are
+the table [aliases] of the user file, with no environment variable:
+
+  [aliases]
+  dev = "npm run dev -- --port {branch|hash_port}"
+  up  = "docker compose -p {repo}-{name|sanitize} up {args}"
+
+An alias is a command line, run like -x by sh -c on macOS and Linux and
+by cmd.exe on Windows, in the current directory, and wt exits with its
+exit code. It is a template with the variables of the hooks of every
+event ({repo}, {name}, {branch}, {path}, {marker}, {var.<key>}, ...) of
+the worktree you are in, and {args}: the arguments after its name, each
+quoted as one argument. Without {args}, they are appended. A name is
+lowercase letters, digits and -; one that is a command of wt never runs.
+A repository's .wt.toml may not set aliases.
 
 When "wt remove", "wt merge" or "wt prune" end a worktree, its session
 record ("wt mark", "wt var", its agent and times) moves to the repository's

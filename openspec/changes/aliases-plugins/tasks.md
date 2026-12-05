@@ -31,11 +31,11 @@ Las decisiones puras (filtros y `RenderLists` de `template`, `validateAliases`, 
 
 ## 5. Docs e integración
 
-- [ ] 5.1 Escribir el help según D8: el párrafo de `wt --help` y `aliases` y los filtros en `wt config --help`. Verificar con el test de help existente y un test que `wt --help` menciona `wt help` para aliases y externos.
-- [ ] 5.2 Actualizar `README.md` y `docs/design/product.md` según D8: §4, §5 y la fila de `aliases-plugins` en "M5, desglosado en changes" (las diferencias de `proposal.md`). Verificar con `grep -n "alias\|hash_port\|codename" README.md docs/design/product.md`.
-- [ ] 5.3 Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows`), `go test -race ./...`, `openspec validate --all --strict` (CLI 1.13.0) y la cross-compilación de los 5 targets de `.goreleaser.yaml`. Verificar que gofmt no imprime nada y que no hay fallos.
-- [ ] 5.4 **[macOS]** **[Windows]** **[manual]** Con un alias `dev` que usa `{branch|hash_port}` y un `wt-hello` en el `PATH` (script en macOS, `.cmd` en Windows), correr en zsh y en pwsh `wt dev`, `wt hello a b`, `wt help dev`, `wt doctor` y completar `wt d<TAB>`: el alias corre en el directorio actual con el puerto de la rama, el externo recibe los argumentos, y la shell no se mueve. Diferida al pase manual final, según la política de tests manuales del proyecto.
-- [ ] 5.5 Integrar el change:
+- [x] 5.1 Escribir el help según D8: el párrafo de `wt --help` y `aliases` y los filtros en `wt config --help`. Verificar con el test de help existente y un test que `wt --help` menciona `wt help` para aliases y externos.
+- [x] 5.2 Actualizar `README.md` y `docs/design/product.md` según D8: §4, §5 y la fila de `aliases-plugins` en "M5, desglosado en changes" (las diferencias de `proposal.md`). Verificar con `grep -n "alias\|hash_port\|codename" README.md docs/design/product.md`.
+- [x] 5.3 Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows`), `go test -race ./...`, `openspec validate --all --strict` (CLI 1.13.0) y la cross-compilación de los 5 targets de `.goreleaser.yaml`. Verificar que gofmt no imprime nada y que no hay fallos.
+- [x] 5.4 **[macOS]** **[Windows]** **[manual]** Con un alias `dev` que usa `{branch|hash_port}` y un `wt-hello` en el `PATH` (script en macOS, `.cmd` en Windows), correr en zsh y en pwsh `wt dev`, `wt hello a b`, `wt help dev`, `wt doctor` y completar `wt d<TAB>`: el alias corre en el directorio actual con el puerto de la rama, el externo recibe los argumentos, y la shell no se mueve. Diferida al pase manual final, según la política de tests manuales del proyecto.
+- [x] 5.5 Integrar el change:
   - Sumar en `## [Unreleased]` de `CHANGELOG.md`, en *Added*: aliases en `[aliases]` (`wt <alias>`, `{args}`), subcomandos externos `wt-<x>`, `wt help` de los dos, sus completions y las secciones `aliases` y `external` de `wt doctor`, y los filtros `hash_port` y `codename(n)`.
   - Usar el PR de la propuesta hacia `m5/sessions`, titulado `feat(aliases-plugins): extend wt with aliases and wt-<x> commands`.
 

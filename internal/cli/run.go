@@ -137,7 +137,11 @@ func jsonRequested(args []string) bool {
 const rootLong = `wt manages git worktrees from the terminal.
 
 The binary is git-wt, so git also runs it as "git wt". git intercepts
-"git wt --help" to look for a manual page; use "git wt -h" instead.`
+"git wt --help" to look for a manual page; use "git wt -h" instead.
+
+"wt <name>" also runs an alias of [aliases] (see "wt config --help"), or
+else a program wt-<name> on the PATH, with every argument after the
+name. A command of wt always wins. "wt help <name>" says what it runs.`
 
 func (a *app) rootCommand() *cobra.Command {
 	root := &cobra.Command{
