@@ -178,7 +178,7 @@ Once the script is loaded, `wt` SHALL run the function even when an executable n
 - **THEN** `git-wt list` runs, not that executable
 
 ### Requirement: Completions
-Loading the script SHALL also register completions for `wt`. They SHALL offer the subcommands and flags of every command, and for the argument of `wt shell init`, the supported shell names.
+Loading the script SHALL also register completions for `wt`. They SHALL offer the subcommands and flags of every command, and for the argument of `wt shell init`, the supported shell names. For the command name, after the commands of `wt`, they SHALL offer every alias (see the `aliases-plugins` capability) whose name is not a command of `wt`, with the description `alias`, and every external command found on the `PATH` whose name is neither a command of `wt` nor an alias, with the description `external command`; an invalid configuration SHALL leave out the aliases. For the arguments of an alias or of an external command, they SHALL let the shell offer what it offers by default, file names included.
 
 For the argument of `wt cd` and of `wt path`, they SHALL offer, each name once and in this order:
 
@@ -197,6 +197,16 @@ Requesting a completion SHALL never write to the terminal, not even a configurat
 #### Scenario: Subcommands
 - **WHEN** the user requests completions for `wt sh`
 - **THEN** `shell` is offered
+
+#### Scenario: Aliases and external commands
+- **WHEN** the user file contains `[aliases]` with `deploy = "echo deploy"` and `list = "echo mine"`, a directory in `PATH` holds `wt-doc` and `wt-launch-rec`, and the user requests completions for `wt d`
+- **THEN** `doctor`, `deploy`, with the description `alias`, and `doc`, with the description `external command`, are offered
+- **AND** `list` is offered once, as the command of `wt`
+- **AND** `launch-rec` is not offered
+
+#### Scenario: Arguments of an alias
+- **WHEN** the user file contains `[aliases]` with `dev = "npm run dev"` and in a directory that holds the file `notes.txt` the user requests completions for `wt dev no`
+- **THEN** `notes.txt` is offered
 
 #### Scenario: Shell names
 - **WHEN** the user requests completions for `wt shell init `

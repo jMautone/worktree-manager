@@ -20,6 +20,9 @@ type stateJob struct {
 	base base
 	// store holds the worktree's record; nil reads no record.
 	store *session.Store
+	// profiles show the session's profile and its agent; nil shows the
+	// record's.
+	profiles *profileSet
 }
 
 // stateReads is how many worktrees have their state read at once, across
@@ -84,6 +87,9 @@ func readRecord(j stateJob) (*session.State, string) {
 	rec, err := loadState(*j.store, j.w)
 	if err != nil {
 		return nil, recordWarning(j.w, err)
+	}
+	if j.profiles != nil {
+		rec = j.profiles.effective(rec)
 	}
 	return &rec, ""
 }

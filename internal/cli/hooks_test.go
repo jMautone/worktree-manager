@@ -886,8 +886,9 @@ func TestNoHooksOnOtherCommands(t *testing.T) {
 	}
 }
 
-// Without cd hooks, wt cd - runs no git command, as before hooks.
-func TestCdPreviousWithoutHooksRunsNoGit(t *testing.T) {
+// Without cd hooks, wt cd - runs only the reads that find the worktree
+// whose last use it records (sessions, "Last use").
+func TestCdPreviousWithoutHooksRunsOnlyReads(t *testing.T) {
 	h := newHarness(t)
 	_, feat := cdRepo(h)
 	h.activate()
@@ -896,8 +897,10 @@ func TestCdPreviousWithoutHooksRunsNoGit(t *testing.T) {
 	calls, restore := cli.RecordGit()
 	defer restore()
 	h.run("cd", "-").mustCode(t, 0)
-	if len(*calls) != 0 {
-		t.Errorf("git ran: %q", *calls)
+	for _, c := range *calls {
+		if c[0] != "worktree" && c[0] != "rev-parse" || c[0] == "worktree" && c[1] != "list" {
+			t.Errorf("git ran: %q", c)
+		}
 	}
 }
 

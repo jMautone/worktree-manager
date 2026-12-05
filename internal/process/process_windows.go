@@ -31,7 +31,10 @@ func detach(newCmd func() *exec.Cmd) error {
 			return err
 		}
 		cmd := newCmd()
-		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: flags}
+		if cmd.SysProcAttr == nil {
+			cmd.SysProcAttr = &syscall.SysProcAttr{}
+		}
+		cmd.SysProcAttr.CreationFlags = flags
 		if err = cmd.Start(); err == nil {
 			return cmd.Process.Release()
 		}

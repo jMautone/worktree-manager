@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/jMautone/worktree-manager/internal/git"
 	"github.com/jMautone/worktree-manager/internal/hook"
@@ -131,4 +133,23 @@ func BlockGit(arg string) (release, restore func()) {
 	var once sync.Once
 	gitRunner = func(environ []string) git.Runner { return blocker{saved(environ), arg, ch} }
 	return func() { once.Do(func() { close(ch) }) }, func() { gitRunner = saved }
+}
+
+// SetDetectTimeout changes how long wt doctor lets a detect run, until
+// restore is called.
+func SetDetectTimeout(d time.Duration) (restore func()) {
+	saved := detectTimeout
+	detectTimeout = d
+	return func() { detectTimeout = saved }
+}
+
+// HideApplications makes wt doctor see only the application directories
+// under root, until restore is called: /Applications of the machine that
+// runs the tests does not count.
+func HideApplications(root string) (restore func()) {
+	saved := appDirExists
+	appDirExists = func(p string) bool {
+		return strings.HasPrefix(p, root) && dirExists(p)
+	}
+	return func() { appDirExists = saved }
 }

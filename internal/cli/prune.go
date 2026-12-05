@@ -36,7 +36,8 @@ func (a *app) pruneCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := a.loadConfig(repo.root()); err != nil {
+			cfg, err := a.loadConfig(repo.root())
+			if err != nil {
 				return err
 			}
 			// git prunes by the same rule it reports prunable worktrees
@@ -48,7 +49,7 @@ func (a *app) pruneCommand() *cobra.Command {
 				}
 			}
 			if !a.dryRun {
-				a.archiveOrphans(ctx, dir)
+				a.archiveOrphans(ctx, dir, !configBool(cfg, "session.archive"))
 			}
 			return a.printPruned(pruned)
 		}),

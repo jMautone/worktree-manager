@@ -25,15 +25,21 @@ type Marker struct {
 }
 
 // State is what a record says of its worktree: its marker, nil when it has
-// none, and its variables, never nil.
+// none, its variables, never nil, and what the session keeps to resume it:
+// its agent, "" for none, and when it was created and last used, zero when
+// not set.
 type State struct {
-	Marker *Marker
-	Vars   map[string]string
+	Marker   *Marker
+	Vars     map[string]string
+	Agent    string
+	Profile  string // the profile named with --profile, "" for none
+	Created  time.Time
+	LastUsed time.Time
 }
 
 // Clone returns a copy of s that shares nothing with it.
 func (s State) Clone() State {
-	c := State{Vars: maps.Clone(s.Vars)}
+	c := State{Vars: maps.Clone(s.Vars), Agent: s.Agent, Profile: s.Profile, Created: s.Created, LastUsed: s.LastUsed}
 	if c.Vars == nil {
 		c.Vars = map[string]string{}
 	}
@@ -108,7 +114,46 @@ func Decode(data []byte) (Record, State, error) {
 			s.Vars[k] = str
 		}
 	}
+	if v, ok := raw["agent"]; ok {
+		if s.Agent, ok = v.(string); !ok {
+			return Record{}, State{}, errors.New("agent is not a string")
+		}
+	}
+	if v, ok := raw["profile"]; ok {
+		if s.Profile, ok = v.(string); !ok {
+			return Record{}, State{}, errors.New("profile is not a string")
+		}
+	}
+	for _, f := range []struct {
+		key string
+		dst *time.Time
+	}{{"created", &s.Created}, {"last_used", &s.LastUsed}} {
+		if v, ok := raw[f.key]; ok {
+			t, ok := v.(time.Time)
+			if !ok {
+				return Record{}, State{}, fmt.Errorf("%s is not an offset date-time", f.key)
+			}
+			*f.dst = t.UTC()
+		}
+	}
 	return Record{raw: raw}, s, nil
+}
+
+// Touch is s used at now: LastUsed is now, in UTC, truncated to the second.
+func Touch(s State, now time.Time) State {
+	s = s.Clone()
+	s.LastUsed = now.UTC().Truncate(time.Second)
+	return s
+}
+
+// Born is s for a worktree wt create just created at now, with agent and
+// profile ("" for none): created and last used at now.
+func Born(s State, now time.Time, agent, profile string) State {
+	s = Touch(s, now)
+	s.Created = s.LastUsed
+	s.Agent = agent
+	s.Profile = profile
+	return s
 }
 
 // tomlValue writes a decoded value for a message: strings quoted.
@@ -119,9 +164,10 @@ func tomlValue(v any) string {
 	return fmt.Sprintf("%v", v)
 }
 
-// With returns r with its marker and variables replaced by s's, every other
-// key kept, and whether the result is empty: no key left but schema. A
-// marker table keeps the keys of the old one that Marker does not name.
+// With returns r with its marker, variables, agent, profile and times replaced by
+// s's, every other key kept, and whether the result is empty: no key left
+// but schema. A marker table keeps the keys of the old one that Marker does
+// not name.
 func (r Record) With(s State) (Record, bool) {
 	raw := maps.Clone(r.raw)
 	if raw == nil {
@@ -150,6 +196,24 @@ func (r Record) With(s State) (Record, bool) {
 			t[k] = v
 		}
 		raw["vars"] = t
+	}
+
+	for _, f := range []struct{ key, v string }{{"agent", s.Agent}, {"profile", s.Profile}} {
+		if f.v == "" {
+			delete(raw, f.key)
+		} else {
+			raw[f.key] = f.v
+		}
+	}
+	for _, f := range []struct {
+		key string
+		t   time.Time
+	}{{"created", s.Created}, {"last_used", s.LastUsed}} {
+		if f.t.IsZero() {
+			delete(raw, f.key)
+		} else {
+			raw[f.key] = f.t.UTC().Truncate(time.Second)
+		}
 	}
 	return Record{raw: raw}, len(raw) == 1
 }

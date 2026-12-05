@@ -22,6 +22,7 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 		{"create_cd", true, false},
 		{"repos_root", []string{}, false},
 		{"repos_depth", 1, false},
+		{"agent", "", false},
 		{"hooks.pre-create", []string{}, false},
 		{"hooks.post-create", []string{}, false},
 		{"hooks.pre-cd", []string{}, false},
@@ -32,6 +33,9 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 		{"hooks.post-merge", []string{}, false},
 		{"hooks.pre-commit", []string{}, false},
 		{"hooks.post-commit", []string{}, false},
+		{"default_profile", "", false},
+		{"session.archive", true, false},
+		{"aliases", map[string]string{}, false},
 	} {
 		k, ok := reg.Lookup(tc.name)
 		if !ok {
@@ -45,11 +49,29 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 			t.Errorf("%s: its own default validates to %#v, %v", tc.name, v, err)
 		}
 	}
-	if len(reg) != 17 {
-		t.Errorf("registry has %d keys, want exactly 17", len(reg))
+	if len(reg) != 32 || len(reg.Names()) != 21 {
+		t.Errorf("registry has %d keys, %d of them not fields; want 32 and 21", len(reg), len(reg.Names()))
+	}
+	for _, f := range []string{"command", "resume", "env", "detect"} {
+		if _, ok := reg.Field("agents", f); !ok {
+			t.Errorf("field agents.%s is not registered", f)
+		}
+	}
+	for _, f := range []string{"preset", "command", "plugin"} {
+		if _, ok := reg.Field("launchers", f); !ok {
+			t.Errorf("field launchers.%s is not registered", f)
+		}
+	}
+	for _, f := range []string{"agent", "terminal", "editor", "hooks"} {
+		if _, ok := reg.Field("profiles", f); !ok {
+			t.Errorf("field profiles.%s is not registered", f)
+		}
+	}
+	if got := reg.NamedTables(); !reflect.DeepEqual(got, []string{"agents", "launchers", "profiles"}) {
+		t.Errorf("named tables %v", got)
 	}
 	for _, k := range reg {
-		if got, want := k.NoEnv, strings.HasPrefix(k.Name, "hooks."); got != want {
+		if got, want := k.NoEnv, strings.HasPrefix(k.Name, "hooks.") || k.Name == "aliases" || k.Table != ""; got != want {
 			t.Errorf("%s: NoEnv %v, want %v", k.Name, got, want)
 		}
 	}

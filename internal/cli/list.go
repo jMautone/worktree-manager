@@ -187,7 +187,8 @@ func (a *app) stateJobs(ctx context.Context, repos []listRepo) (jobs []stateJob,
 			a.warn(fmt.Sprintf("cannot read the markers of %s: %s", r.dir, oneLine(gitMessage(err))))
 		}
 		for _, w := range r.worktrees {
-			jobs = append(jobs, stateJob{dir: r.dir, w: w, base: b, store: store})
+			profiles := a.profilesOf(r.cfg)
+			jobs = append(jobs, stateJob{dir: r.dir, w: w, base: b, store: store, profiles: &profiles})
 		}
 	}
 	integrated = len(jobs) > 0 && a.canTellIntegrated(ctx, repos[0].dir)
@@ -381,6 +382,7 @@ type worktreeJSON struct {
 	Diff        *diffJSON         `json:"diff"`
 	Marker      *markerJSON       `json:"marker"`
 	Vars        map[string]string `json:"vars"`
+	sessionFields
 }
 
 type changesJSON struct {
@@ -472,8 +474,31 @@ func toWorktreeJSON(w worktree.Worktree, s worktree.State, full bool) worktreeJS
 		if j.Vars == nil {
 			j.Vars = map[string]string{}
 		}
+		j.sessionFields = toSessionFields(*s.Session)
 	}
 	return j
+}
+
+// sessionFields are what a session keeps to resume it, in wt.list.v1 and
+// wt.session.v1: null when not set or the record is unreadable.
+type sessionFields struct {
+	Agent    *string `json:"agent"`
+	Profile  *string `json:"profile"`
+	Created  *string `json:"created"`
+	LastUsed *string `json:"last_used"`
+}
+
+func toSessionFields(s session.State) sessionFields {
+	return sessionFields{Agent: nullable(s.Agent), Profile: nullable(s.Profile), Created: jsonTime(s.Created), LastUsed: jsonTime(s.LastUsed)}
+}
+
+// jsonTime is t in RFC 3339 in UTC, or nil when t is zero.
+func jsonTime(t time.Time) *string {
+	if t.IsZero() {
+		return nil
+	}
+	v := t.UTC().Format(time.RFC3339)
+	return &v
 }
 
 // listAllJSON is the wt.list.v1 document of --all-repos: a separate type,

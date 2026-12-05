@@ -26,6 +26,10 @@ type Error struct {
 	Code  int
 	Msg   string
 	Hints []string
+	// Reported means the command already wrote its result, which says what
+	// failed: with --json, its document is on stdout, and no wt.error.v1
+	// follows it on stderr. Without --json the error is printed as always.
+	Reported bool
 }
 
 func (e *Error) Error() string { return e.Msg }

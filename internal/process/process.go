@@ -72,6 +72,31 @@ func Run(dir, cmdline string, env []string, stdin io.Reader, stdout, stderr io.W
 	return exitCode(cmd.ProcessState), nil
 }
 
+// RunArgv runs the program argv[0], found in PATH, with argv, directly and
+// not through the interpreter, as Run runs a command line otherwise: in
+// dir, in the foreground, with the streams given, and the same handling of
+// an interrupt from the terminal.
+func RunArgv(dir string, argv []string, env []string, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
+	path, err := exec.LookPath(argv[0])
+	if err != nil {
+		return 0, err
+	}
+	cmd := &exec.Cmd{Path: path, Args: argv, Dir: dir, Env: env, Stdin: stdin, Stdout: stdout, Stderr: stderr}
+
+	interrupts := make(chan os.Signal, 1)
+	signal.Notify(interrupts, os.Interrupt)
+	defer signal.Stop(interrupts)
+
+	if err := cmd.Start(); err != nil {
+		return 0, err
+	}
+	err = cmd.Wait()
+	if cmd.ProcessState == nil {
+		return 0, err
+	}
+	return exitCode(cmd.ProcessState), nil
+}
+
 // lookupEnv returns the value of key in env, ignoring case as Windows does.
 func lookupEnv(env []string, key string) string {
 	for _, kv := range env {

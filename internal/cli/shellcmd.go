@@ -26,19 +26,15 @@ func (a *app) shellCommand() *cobra.Command {
 	return cmd
 }
 
-// The installation lines are part of the shell-integration contract; the
-// README shows the same ones.
-const shellInitLong = `Print the script that defines the wt shell function and registers its
+// shellInitLong is the help of "wt shell init", with the installation lines
+// of the shell-integration contract (shell.Installs).
+var shellInitLong = `Print the script that defines the wt shell function and registers its
 completions.
 
 wt is a shell function that runs git-wt, because a binary cannot change the
 working directory of its shell. Add the line for your shell to its file:
 
-  zsh   ~/.zshrc                    eval "$(git-wt shell init zsh)"
-  bash  ~/.bashrc                   eval "$(git-wt shell init bash)"
-  fish  ~/.config/fish/config.fish  git-wt shell init fish | source
-  pwsh  $PROFILE                    Invoke-Expression (& git-wt shell init pwsh | Out-String)
-
+` + installTable() + `
 Completions need compinit to have run before that line in zsh, and the
 bash-completion package to be loaded before it in bash. Without them, the
 function still works.
@@ -46,6 +42,15 @@ function still works.
 Supported: zsh 5.8, bash 3.2, fish 3.3 and PowerShell 7.4, or later. On
 Windows, only PowerShell is supported, and the function hides wt.exe
 (Windows Terminal): type wt.exe to open it.`
+
+// installTable writes shell.Installs as aligned lines, two spaces in.
+func installTable() string {
+	var b strings.Builder
+	for _, i := range shell.Installs {
+		fmt.Fprintf(&b, "  %-5s %-27s %s\n", i.Shell, i.File, i.Line)
+	}
+	return b.String()
+}
 
 func (a *app) shellInitCommand() *cobra.Command {
 	return &cobra.Command{

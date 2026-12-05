@@ -126,6 +126,11 @@ func (a *app) planRemove(ctx context.Context, target string, f removeFlags) (wor
 func (a *app) planRemoveOf(ctx context.Context, res resolved, cfg *config.Config, f removeFlags) (worktree.RemovePlan, worktree.Worktree, error) {
 	var plan worktree.RemovePlan
 	w := *res.Worktree
+	// The session's profile: its hooks run with the removal's.
+	cfg, _, err := a.sessionProfile(ctx, cfg, w, res.GitDir)
+	if err != nil {
+		return worktree.RemovePlan{}, worktree.Worktree{}, err
+	}
 	if err := removeBlocked(worktree.CheckRemovable(w, res.Repo.worktrees, a.env.GOOS)); err != nil {
 		return plan, worktree.Worktree{}, err
 	}
@@ -148,7 +153,6 @@ func (a *app) planRemoveOf(ctx context.Context, res resolved, cfg *config.Config
 	main := mainWorktree(res.Repo)
 
 	var m worktree.Merged
-	var err error
 	if w.Branch != "" && !f.keepBranch && !f.forceDelete {
 		if m, err = a.readMerged(ctx, res.GitDir, cfg, main, w); err != nil {
 			return plan, worktree.Worktree{}, err
@@ -182,6 +186,7 @@ func (a *app) planRemoveOf(ctx context.Context, res resolved, cfg *config.Config
 	// pre-remove runs in the worktree, which is still there, unless its
 	// directory is already gone; post-remove, once it is gone, in the main
 	// worktree.
+	plan.DiscardRecord = !configBool(cfg, "session.archive")
 	hooks := &hookPlanner{a: a, ctx: ctx, cfg: cfg, noHooks: f.noHooks, gitDir: main.Path}
 	values := hooks.withState(w, worktree.HookVars(main, w, "", a.env.GOOS), hook.PreRemove, hook.PostRemove)
 	preDir := main.Path
@@ -379,7 +384,7 @@ func (a *app) remove(ctx context.Context, plan worktree.RemovePlan, main worktre
 	path := plan.Worktree.Path
 	// The record's id comes from git's entry of the worktree, which the
 	// removal deletes.
-	record := a.recordOf(ctx, main.Path, plan.Worktree)
+	record := a.recordOf(ctx, main.Path, plan.Worktree, plan.DiscardRecord)
 	// On Windows a directory that is a process's working directory cannot
 	// be deleted, and wt may have started inside the worktree. Elsewhere it
 	// is not needed, but one code path is tested on every OS. A failure is
