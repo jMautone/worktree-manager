@@ -31,6 +31,31 @@ const (
 // them.
 var Names = []string{"zsh", "bash", "fish", "pwsh"}
 
+// Install is where the line that loads the script goes for a shell, and the
+// line: what the help of "wt shell init" and the hint of "wt doctor" show.
+type Install struct {
+	Shell, File, Line string
+}
+
+// Installs are the installation lines of the shell-integration contract, in
+// the order of Names. The README shows the same ones.
+var Installs = []Install{
+	{"zsh", "~/.zshrc", `eval "$(git-wt shell init zsh)"`},
+	{"bash", "~/.bashrc", `eval "$(git-wt shell init bash)"`},
+	{"fish", "~/.config/fish/config.fish", "git-wt shell init fish | source"},
+	{"pwsh", "$PROFILE", "Invoke-Expression (& git-wt shell init pwsh | Out-String)"},
+}
+
+// InstallLine returns the installation line of a supported shell.
+func InstallLine(name string) (Install, bool) {
+	for _, i := range Installs {
+		if i.Shell == name {
+			return i, true
+		}
+	}
+	return Install{}, false
+}
+
 // Active reports whether this run of the binary was started by the function:
 // the directive variable is set and not empty.
 func Active(getenv func(string) string) bool {

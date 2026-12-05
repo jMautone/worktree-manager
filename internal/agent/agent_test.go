@@ -39,6 +39,9 @@ func TestPresets(t *testing.T) {
 		if !reflect.DeepEqual(a.Command, w[0]) || !reflect.DeepEqual(a.Resume, w[1]) || len(a.Env) != 0 || a.Name != name {
 			t.Errorf("%s = %+v", name, a)
 		}
+		if !reflect.DeepEqual(a.Detect, []string{name, "--version"}) {
+			t.Errorf("%s: detect %v", name, a.Detect)
+		}
 		if v, _ := cfg.Get("agents." + name + ".command"); v.Source != config.SourceDefault {
 			t.Errorf("%s: source %s", name, v.Source)
 		}

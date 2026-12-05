@@ -61,6 +61,28 @@ func TestConfigAgentDefinitions(t *testing.T) {
 		r.mustCode(t, 1)
 		mustContain(t, "stderr", r.stderr, "agents.aider.command", file)
 	})
+	t.Run("detect of a user agent", func(t *testing.T) {
+		h := newHarness(t)
+		h.userConfig("[agents.aider]\ncommand = [\"aider\"]\ndetect = [\"aider\", \"--version\"]\n")
+		if r := h.run("config", "get", "agents.aider.detect"); r.code != 0 || r.stdout != "aider\n--version\n" {
+			t.Errorf("detect: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+		}
+	})
+	t.Run("detect is not a template", func(t *testing.T) {
+		h := newHarness(t)
+		h.userConfig("[agents.aider]\ncommand = [\"aider\"]\ndetect = [\"sh\", \"-c\", \"echo {x}\"]\n")
+		h.run("config", "list").mustCode(t, 0)
+		if r := h.run("config", "get", "agents.aider.detect"); r.stdout != "sh\n-c\necho {x}\n" {
+			t.Errorf("detect: %q", r.stdout)
+		}
+	})
+	t.Run("empty element of detect", func(t *testing.T) {
+		h := newHarness(t)
+		file := h.userConfig("[agents.aider]\ncommand = [\"aider\"]\ndetect = [\"\"]\n")
+		r := h.run("config", "list")
+		r.mustCode(t, 1)
+		mustContain(t, "stderr", r.stderr, "agents.aider.detect", file)
+	})
 	t.Run("unknown field", func(t *testing.T) {
 		h := newHarness(t)
 		h.userConfig("[agents.aider]\ncommand = [\"aider\"]\nprompt = [\"aider\", \"--message\"]\n")
@@ -89,6 +111,15 @@ func TestConfigAgentPresets(t *testing.T) {
 		if r := h.run("config", "get", "agents.claude.resume"); r.stdout != "claude\n--continue\n" {
 			t.Errorf("resume: %q", r.stdout)
 		}
+		if r := h.run("config", "get", "agents.claude.detect"); r.stdout != "claude\n--version\n" {
+			t.Errorf("detect: %q", r.stdout)
+		}
+		r := h.run("config", "list")
+		if line := configListLine(t, r.stdout, "agents.claude.detect"); !strings.HasSuffix(line, " default") {
+			t.Errorf("detect line = %q", line)
+		}
+		keys := strings.Join(listKeys(r.stdout), " ")
+		mustContain(t, "keys", keys, "agents.claude.env agents.claude.detect")
 	})
 	t.Run("overriding one field of a preset", func(t *testing.T) {
 		h := newHarness(t)
@@ -102,6 +133,9 @@ func TestConfigAgentPresets(t *testing.T) {
 		}
 		if line := configListLine(t, r.stdout, "agents.claude.resume"); !strings.HasSuffix(line, " default") {
 			t.Errorf("resume line = %q", line)
+		}
+		if line := configListLine(t, r.stdout, "agents.claude.detect"); !strings.HasSuffix(line, " default") {
+			t.Errorf("detect line = %q", line)
 		}
 	})
 	t.Run("default agent from the environment", func(t *testing.T) {
@@ -150,7 +184,7 @@ func TestConfigNamedTables(t *testing.T) {
 		r := h.run("config", "list")
 		r.mustCode(t, 0)
 		keys := strings.Join(listKeys(r.stdout), " ")
-		mustContain(t, "keys", keys, "hooks.post-commit session.archive agents.aider.command agents.aider.resume agents.aider.env agents.claude.command")
+		mustContain(t, "keys", keys, "hooks.post-commit session.archive agents.aider.command agents.aider.resume agents.aider.env agents.aider.detect agents.claude.command")
 		if line := configListLine(t, r.stdout, "agents.aider.command"); !strings.HasSuffix(line, " user") {
 			t.Errorf("line = %q", line)
 		}

@@ -66,6 +66,10 @@ That is the workflow `wt` is built for.
   in the terminal, editor and agent the profile names, and `wt resume`
   opens it there again. Without a flag or a profile, nothing opens outside
   your terminal.
+- 🩺 **A doctor that knows your setup.** `wt doctor` checks git, the shell
+  integration and everything your configuration uses: agents, terminals,
+  editors, profiles, and the current repository's unapproved hooks and
+  leftover records. It never checks what you do not use.
 - 🪝 **Hooks.** Copy `.env`, install dependencies or tear down a database
   around `create`, `cd` and `remove`. Slow cleanup runs in the background,
   with a log.
@@ -211,6 +215,45 @@ not record one, including worktrees created before profiles. `-x`,
 profile says for one run, and `wt config list --profile bugfix` shows the
 values a session of that profile gets.
 
+### Check your setup
+
+`wt doctor` checks what your configuration uses on this machine, and says
+how to fix what is missing:
+
+```console
+$ wt doctor
+git
+  ok       git        git version 2.47.1
+shell
+  ok       function   active
+config
+  ok       user file  /Users/me/.config/wt/config.toml
+repos_root
+  ok       ~/code     /Users/me/code
+agents
+  ok       claude     2.1.3 (Claude Code)
+launchers
+  ok       warp       /Applications/Warp.app
+  error    code       cannot find the program code
+           hint: install code, or change launchers.code.command
+profiles
+  ok       bugfix     agent claude, terminal warp, editor code
+repository /Users/me/code/api
+  warning  hooks      1 of 2 repository hook commands not approved: post-create npm ci
+           hint: see them with wt hook list
+           hint: approve them with wt hook approve
+  ok       worktrees  3 worktrees
+  ok       sessions   2 session records
+
+1 error, 1 warning
+```
+
+Only what is in use is checked: the default agent, the agents and
+launchers you define or your profiles name, and the agents recorded in the
+repository's sessions. Each agent's `detect` (for the presets,
+`<agent> --version`) must exit 0 within 10 seconds. The exit code is 1 when
+a check is an error, and `--json` prints the `wt.doctor.v1` document.
+
 ### Commands
 
 | Command | What it does |
@@ -234,6 +277,7 @@ values a session of that profile gets.
 | `wt var <target> [<key>[=<value>]...] [--unset <key>]` | List, print, set or unset a worktree's variables, for scripts and hooks |
 | `wt statusline [--format <template>] [--timeout <duration>]` | Print the current worktree's state in one line, for a prompt or a status line |
 | `wt config list\|get\|path [--profile <name>]` | Inspect the configuration and where each value comes from |
+| `wt doctor` | Check git, the shell integration and what the configuration uses |
 
 Every command takes `--json`, `--dry-run`, `--no-color` and `-C <dir>`.
 `wt <command> --help` explains each one in detail.

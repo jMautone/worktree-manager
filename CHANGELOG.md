@@ -94,6 +94,19 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   <name>` resolve the configuration as a session of that profile would,
   with the source `profile`. Completions of `--profile` offer the defined
   profiles.
+- `wt doctor` checks git (2.36 or later; 2.38 to tell squash-merged
+  branches), the shell integration, the configuration, the roots of
+  `repos_root`, and the agents, launchers and profiles in use, and in the
+  current repository the hooks not approved, the worktrees whose directory
+  is gone and the session records left over. Only what is in use is
+  checked: never a preset nobody uses. Each check is `ok`, `warning`,
+  `error` or `skipped`, with hints; the exit code is 1 when a check is an
+  error. With `--json` it prints the `wt.doctor.v1` document whatever the
+  result, and exits 1 on an error without a `wt.error.v1`. It never writes.
+- `detect` in `[agents.<name>]`: an argument list, not a template, that
+  `wt doctor` runs with the agent's `env` and that must exit 0 within 10
+  seconds; the first line it prints is shown. The presets have
+  `detect = ["<agent>", "--version"]`.
 
 ### Changed
 

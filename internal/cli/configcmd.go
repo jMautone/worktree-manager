@@ -63,10 +63,11 @@ of the user file, with no environment variable:
   command = ["claude"]                # the program and its arguments
   resume  = ["claude", "--continue"]  # how it resumes its last conversation
   env     = { EDITOR = "code --wait" }  # variables added to its environment
+  detect  = ["claude", "--version"]   # what "wt doctor" runs to check it
 
-command is required; resume and env are optional. Each element of command
-and resume is one argument, and a template with the variables of the hooks
-of create. A <name> is lowercase letters, digits and -, starting with a
+command is required; resume, env and detect are optional. Each element of
+command and resume is one argument, and a template with the variables of
+the hooks of create; detect is run as written, with no template. A <name> is lowercase letters, digits and -, starting with a
 letter. wt defines claude, codex, copilot, gemini and opencode as presets:
 a table [agents.claude] replaces only the fields it sets. A repository's
 .wt.toml may set neither agent nor agents.

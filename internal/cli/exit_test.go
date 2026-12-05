@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -39,5 +40,21 @@ func TestErrorCarriesCodeMessageAndHints(t *testing.T) {
 	var e *Error
 	if !errors.As(fmt.Errorf("wrapped: %w", err), &e) || e.Code != ExitNotFound || len(e.Hints) != 1 {
 		t.Errorf("errors.As through a wrap = %+v", e)
+	}
+}
+
+// A reported error prints nothing with --json: the command's document on
+// stdout already says what failed. Without --json it prints as always.
+func TestPrintReportedError(t *testing.T) {
+	var stderr strings.Builder
+	a := &app{env: Env{Stderr: &stderr}}
+	e := &Error{Code: ExitError, Msg: "1 error found", Reported: true}
+	a.printError(e, true)
+	if stderr.Len() != 0 {
+		t.Errorf("with --json, stderr = %q", stderr.String())
+	}
+	a.printError(e, false)
+	if stderr.String() != "wt: 1 error found\n" {
+		t.Errorf("without --json, stderr = %q", stderr.String())
 	}
 }

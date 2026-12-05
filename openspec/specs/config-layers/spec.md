@@ -33,6 +33,7 @@ Defines where `wt` reads its configuration from on each operating system, how va
 | `agents.<name>.command` | list of arguments (see the `agents` capability) | the preset's, for a preset (see "Named tables") | no |
 | `agents.<name>.resume` | list of arguments | the preset's, for a preset; otherwise `[]` | no |
 | `agents.<name>.env` | table of strings (see "Table values") | `{}` | no |
+| `agents.<name>.detect` | list of arguments (see the `agents` capability, "Agent definitions") | the preset's, for a preset; otherwise `[]` | no |
 | `launchers.<name>.preset` | string: the name of a preset (see the `launchers` capability) | the preset's name, for a default entry; otherwise `""` | no |
 | `launchers.<name>.command` | list of arguments (see the `launchers` capability) | `[]` | no |
 | `launchers.<name>.plugin` | string: the `<x>` of a program `wt-launch-<x>` | `""` | no |
@@ -98,6 +99,11 @@ Keys added by later changes SHALL declare the same four properties. The keys `ag
 - **WHEN** the user file contains `[profiles.bugfix]` with `terminal = "warp"`
 - **THEN** `wt config get profiles.bugfix.terminal` prints `warp`
 - **AND** `wt config list` shows `profiles.bugfix.terminal` with source `user` and `default_profile` with source `default`
+
+#### Scenario: Detect of a preset
+- **WHEN** no configuration file exists
+- **THEN** `wt config get agents.claude.detect` prints `claude` and `--version`, each on its own line
+- **AND** `wt config list` shows `agents.claude.detect` with source `default`
 
 ### Requirement: User configuration file location
 The user configuration file SHALL be:

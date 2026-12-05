@@ -20,6 +20,7 @@ type Agent struct {
 	Command []string // templates, as written
 	Resume  []string // templates; empty when the agent cannot resume
 	Env     map[string]string
+	Detect  []string // as written; empty when wt doctor only looks for the program
 }
 
 // ValidName checks an agent's name: a lowercase letter, then lowercase
@@ -36,6 +37,9 @@ func FromConfig(cfg *config.Config) map[string]Agent {
 		}
 		if v, ok := cfg.Get(Table + "." + name + ".resume"); ok {
 			a.Resume, _ = v.Value.([]string)
+		}
+		if v, ok := cfg.Get(Table + "." + name + ".detect"); ok {
+			a.Detect, _ = v.Value.([]string)
 		}
 		if v, ok := cfg.Get(Table + "." + name + ".env"); ok {
 			if env, ok := v.Value.(map[string]string); ok {

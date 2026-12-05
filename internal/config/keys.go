@@ -319,6 +319,17 @@ func Keys(goos string) Registry {
 			Validate: validateStringTable,
 			NoEnv:    true,
 		},
+		// detect is what wt doctor runs to tell whether the agent works on
+		// this machine. It runs outside any worktree, so it is not a
+		// template: its elements are used as written.
+		Key{
+			Table:    "agents",
+			Name:     "detect",
+			Type:     "argument list",
+			Default:  []string{},
+			Validate: validatePlainArgv,
+			NoEnv:    true,
+		},
 		Key{
 			Table:    "launchers",
 			Name:     "preset",
@@ -603,6 +614,21 @@ func validateArgv(allowEmpty bool) func(any) (any, error) {
 		}
 		return args, nil
 	}
+}
+
+// validatePlainArgv accepts an array of strings, possibly empty, none of
+// them empty or only whitespace, kept as written.
+func validatePlainArgv(v any) (any, error) {
+	elems, err := stringElems(v)
+	if err != nil {
+		return nil, err
+	}
+	for i, s := range elems {
+		if strings.TrimSpace(s) == "" {
+			return nil, fmt.Errorf("element %d is empty", i+1)
+		}
+	}
+	return slices.Clone(elems), nil
 }
 
 // stringElems reads an array of strings, as decoded from TOML or as
