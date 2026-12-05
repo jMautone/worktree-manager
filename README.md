@@ -325,14 +325,11 @@ Download the archive for your platform from
 `git-wt` on your `PATH`. Builds are published for macOS (arm64, amd64),
 Windows (amd64) and Linux (amd64, arm64).
 
-With Go installed, name the version explicitly:
+With Go installed:
 
 ```sh
-go install github.com/jMautone/worktree-manager/cmd/git-wt@v0.3.0-alpha.1
+go install github.com/jMautone/worktree-manager/cmd/git-wt@latest
 ```
-
-`@latest` does not work until `1.0.0`: the Go module proxy still serves an old
-`v0.9.0` that has no Go code.
 
 ### Shell integration
 
@@ -453,9 +450,9 @@ milestone are on [Releases](https://github.com/jMautone/worktree-manager/release
 |---|---|---|---|
 | ✅ | **Usable skeleton**: list, cd, create, remove, shell integration | `0.1.0` | released |
 | ✅ | **The differentiator**: multi-repo workspace, cross-repo names, batch | `0.2.0` | released |
-| 🚧 | **Closing the loop**: hooks, project hooks, sync, merge | `0.3.0` | in progress |
-| ⏳ | **Richness**: one rich list view, branch state, picker, statusline | `0.4.0` | |
-| ⏳ | **Extension and sessions**: agents, sessions, resume, launchers, profiles, doctor, aliases and plugins | `1.0.0` | |
+| ✅ | **Closing the loop**: hooks, project hooks, sync, merge | `0.3.0` | released |
+| ✅ | **Richness**: one rich list view, branch state, picker, statusline | `0.4.0` | released |
+| ✅ | **Extension and sessions**: agents, sessions, resume, launchers, profiles, doctor, aliases and plugins | `1.0.0` | released |
 | ⏳ | **Orchestration**: session context, agent integrations, MCP server, dashboard | `1.1.0` | |
 | ⏳ | **Product**: distribution, docs generation, forge, LLM commits | `1.2.0` | |
 

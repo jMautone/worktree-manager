@@ -7,6 +7,8 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-05
+
 ### Added
 
 - Agents as configuration: a table `[agents.<name>]` in the user file with
