@@ -3,17 +3,44 @@ package template
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
 // WorktreePathVars are the variables a worktree_path template may use.
 var WorktreePathVars = []string{"repo", "repo_parent", "repo_path", "name", "branch"}
 
-// filters maps each filter name to its function. Every filter is pure and
+// filter is one filter of the template language. Every filter is pure and
 // independent of the OS, so a template renders the same on every OS.
-var filters = map[string]func(string) string{
-	"sanitize": Sanitize,
-	"lower":    strings.ToLower,
+type filter struct {
+	fn func(s string, n int) string
+	// arg means the filter takes an integer argument, written name(n),
+	// from min to max; def is its value when the filter is written alone.
+	arg           bool
+	def, min, max int
+}
+
+// plain is a filter without an argument.
+func plain(f func(string) string) filter {
+	return filter{fn: func(s string, _ int) string { return f(s) }}
+}
+
+// filters maps each filter name to the filter.
+var filters = map[string]filter{
+	"sanitize":  plain(Sanitize),
+	"lower":     plain(strings.ToLower),
+	"hash_port": plain(HashPort),
+	"codename":  {fn: Codename, arg: true, def: 2, min: 1, max: CodenameMaxWords},
+}
+
+// filterNames lists the filters for a message, sorted.
+func filterNames() string {
+	names := make([]string, 0, len(filters))
+	for n := range filters {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return strings.Join(names, ", ")
 }
 
 // SyntaxError is an invalid template. Part is the offending part of the
@@ -39,6 +66,14 @@ type part struct {
 	literal  string
 	variable string // "" for literal text
 	filters  []func(string) string
+}
+
+// apply runs the part's filters on v, left to right.
+func (p part) apply(v string) string {
+	for _, f := range p.filters {
+		v = f(v)
+	}
+	return v
 }
 
 // Parse parses src and checks that every variable is one of vars and every
@@ -148,13 +183,48 @@ func parseExpr(expr string, vars Vars) (part, error) {
 		if name == "" {
 			return part{}, syntaxError(expr, "empty filter name in %q")
 		}
-		f, ok := filters[name]
-		if !ok {
-			return part{}, syntaxError(name, "unknown filter %q (available: lower, sanitize)")
+		f, err := parseFilter(name)
+		if err != nil {
+			return part{}, err
 		}
 		p.filters = append(p.filters, f)
 	}
 	return p, nil
+}
+
+// parseFilter parses one filter, name or name(n), already trimmed.
+func parseFilter(written string) (func(string) string, error) {
+	name, arg, hasArg := written, "", false
+	if open := strings.IndexByte(written, '('); open >= 0 {
+		if !strings.HasSuffix(written, ")") {
+			return nil, syntaxError(written, "invalid filter %q: ( without )")
+		}
+		name = strings.TrimSpace(written[:open])
+		arg = strings.TrimSpace(written[open+1 : len(written)-1])
+		hasArg = true
+	} else if strings.ContainsRune(written, ')') {
+		return nil, syntaxError(written, "invalid filter %q: ) without (")
+	}
+	f, ok := filters[name]
+	if !ok {
+		return nil, syntaxError(written, "unknown filter %q (available: "+filterNames()+")")
+	}
+	n := f.def
+	switch {
+	case hasArg && !f.arg:
+		return nil, syntaxError(written, "invalid filter %q: "+name+" takes no argument")
+	case hasArg:
+		v, err := strconv.Atoi(arg)
+		if err != nil || strings.ContainsAny(arg, "+-") {
+			return nil, syntaxError(written, "invalid filter %q: the argument must be a whole number")
+		}
+		if v < f.min || v > f.max {
+			return nil, syntaxError(written, fmt.Sprintf("invalid filter %%q: the argument must be from %d to %d", f.min, f.max))
+		}
+		n = v
+	}
+	fn := f.fn
+	return func(s string) string { return fn(s, n) }, nil
 }
 
 // Render replaces each expression by its variable's value with the filters
@@ -167,11 +237,52 @@ func (t *Template) Render(values map[string]string) string {
 			b.WriteString(p.literal)
 			continue
 		}
-		v := values[p.variable]
-		for _, f := range p.filters {
-			v = f(v)
-		}
-		b.WriteString(v)
+		b.WriteString(p.apply(values[p.variable]))
 	}
 	return b.String()
+}
+
+// RenderLists is Render with variables whose value is a list: the filters
+// of such a variable apply to each element, and join builds the text that
+// replaces the expression from the filtered elements. A variable in lists
+// takes precedence over the same name in values.
+func (t *Template) RenderLists(values map[string]string, lists map[string][]string, join func([]string) string) string {
+	var b strings.Builder
+	for _, p := range t.parts {
+		if p.variable == "" {
+			b.WriteString(p.literal)
+			continue
+		}
+		if list, ok := lists[p.variable]; ok {
+			out := make([]string, len(list))
+			for i, v := range list {
+				out[i] = p.apply(v)
+			}
+			b.WriteString(join(out))
+			continue
+		}
+		b.WriteString(p.apply(values[p.variable]))
+	}
+	return b.String()
+}
+
+// Uses reports whether the template has an expression of the variable name.
+func (t *Template) Uses(name string) bool {
+	for _, p := range t.parts {
+		if p.variable == name {
+			return true
+		}
+	}
+	return false
+}
+
+// UsesOther reports whether the template has an expression of a variable
+// that is not one of names.
+func (t *Template) UsesOther(names ...string) bool {
+	for _, p := range t.parts {
+		if p.variable != "" && !slices.Contains(names, p.variable) {
+			return true
+		}
+	}
+	return false
 }
