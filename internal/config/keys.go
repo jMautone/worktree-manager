@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -296,6 +297,17 @@ func Keys(goos string) Registry {
 			FromEnv:  parseBoolEnv,
 		},
 		Key{
+			// Each alias names a command line of the user's (the
+			// aliases-plugins capability). A repository may not declare
+			// one: it would be code that runs without approval.
+			Name:     "aliases",
+			Type:     "string table",
+			Default:  map[string]string{},
+			InRepo:   false,
+			Validate: validateAliases,
+			NoEnv:    true,
+		},
+		Key{
 			Table:    "agents",
 			Name:     "command",
 			Type:     "argument list",
@@ -491,6 +503,42 @@ func LauncherVars() template.Vars {
 	v := hook.TemplateVars(hook.PreCD)
 	v.Names = append(slices.Clone(v.Names), "title", "argv")
 	return v
+}
+
+// ArgsVar is the variable of an alias that holds its arguments.
+const ArgsVar = "args"
+
+// AliasVars are the variables of an alias's command line: those of the
+// hooks of every event, the worktree's state, and args.
+func AliasVars() template.Vars {
+	v := hook.TemplateVars(hook.PreCD)
+	v.Names = append(slices.Clone(v.Names), ArgsVar)
+	return v
+}
+
+// validateAliases accepts the table of aliases: a valid name and a
+// non-blank command line template with AliasVars for each. An error names
+// the alias as a SubKeyError, so that it reads aliases.<name>.
+func validateAliases(v any) (any, error) {
+	t, err := validateStringTable(v)
+	if err != nil {
+		return nil, err
+	}
+	aliases := t.(map[string]string)
+	vars := AliasVars()
+	for _, name := range slices.Sorted(maps.Keys(aliases)) {
+		if err := ValidEntryName(name); err != nil {
+			return nil, &SubKeyError{Key: name, Err: fmt.Errorf("invalid alias name: %v", err)}
+		}
+		line := aliases[name]
+		if strings.TrimSpace(line) == "" {
+			return nil, &SubKeyError{Key: name, Err: errors.New("empty command line")}
+		}
+		if _, err := template.ParseVars(line, vars); err != nil {
+			return nil, &SubKeyError{Key: name, Err: err}
+		}
+	}
+	return aliases, nil
 }
 
 // argvElement matches an element that is only the expression {argv}.

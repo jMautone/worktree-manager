@@ -50,7 +50,7 @@ func TestResolveDefaults(t *testing.T) {
 	assertValue(t, cfg, "branch_prefix", "", SourceDefault)
 	assertValue(t, cfg, "fetch_before_create", true, SourceDefault)
 	assertValue(t, cfg, "create_cd", true, SourceDefault)
-	if len(cfg.Values) != 21 || cfg.Values[0].Key != "default_base" || cfg.Values[20].Key != "secret_cmd" {
+	if len(cfg.Values) != 22 || cfg.Values[0].Key != "default_base" || cfg.Values[21].Key != "secret_cmd" {
 		t.Errorf("values not in registry order: %+v", cfg.Values)
 	}
 	if len(cfg.Warnings) != 0 {

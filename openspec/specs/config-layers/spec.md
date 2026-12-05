@@ -42,6 +42,7 @@ Defines where `wt` reads its configuration from on each operating system, how va
 | `profiles.<name>.editor` | string: the name of a launcher | `""` | no |
 | `profiles.<name>.hooks` | table of command lists, by hook event (see "Table values") | `{}` | no |
 | `session.archive` | boolean: whether a session's record is archived, rather than deleted, when its worktree stops existing (see the `branch-state` capability, "Archiving a record") | `true` | no |
+| `aliases` | table of strings (see "Table values"): the name and command line of each alias (see the `aliases-plugins` capability, "Alias definitions") | `{}` | no |
 
 Keys added by later changes SHALL declare the same four properties. The keys `agents.<name>.<field>` exist for each agent `<name>` that a preset or the user file defines, the keys `launchers.<name>.<field>` for each launcher `<name>` that a default entry of the operating system or the user file defines, and the keys `profiles.<name>.<field>` for each profile `<name>` that the user file defines (see "Named tables"). A key whose name contains a `.` SHALL be written in a configuration file as a key of the TOML table named by the part before the `.`: `hooks.post-create` is the key `post-create` of the table `[hooks]`. In a configuration file, a value SHALL have the TOML type of its key: a boolean key takes `true` or `false`, not a string; a list key takes an array of strings, not a single string; an integer key takes an integer, not a string or a float.
 
@@ -105,6 +106,16 @@ Keys added by later changes SHALL declare the same four properties. The keys `ag
 - **THEN** `wt config get agents.claude.detect` prints `claude` and `--version`, each on its own line
 - **AND** `wt config list` shows `agents.claude.detect` with source `default`
 
+#### Scenario: Aliases
+- **WHEN** the user file contains the table `[aliases]` with `up = "docker compose up"` and `dev = "npm run dev"`
+- **THEN** `wt config get aliases` prints `dev=npm run dev` and `up=docker compose up`, each on its own line, in that order
+- **AND** `wt config list` shows `aliases` with value `{ dev = "npm run dev", up = "docker compose up" }` and source `user`
+
+#### Scenario: Repository sets aliases
+- **WHEN** `.wt.toml` at the worktree root contains the table `[aliases]` with `x = "echo x"`
+- **THEN** stderr contains a warning naming `aliases` and `.wt.toml`
+- **AND** `wt config get aliases` prints nothing
+
 ### Requirement: User configuration file location
 The user configuration file SHALL be:
 - on macOS and Linux: `$XDG_CONFIG_HOME/wt/config.toml` when `XDG_CONFIG_HOME` is set to an absolute path, otherwise `~/.config/wt/config.toml`;
@@ -158,7 +169,7 @@ When the working directory is inside a worktree, the file `.wt.toml` at the root
 - **THEN** stdout is `trunk`
 
 ### Requirement: Layer precedence
-The effective value of each key SHALL come from the highest-precedence layer that sets it, in this order from lowest to highest: default, user file, repository file, profile, environment. The profile layer SHALL exist only for a command that acts on a session with a profile, or for `wt config list` and `wt config get` with `--profile`, and SHALL set only the keys the `profiles` capability names ("Profile layer"); otherwise there is no profile layer and the order is the other four. The environment variable for a key SHALL be `WT_` followed by the key in upper case, with each `.` replaced by `_` (for example `WT_DEFAULT_BASE`, and `WT_SESSION_ARCHIVE` for `session.archive`), except for the keys `hooks.<event>` and the keys of a named table (see "Named tables"), which SHALL have no environment variable. An environment variable set to the empty string SHALL be treated as unset. `WT_*` variables that do not correspond to a key SHALL be ignored.
+The effective value of each key SHALL come from the highest-precedence layer that sets it, in this order from lowest to highest: default, user file, repository file, profile, environment. The profile layer SHALL exist only for a command that acts on a session with a profile, or for `wt config list` and `wt config get` with `--profile`, and SHALL set only the keys the `profiles` capability names ("Profile layer"); otherwise there is no profile layer and the order is the other four. The environment variable for a key SHALL be `WT_` followed by the key in upper case, with each `.` replaced by `_` (for example `WT_DEFAULT_BASE`, and `WT_SESSION_ARCHIVE` for `session.archive`), except for the keys `hooks.<event>`, the key `aliases` and the keys of a named table (see "Named tables"), which SHALL have no environment variable. An environment variable set to the empty string SHALL be treated as unset. `WT_*` variables that do not correspond to a key SHALL be ignored.
 
 #### Scenario: Environment beats files
 - **WHEN** the user file sets `default_base = "origin/main"`, `.wt.toml` sets `default_base = "origin/develop"`, and `WT_DEFAULT_BASE=origin/release`
@@ -189,6 +200,11 @@ The effective value of each key SHALL come from the highest-precedence layer tha
 #### Scenario: Profile beats the user file
 - **WHEN** the user file sets `agent = "claude"` and `[profiles.p]` with `agent = "codex"`, and the user runs `wt config get agent --profile p`
 - **THEN** stdout is `codex`
+
+#### Scenario: No environment variable for aliases
+- **WHEN** `WT_ALIASES` is set to `x` and the user runs `wt config get aliases`
+- **THEN** nothing is printed
+- **AND** the exit code is 0
 
 ### Requirement: Invalid configuration
 A configuration file that is not valid TOML SHALL fail every command that reads configuration with exit code 1 and a message naming the file and the line of the error. A known key whose value has the wrong type or violates its constraint SHALL fail with exit code 1 and a message naming the key and the file (or the environment variable) that set it. An unknown key in the user file SHALL produce a warning naming the key and SHALL NOT fail the command.

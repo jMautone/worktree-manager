@@ -83,7 +83,14 @@ func Run(ctx context.Context, env Env) int {
 		a.env.Stderr = io.Discard
 	}
 
-	err := root.ExecuteContext(ctx)
+	handled, err := a.dispatch(ctx, root, env.Args)
+	if handled {
+		// As action does for a command: anything but an *Error or an
+		// *exitStatus is an execution error.
+		err = action(func(*cobra.Command, []string) error { return err })(root, nil)
+	} else {
+		err = root.ExecuteContext(ctx)
+	}
 	if err == nil {
 		return ExitOK
 	}
@@ -130,7 +137,11 @@ func jsonRequested(args []string) bool {
 const rootLong = `wt manages git worktrees from the terminal.
 
 The binary is git-wt, so git also runs it as "git wt". git intercepts
-"git wt --help" to look for a manual page; use "git wt -h" instead.`
+"git wt --help" to look for a manual page; use "git wt -h" instead.
+
+"wt <name>" also runs an alias of [aliases] (see "wt config --help"), or
+else a program wt-<name> on the PATH, with every argument after the
+name. A command of wt always wins. "wt help <name>" says what it runs.`
 
 func (a *app) rootCommand() *cobra.Command {
 	root := &cobra.Command{
@@ -147,6 +158,7 @@ func (a *app) rootCommand() *cobra.Command {
 			}
 			return cmd.Help()
 		}),
+		ValidArgsFunction: a.completeExtensions,
 	}
 	root.SuggestionsMinimumDistance = 2
 	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
@@ -206,6 +218,11 @@ func (a *app) helpCommand() *cobra.Command {
 		// cobra's own help command exits 0 on an unknown topic.
 		RunE: action(func(cmd *cobra.Command, args []string) error {
 			target, rest, err := cmd.Root().Find(args)
+			if (err != nil || len(rest) > 0) && len(args) == 1 && !builtin(cmd.Root())(args[0]) {
+				if ok, err := a.describeName(cmd.Context(), cmd.Root(), args[0]); ok || err != nil {
+					return err
+				}
+			}
 			if err != nil || len(rest) > 0 {
 				return &Error{
 					Code:  ExitUsage,

@@ -136,7 +136,7 @@ func TestConfigListSources(t *testing.T) {
 	r.mustCode(t, 0)
 	doc := decodeOne(t, r.stdout)
 	keys, _ := doc["keys"].([]any)
-	if doc["schema"] != "wt.config.list.v1" || len(keys) != 40 {
+	if doc["schema"] != "wt.config.list.v1" || len(keys) != 41 {
 		t.Fatalf("document = %v", doc)
 	}
 	first, _ := keys[0].(map[string]any)

@@ -17,6 +17,7 @@ import (
 	"github.com/jMautone/worktree-manager/internal/agent"
 	"github.com/jMautone/worktree-manager/internal/config"
 	"github.com/jMautone/worktree-manager/internal/doctor"
+	"github.com/jMautone/worktree-manager/internal/extend"
 	"github.com/jMautone/worktree-manager/internal/git"
 	"github.com/jMautone/worktree-manager/internal/hook"
 	"github.com/jMautone/worktree-manager/internal/launch"
@@ -51,10 +52,14 @@ to check:
   agents      each agent in use: its programs, and its detect
   launchers   each launcher in use: its terminal, program or plugin
   profiles    what each profile names exists and is of the right kind
+  aliases     each alias of [aliases], and whether a command of wt hides it
+  external    each wt-<x> on the PATH, and whether a command or an alias
+              hides it (never run)
   repository  the current repository: hooks not approved, worktrees whose
               directory is gone, and session records left over
 
-Only what is in use is checked, never a preset nobody uses. Agents in use
+Only what is in use is checked, never a preset nobody uses, besides the
+external commands installed on the PATH. Agents in use
 are the default agent ("agent"), those of the profiles, those the user
 file defines or changes, and those recorded in the sessions of the current
 repository. Launchers in use are those the user file defines and those
@@ -80,7 +85,7 @@ func (a *app) doctorCommand() *cobra.Command {
 		RunE: action(func(cmd *cobra.Command, args []string) error {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 			defer stop()
-			r, err := a.diagnose(ctx)
+			r, err := a.diagnose(ctx, cmd.Root())
 			if err != nil {
 				return err
 			}
@@ -110,7 +115,7 @@ func (a *app) doctorCommand() *cobra.Command {
 // diagnose reads everything the checks need, in the order of the report,
 // and returns the report. Only a failure that is not a check, such as a
 // working directory that cannot be read, is an error.
-func (a *app) diagnose(ctx context.Context) (doctor.Report, error) {
+func (a *app) diagnose(ctx context.Context, root *cobra.Command) (doctor.Report, error) {
 	var r doctor.Report
 	dir, err := a.workdir()
 	if err != nil {
@@ -156,6 +161,9 @@ func (a *app) diagnose(ctx context.Context) (doctor.Report, error) {
 	}
 	r.Add(doctor.Config(cf)...)
 	if cfg == nil {
+		// The external commands do not need the configuration: only
+		// whether an alias hides one is left out.
+		r.Add(doctor.External(extend.Externals(a.pathListings(), a.env.GOOS, a.pathExt()), builtin(root), nil)...)
 		return r, nil
 	}
 
@@ -191,6 +199,10 @@ func (a *app) diagnose(ctx context.Context) (doctor.Report, error) {
 	def, _ := cfg.Get("default_profile")
 	defName, _ := def.Value.(string)
 	r.Add(doctor.Profiles(ps, defName, agents, ls, a.env.GOOS)...)
+
+	aliases := aliasesOf(cfg)
+	r.Add(doctor.Aliases(aliases, builtin(root))...)
+	r.Add(doctor.External(extend.Externals(a.pathListings(), a.env.GOOS, a.pathExt()), builtin(root), aliases)...)
 
 	if rf != nil {
 		r.Add(doctor.Repository(*rf)...)

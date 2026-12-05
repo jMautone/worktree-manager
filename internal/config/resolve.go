@@ -224,7 +224,7 @@ func Resolve(reg Registry, layers ...Layer) (*Config, error) {
 				v, err = k.Validate(raw)
 			}
 			if err != nil {
-				return nil, fmt.Errorf("invalid value for %q in %s: %v", name, origin, err)
+				return nil, invalidValue(name, origin, err)
 			}
 			i := slices.IndexFunc(cfg.Values, func(v Value) bool { return v.Key == name })
 			cfg.Values[i] = Value{Key: name, Value: v, Source: layer.Source, Origin: origin}

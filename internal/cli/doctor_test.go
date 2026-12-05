@@ -105,6 +105,7 @@ func sectionNames(stdout string) []string {
 func TestDoctorCommandLine(t *testing.T) {
 	t.Run("outside a repository", func(t *testing.T) {
 		h := newHarness(t)
+		h.isolatePath() // no external command on the PATH
 		h.activate()
 		r := h.run("doctor")
 		r.mustCode(t, 0)
@@ -123,6 +124,7 @@ func TestDoctorCommandLine(t *testing.T) {
 	})
 	t.Run("report of a clean machine", func(t *testing.T) {
 		h := newHarness(t)
+		h.isolatePath()
 		h.activate()
 		r := h.run("doctor")
 		r.mustCode(t, 0)
@@ -623,4 +625,74 @@ func TestDoctorHelp(t *testing.T) {
 	r = h.run("config", "--help")
 	r.mustCode(t, 0)
 	mustContain(t, "stdout", r.stdout, `detect  = ["claude", "--version"]`, "wt doctor")
+}
+
+// Scenarios "Aliases check" and "External commands check".
+func TestDoctorAliasesAndExternalCommands(t *testing.T) {
+	t.Run("alias that works", func(t *testing.T) {
+		h := newHarness(t)
+		h.isolatePath()
+		h.aliases(`dev = "npm run dev"`)
+		r := h.run("doctor")
+		r.mustCode(t, 0)
+		mustHaveLine(t, r.stdout, "aliases", "ok", "dev", "npm run dev")
+	})
+	t.Run("alias hidden by a command", func(t *testing.T) {
+		h := newHarness(t)
+		h.isolatePath()
+		h.aliases(`list = "ls"`)
+		r := h.run("doctor")
+		r.mustCode(t, 0)
+		mustHaveLine(t, r.stdout, "aliases", "warning", "list")
+		mustHaveLine(t, r.stdout, "aliases", "hint:", "[aliases]")
+	})
+	t.Run("no aliases", func(t *testing.T) {
+		h := newHarness(t)
+		h.isolatePath()
+		r := h.run("doctor")
+		secs := sections(r.stdout)
+		if _, ok := secs["aliases"]; ok {
+			t.Errorf("section aliases:\n%s", r.stdout)
+		}
+		if _, ok := secs["external"]; ok {
+			t.Errorf("section external:\n%s", r.stdout)
+		}
+	})
+	t.Run("external command found", func(t *testing.T) {
+		h := newHarness(t)
+		h.isolatePath()
+		ran := h.sb.Path("ran")
+		p := h.script("wt-pr", "touch "+ran)
+		r := h.run("doctor")
+		r.mustCode(t, 0)
+		mustHaveLine(t, r.stdout, "external", "ok", "pr", p)
+		if exists(ran) {
+			t.Error("wt-pr ran")
+		}
+		names := strings.Join(sectionNames(r.stdout), " ")
+		if !strings.HasSuffix(names, "external") {
+			t.Errorf("sections %q", names)
+		}
+	})
+	t.Run("external command hidden by an alias", func(t *testing.T) {
+		h := newHarness(t)
+		h.isolatePath()
+		h.script("wt-pr", "true")
+		h.aliases(`pr = "gh pr view"`)
+		r := h.run("doctor")
+		r.mustCode(t, 0)
+		mustHaveLine(t, r.stdout, "external", "warning", "pr", "alias")
+		if got := strings.Join(sectionNames(r.stdout), " "); !strings.Contains(got, "aliases external") {
+			t.Errorf("sections %q", got)
+		}
+	})
+	t.Run("launcher plugins are not listed", func(t *testing.T) {
+		h := newHarness(t)
+		h.isolatePath()
+		h.script("wt-launch-rec", "true")
+		r := h.run("doctor")
+		if _, ok := sections(r.stdout)["external"]; ok {
+			t.Errorf("section external:\n%s", r.stdout)
+		}
+	})
 }

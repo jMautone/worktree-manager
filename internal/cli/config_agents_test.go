@@ -184,7 +184,7 @@ func TestConfigNamedTables(t *testing.T) {
 		r := h.run("config", "list")
 		r.mustCode(t, 0)
 		keys := strings.Join(listKeys(r.stdout), " ")
-		mustContain(t, "keys", keys, "hooks.post-commit session.archive agents.aider.command agents.aider.resume agents.aider.env agents.aider.detect agents.claude.command")
+		mustContain(t, "keys", keys, "hooks.post-commit session.archive aliases agents.aider.command agents.aider.resume agents.aider.env agents.aider.detect agents.claude.command")
 		if line := configListLine(t, r.stdout, "agents.aider.command"); !strings.HasSuffix(line, " user") {
 			t.Errorf("line = %q", line)
 		}

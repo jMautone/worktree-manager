@@ -35,6 +35,7 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 		{"hooks.post-commit", []string{}, false},
 		{"default_profile", "", false},
 		{"session.archive", true, false},
+		{"aliases", map[string]string{}, false},
 	} {
 		k, ok := reg.Lookup(tc.name)
 		if !ok {
@@ -48,8 +49,8 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 			t.Errorf("%s: its own default validates to %#v, %v", tc.name, v, err)
 		}
 	}
-	if len(reg) != 31 || len(reg.Names()) != 20 {
-		t.Errorf("registry has %d keys, %d of them not fields; want 31 and 20", len(reg), len(reg.Names()))
+	if len(reg) != 32 || len(reg.Names()) != 21 {
+		t.Errorf("registry has %d keys, %d of them not fields; want 32 and 21", len(reg), len(reg.Names()))
 	}
 	for _, f := range []string{"command", "resume", "env", "detect"} {
 		if _, ok := reg.Field("agents", f); !ok {
@@ -70,7 +71,7 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 		t.Errorf("named tables %v", got)
 	}
 	for _, k := range reg {
-		if got, want := k.NoEnv, strings.HasPrefix(k.Name, "hooks.") || k.Table != ""; got != want {
+		if got, want := k.NoEnv, strings.HasPrefix(k.Name, "hooks.") || k.Name == "aliases" || k.Table != ""; got != want {
 			t.Errorf("%s: NoEnv %v, want %v", k.Name, got, want)
 		}
 	}
