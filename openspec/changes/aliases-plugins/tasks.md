@@ -26,8 +26,8 @@ Las decisiones puras (filtros y `RenderLists` de `template`, `validateAliases`, 
 
 ## 4. Completions y doctor
 
-- [ ] 4.1 Completions según D6, empezando por confirmar que cobra llama al `ValidArgsFunction` de la raíz (si no, el plan B de D6). Verificar con tests in-process de `__complete` de "Aliases and external commands" y "Arguments of an alias", y que una config inválida deja afuera los aliases sin escribir nada en la terminal.
-- [ ] 4.2 Las secciones `aliases` y `external` de `doctor` según D7. Verificar con tests de tabla de `doctor.Aliases` y `doctor.External`, y tests in-process de "Alias that works", "Alias hidden by a command", "No aliases", "External command found", "External command hidden by an alias" y "Launcher plugins are not listed", y que los escenarios existentes de `doctor` siguen verdes con un `PATH` de test sin `wt-*`.
+- [x] 4.1 Completions según D6, empezando por confirmar que cobra llama al `ValidArgsFunction` de la raíz (si no, el plan B de D6). Verificar con tests in-process de `__complete` de "Aliases and external commands" y "Arguments of an alias", y que una config inválida deja afuera los aliases sin escribir nada en la terminal.
+- [x] 4.2 Las secciones `aliases` y `external` de `doctor` según D7. Verificar con tests de tabla de `doctor.Aliases` y `doctor.External`, y tests in-process de "Alias that works", "Alias hidden by a command", "No aliases", "External command found", "External command hidden by an alias" y "Launcher plugins are not listed", y que los escenarios existentes de `doctor` siguen verdes con un `PATH` de test sin `wt-*`.
 
 ## 5. Docs e integración
 

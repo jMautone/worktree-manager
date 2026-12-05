@@ -154,6 +154,7 @@ func (a *app) rootCommand() *cobra.Command {
 			}
 			return cmd.Help()
 		}),
+		ValidArgsFunction: a.completeExtensions,
 	}
 	root.SuggestionsMinimumDistance = 2
 	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {

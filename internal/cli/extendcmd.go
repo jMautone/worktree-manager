@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -304,4 +307,81 @@ func (a *app) describeName(ctx context.Context, root *cobra.Command, name string
 		return false, nil
 	}
 	return true, err
+}
+
+// completeExtensions completes the command name with the aliases and the
+// external commands on the PATH, after the commands of wt that cobra
+// offers; once the name is typed, the arguments of an alias or an
+// external command are left to the shell, file names included. It never
+// writes to the terminal: an invalid configuration only leaves out the
+// aliases.
+func (a *app) completeExtensions(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	if len(args) > 0 {
+		return nil, cobra.ShellCompDirectiveDefault
+	}
+	root := cmd.Root()
+	isBuiltin := builtin(root)
+	var aliases map[string]string
+	if dir, err := a.workdir(); err == nil {
+		repo, _ := a.loadRepository(cmd.Context(), dir)
+		if cfg, err := a.loadConfigQuiet(repo.root()); err == nil {
+			aliases = aliasesOf(cfg)
+		}
+	}
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(aliases)) {
+		if strings.HasPrefix(name, toComplete) && !isBuiltin(name) {
+			out = append(out, name+"\talias")
+		}
+	}
+	for _, e := range extend.Externals(a.pathListings(), a.env.GOOS, a.pathExt()) {
+		if _, isAlias := aliases[e.Name]; strings.HasPrefix(e.Name, toComplete) && !isBuiltin(e.Name) && !isAlias {
+			out = append(out, e.Name+"\texternal command")
+		}
+	}
+	return out, cobra.ShellCompDirectiveNoFileComp
+}
+
+// pathListings lists the files whose name starts with wt- of each
+// directory of the PATH, in order, for extend.Externals. A directory that
+// cannot be read is left out.
+func (a *app) pathListings() []extend.Listing {
+	var out []extend.Listing
+	for _, dir := range filepath.SplitList(a.env.Getenv("PATH")) {
+		if dir == "" {
+			continue
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		l := extend.Listing{Dir: dir}
+		for _, e := range entries {
+			if !strings.HasPrefix(e.Name(), extend.Prefix) || e.IsDir() {
+				continue
+			}
+			// Follow a symbolic link to see whether it is executable.
+			info, err := os.Stat(filepath.Join(dir, e.Name()))
+			if err != nil || info.IsDir() {
+				continue
+			}
+			l.Entries = append(l.Entries, extend.Entry{Name: e.Name(), Exec: info.Mode()&0o111 != 0})
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// pathExt is the extensions of PATHEXT on windows, nil elsewhere.
+func (a *app) pathExt() []string {
+	if a.env.GOOS != "windows" {
+		return nil
+	}
+	var out []string
+	for _, e := range strings.Split(a.env.Getenv("PATHEXT"), ";") {
+		if e != "" {
+			out = append(out, e)
+		}
+	}
+	return out
 }

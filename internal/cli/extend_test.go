@@ -292,7 +292,7 @@ func TestAliasShellStaysWhereItIs(t *testing.T) {
 	h.cwd = h.repo()
 	directive := h.activate()
 	env := h.sb.Path("env.txt")
-	h.aliases(`go = "cd .. && env > `+env+`"`)
+	h.aliases(`go = "cd .. && env > ` + env + `"`)
 	h.run("go").mustCode(t, 0)
 	if got := readDirective(t, directive); got != "" {
 		t.Errorf("directive = %q, want nothing", got)
@@ -515,5 +515,56 @@ func mustFile(t *testing.T, path, want string) {
 	}
 	if string(b) != want {
 		t.Errorf("%s = %q, want %q", path, b, want)
+	}
+}
+
+// --- Completions (shell-integration) ---
+
+func TestCompletionOfAliasesAndExternalCommands(t *testing.T) {
+	skipOnWindows(t)
+	h := newHarness(t)
+	h.isolatePath()
+	h.script("wt-doc", "true")
+	h.script("wt-launch-rec", "true")
+	h.script("wt-list", "true")
+	h.aliases(`deploy = "echo deploy"`, `list = "echo mine"`)
+	offered, _, directive := h.completeDesc("d")
+	if offered["deploy"] != "alias" || offered["doc"] != "external command" {
+		t.Errorf("offered = %v", offered)
+	}
+	if _, ok := offered["doctor"]; !ok {
+		t.Errorf("doctor not offered: %v", offered)
+	}
+	if directive != ":4" {
+		t.Errorf("directive = %s", directive)
+	}
+	offered, _, _ = h.completeDesc("l")
+	if d, ok := offered["list"]; !ok || d == "alias" || d == "external command" {
+		t.Errorf("list = %q, %v, want the command of wt once", d, ok)
+	}
+	offered, _, _ = h.completeDesc("")
+	if _, ok := offered["launch-rec"]; ok {
+		t.Error("launch-rec offered")
+	}
+}
+
+func TestCompletionOfTheArgumentsOfAnAlias(t *testing.T) {
+	h := newHarness(t)
+	h.aliases(`dev = "npm run dev"`)
+	_, order, directive := h.completeDesc("dev", "no")
+	if len(order) != 0 || directive != ":0" {
+		t.Errorf("offered %q with directive %s, want the shell's default (:0)", order, directive)
+	}
+}
+
+func TestCompletionWithAnInvalidConfiguration(t *testing.T) {
+	skipOnWindows(t)
+	h := newHarness(t)
+	h.isolatePath()
+	h.script("wt-doc", "true")
+	h.userConfig("not toml [\n")
+	offered, _, _ := h.completeDesc("d")
+	if offered["doc"] != "external command" {
+		t.Errorf("offered = %v", offered)
 	}
 }

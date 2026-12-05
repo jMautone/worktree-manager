@@ -32,11 +32,13 @@ const (
 	SectionAgents     = "agents"
 	SectionLaunchers  = "launchers"
 	SectionProfiles   = "profiles"
+	SectionAliases    = "aliases"
+	SectionExternal   = "external"
 	SectionRepository = "repository"
 )
 
 // Sections is the order of the report.
-var Sections = []string{SectionGit, SectionShell, SectionConfig, SectionRoots, SectionAgents, SectionLaunchers, SectionProfiles, SectionRepository}
+var Sections = []string{SectionGit, SectionShell, SectionConfig, SectionRoots, SectionAgents, SectionLaunchers, SectionProfiles, SectionAliases, SectionExternal, SectionRepository}
 
 // Check is one line of the report.
 type Check struct {
