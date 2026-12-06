@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/jMautone/worktree-manager/internal/hook"
+	"github.com/jMautone/worktree-manager/internal/session"
 	"github.com/jMautone/worktree-manager/internal/template"
 )
 
@@ -320,7 +321,7 @@ func Keys(goos string) Registry {
 			Name:     "resume",
 			Type:     "argument list",
 			Default:  []string{},
-			Validate: validateArgv(true),
+			Validate: validateArgv(true, session.ResumeRefVar),
 			NoEnv:    true,
 		},
 		Key{
@@ -650,8 +651,9 @@ func checkEntry(table, what string) func(any, *Config) error {
 // none of them blank, each a template with the variables of the hooks of
 // create. Elements are kept as written: the command that runs them renders
 // them. The value is a []string, never nil.
-func validateArgv(allowEmpty bool) func(any) (any, error) {
+func validateArgv(allowEmpty bool, extra ...string) func(any) (any, error) {
 	vars := hook.TemplateVars(hook.PostCreate)
+	vars.Names = append(slices.Clone(vars.Names), extra...)
 	return func(v any) (any, error) {
 		elems, err := stringElems(v)
 		if err != nil {

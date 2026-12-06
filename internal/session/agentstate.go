@@ -76,3 +76,16 @@ func sameAgentView(a, b State) bool {
 	}
 	return true
 }
+
+// ResumeRefVar is the template variable of an agent's resume that holds
+// the agent's own id of its conversation.
+const ResumeRefVar = "agent_state.resume_ref"
+
+// ResumeRef is the id of the conversation of agent that the hooks
+// recorded, "" when the record holds none of that agent.
+func (s State) ResumeRef(agent string) string {
+	if s.AgentState == nil || s.AgentState.Agent != agent {
+		return ""
+	}
+	return s.AgentState.ResumeRef
+}

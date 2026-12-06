@@ -8,6 +8,7 @@ import (
 
 	"github.com/jMautone/worktree-manager/internal/config"
 	"github.com/jMautone/worktree-manager/internal/hook"
+	"github.com/jMautone/worktree-manager/internal/session"
 	"github.com/jMautone/worktree-manager/internal/template"
 )
 
@@ -95,8 +96,27 @@ func WithContext(argv []string, a Agent, hasContext bool) []string {
 }
 
 // vars are the variables of an agent's arguments: those of the hooks of
-// create.
-var vars = hook.TemplateVars(hook.PostCreate)
+// create, and in resume also the id of the conversation.
+var vars = ResumeVars()
+
+// ResumeVars are the variables of the elements of an agent's resume: those
+// of the hooks of create and session.ResumeRefVar.
+func ResumeVars() template.Vars {
+	v := hook.TemplateVars(hook.PostCreate)
+	v.Names = append(slices.Clone(v.Names), session.ResumeRefVar)
+	return v
+}
+
+// UsesResumeRef reports whether an element of argv uses the id of the
+// conversation.
+func UsesResumeRef(argv []string) bool {
+	for _, src := range argv {
+		if t, err := template.ParseVars(src, vars); err == nil && t.Uses(session.ResumeRefVar) {
+			return true
+		}
+	}
+	return false
+}
 
 // Argv renders each element of argv with values. The configuration already
 // validated the templates; an error is returned rather than trusted away.

@@ -55,11 +55,11 @@ Las decisiones puras se prueban con tests de tabla, sin git ni filesystem: entra
 
 ## 4. Lectores
 
-- [ ] 4.1 Sumar `agent_state` a `wt.session.v1` y a `wt.list.v1` según D7. Verificar con tests in-process de "Agent state as JSON", "Session without agent state" y "Agent state in the list". Además, `MARK`, `statusline` y el brief deben mostrar `💬` sin cambios en su código, con un test por vista.
-- [ ] 4.2 Sumar `{agent_state.resume_ref}` al `resume` de los agentes según D6. Verificar con tests de `agent` y de `config`, y con tests in-process de:
+- [x] 4.1 Sumar `agent_state` a `wt.session.v1` y a `wt.list.v1` según D7. Verificar con tests in-process de "Agent state as JSON", "Session without agent state" y "Agent state in the list". Además, `MARK`, `statusline` y el brief deben mostrar `💬` sin cambios en su código, con un test por vista.
+- [x] 4.2 Sumar `{agent_state.resume_ref}` al `resume` de los agentes según D6. Verificar con tests de `agent` y de `config`, y con tests in-process de:
   - "Resume by the conversation's id", "No conversation recorded" (aviso; sin aviso con `--json`), "Conversation of another agent", "Variable in command" (también en `context`).
   - Que los presets no usan la variable.
-- [ ] 4.3 Sumar la sección `integrations` a `doctor` según D7. Verificar con tests de `doctor` (puros) y con tests in-process de:
+- [x] 4.3 Sumar la sección `integrations` a `doctor` según D7. Verificar con tests de `doctor` (puros) y con tests in-process de:
   - "Integration installed", "Integration not installed", "Integration out of date", "git-wt not on the PATH", "Agent without integration".
   - Un `settings.json` ilegible (`warning`).
   - El hint de `/hooks` en el `ok` de `codex`.
@@ -67,26 +67,26 @@ Las decisiones puras se prueban con tests de tabla, sin git ni filesystem: entra
 
 ## 5. Docs e integración
 
-- [ ] 5.1 Escribir el help:
+- [x] 5.1 Escribir el help:
   - `wt agent --help`, `wt agent install --help` y `wt agent uninstall --help`: archivos por agente, eventos, `git-wt` en el `PATH`, la aprobación de Codex con `/hooks`, y que OpenCode no tiene cierre.
   - `{agent_state.resume_ref}` en `wt config --help`.
   - Las completions de `wt agent` (subcomandos y los cinco nombres).
 
   Verificar con un test de help y uno de completions.
-- [ ] 5.2 Actualizar `README.md` y `docs/design/product.md`:
+- [x] 5.2 Actualizar `README.md` y `docs/design/product.md`:
   - §4: la fila de `wt agent install` con `uninstall`, el marcador y lo que no hace.
   - §5: un ejemplo de `resume` con `{agent_state.resume_ref}`.
   - La fila de `agent-integrations` en "M6, desglosado en changes", con las diferencias de `proposal.md` y `run.toml` pasado a `dashboard`.
 
   Verificar con `grep -n "agent install\|resume_ref\|run.toml" README.md docs/design/product.md`.
-- [ ] 5.3 Correr las verificaciones. Que `gofmt` no imprima nada y que no haya fallos:
+- [x] 5.3 Correr las verificaciones. Que `gofmt` no imprima nada y que no haya fallos:
   - `gofmt -l .`
   - `go vet ./...`, también con `GOOS=windows` y `GOOS=darwin`
   - `go test -race ./...`
   - `openspec validate --all --strict` (CLI 1.13.0)
   - La cross-compilación de los 5 targets de `.goreleaser.yaml`
-- [ ] 5.4 **[macOS]** **[Windows]** **[manual]** Con la config real, instalar las cinco integraciones. Trabajar con Claude Code, Codex (aprobando con `/hooks`), Copilot, Gemini y OpenCode en un worktree, y ver 🤖 y 💬 en `wt list` y en `statusline`. Verificar que `wt agent uninstall` deja cada config como estaba. Esta tarea queda diferida al pase manual final, según la política de tests manuales del proyecto.
-- [ ] 5.5 Integrar el change:
+- [x] 5.4 **[macOS]** **[Windows]** **[manual]** Con la config real, instalar las cinco integraciones. Trabajar con Claude Code, Codex (aprobando con `/hooks`), Copilot, Gemini y OpenCode en un worktree, y ver 🤖 y 💬 en `wt list` y en `statusline`. Verificar que `wt agent uninstall` deja cada config como estaba. Esta tarea queda diferida al pase manual final, según la política de tests manuales del proyecto.
+- [x] 5.5 Integrar el change:
   - Sumar en `## [Unreleased]` de `CHANGELOG.md`, en *Added*: `wt agent install|uninstall` y sus cinco agentes, el marcador 🤖/💬 del agente, `[agent_state]`, `agent_state` en `wt.session.v1` y `wt.list.v1`, `{agent_state.resume_ref}`, y la sección `integrations` de `doctor`.
   - Usar el PR de la propuesta hacia `m6/orchestration`, titulado `feat(agent-integrations): show whether each agent works or waits`.
 

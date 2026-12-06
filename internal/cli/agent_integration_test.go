@@ -554,3 +554,265 @@ func TestAgentEvents(t *testing.T) {
 		mustContain(t, "record", fileText(t, recordPath(repo, "feat")), "time = 2026-11-29T22:30:00Z")
 	})
 }
+
+// --- sessions: Session document; list-worktrees: JSON state ---
+
+func TestAgentStateReaders(t *testing.T) {
+	type agentState struct {
+		Agent     string  `json:"agent"`
+		State     *string `json:"state"`
+		Time      *string `json:"time"`
+		ResumeRef *string `json:"resume_ref"`
+	}
+	t.Run("agent state as JSON", func(t *testing.T) {
+		h := newHarness(t)
+		_, feat := markRepo(h)
+		h.hook(hookInput("abc", feat), "claude", "stop").mustCode(t, 0)
+		r := h.run("session", "show", "feat", "--json")
+		r.mustCode(t, 0)
+		var doc struct {
+			AgentState *agentState `json:"agent_state"`
+			Marker     *struct {
+				Text   string `json:"text"`
+				Source string `json:"source"`
+			} `json:"marker"`
+		}
+		if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
+			t.Fatal(err)
+		}
+		a := doc.AgentState
+		if a == nil || a.Agent != "claude" || a.State == nil || *a.State != "waiting" || a.ResumeRef == nil || *a.ResumeRef != "abc" || a.Time == nil {
+			t.Errorf("agent_state %+v", a)
+		}
+		if doc.Marker == nil || doc.Marker.Text != "💬" || doc.Marker.Source != "claude" {
+			t.Errorf("marker %+v", doc.Marker)
+		}
+	})
+	t.Run("session without agent state", func(t *testing.T) {
+		h := newHarness(t)
+		markRepo(h)
+		r := h.run("session", "show", "feat", "--json")
+		r.mustCode(t, 0)
+		mustContain(t, "stdout", r.stdout, `"agent_state": null`)
+	})
+	t.Run("closed session as JSON", func(t *testing.T) {
+		h := newHarness(t)
+		_, feat := markRepo(h)
+		h.hook(hookInput("abc", feat), "codex", "prompt").mustCode(t, 0)
+		h.hook(hookInput("abc", feat), "codex", "end").mustCode(t, 0)
+		r := h.run("session", "show", "feat", "--json")
+		mustContain(t, "stdout", r.stdout, `"state": null`, `"resume_ref": "abc"`)
+	})
+	t.Run("agent state in the list", func(t *testing.T) {
+		h := newHarness(t)
+		repo, feat := markRepo(h)
+		h.sb.AddWorktree(repo, h.sb.Path("repo.worktrees", "fix"), "fix")
+		h.hook(hookInput("abc", feat), "codex", "prompt").mustCode(t, 0)
+		r := h.run("list", "--json")
+		r.mustCode(t, 0)
+		var doc struct {
+			Worktrees []struct {
+				Name       string      `json:"name"`
+				AgentState *agentState `json:"agent_state"`
+			} `json:"worktrees"`
+		}
+		if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range doc.Worktrees {
+			switch w.Name {
+			case "feat":
+				if w.AgentState == nil || w.AgentState.Agent != "codex" || *w.AgentState.State != "working" {
+					t.Errorf("feat %+v", w.AgentState)
+				}
+			case "fix":
+				if w.AgentState != nil {
+					t.Errorf("fix %+v", w.AgentState)
+				}
+			}
+		}
+		mustContain(t, "stdout", r.stdout, `"agent_state": null`)
+		if strings.Contains(r.stdout, `"state": "🤖"`) {
+			t.Error("a glyph in agent_state")
+		}
+	})
+	t.Run("the views show the marker", func(t *testing.T) {
+		h := newHarness(t)
+		_, feat := markRepo(h)
+		h.hook(hookInput("abc", feat), "claude", "stop").mustCode(t, 0)
+		r := h.run("list")
+		r.mustCode(t, 0)
+		mustContain(t, "wt list", r.stdout, "💬")
+		r = h.run("session", "show", "feat")
+		mustContain(t, "wt session show", r.stdout, "marker    💬")
+		h.cwd = feat
+		r = h.run("statusline")
+		mustContain(t, "wt statusline", r.stdout, "feat 💬")
+	})
+}
+
+// --- agents: Conversation of an agent ---
+
+func TestConversationOfAnAgent(t *testing.T) {
+	byID := "[agents.claude]\ncommand = [\"echo\", \"new\"]\nresume = [\"echo\", \"resume\", \"{agent_state.resume_ref}\"]\n"
+	t.Run("resume by the conversation's id", func(t *testing.T) {
+		h := newHarness(t)
+		_, feat := markRepo(h)
+		h.activate()
+		h.userConfig(byID)
+		h.hook(hookInput("abc", feat), "claude", "start").mustCode(t, 0)
+		r := h.run("resume", "feat", "--agent=claude")
+		r.mustCode(t, 0)
+		if got := lastLine(r.stdout); got != "resume abc" {
+			t.Errorf("last line %q", got)
+		}
+		r = h.run("session", "run", "feat", "--agent=claude")
+		r.mustCode(t, 0)
+		if got := lastLine(r.stdout); got != "resume abc" {
+			t.Errorf("session run: last line %q", got)
+		}
+	})
+	t.Run("no conversation recorded", func(t *testing.T) {
+		h := newHarness(t)
+		markRepo(h)
+		h.activate()
+		h.userConfig(byID)
+		r := h.run("resume", "feat", "--agent=claude")
+		r.mustCode(t, 0)
+		if got := lastLine(r.stdout); got != "new" {
+			t.Errorf("last line %q", got)
+		}
+		mustContain(t, "stderr", r.stderr, "warning", "claude")
+	})
+	t.Run("conversation of another agent", func(t *testing.T) {
+		h := newHarness(t)
+		_, feat := markRepo(h)
+		h.activate()
+		h.userConfig(byID)
+		h.hook(hookInput("xyz", feat), "codex", "start").mustCode(t, 0)
+		r := h.run("resume", "feat", "--agent=claude")
+		r.mustCode(t, 0)
+		if got := lastLine(r.stdout); got != "new" {
+			t.Errorf("last line %q", got)
+		}
+	})
+	t.Run("variable in command or context", func(t *testing.T) {
+		for _, key := range []string{"command", "context"} {
+			h := newHarness(t)
+			h.userConfig("[agents.x]\ncommand = [\"x\"]\n" + key + " = [\"x\", \"{agent_state.resume_ref}\"]\n")
+			if key == "command" {
+				h.userConfig("[agents.x]\ncommand = [\"x\", \"{agent_state.resume_ref}\"]\n")
+			}
+			r := h.run("config", "list")
+			r.mustCode(t, 1)
+			mustContain(t, "stderr", r.stderr, "agents.x."+key)
+		}
+	})
+}
+
+// --- doctor: Integrations check ---
+
+func TestDoctorIntegrations(t *testing.T) {
+	setup := func(t *testing.T, agentName string, gitWt bool) *harness {
+		h := newHarness(t)
+		h.isolatePath()
+		h.script(agentName, "exit 0")
+		if gitWt {
+			h.script("git-wt", "exit 0")
+		}
+		h.userConfig("agent = \"" + agentName + "\"\n")
+		return h
+	}
+	t.Run("integration installed", func(t *testing.T) {
+		h := setup(t, "claude", true)
+		h.run("agent", "install", "claude").mustCode(t, 0)
+		r := h.run("doctor")
+		r.mustCode(t, 0)
+		mustHaveLine(t, r.stdout, "integrations", "ok", "claude", homeFile(h, ".claude", "settings.json"))
+		mustHaveLine(t, r.stdout, "integrations", "ok", "git-wt")
+		names := strings.Join(sectionNames(r.stdout), ",")
+		if !strings.Contains(names, "agents,integrations") {
+			t.Errorf("sections %s", names)
+		}
+	})
+	t.Run("integration not installed", func(t *testing.T) {
+		h := setup(t, "gemini", true)
+		r := h.run("doctor")
+		r.mustCode(t, 0)
+		mustHaveLine(t, r.stdout, "integrations", "skipped", "gemini", "not installed")
+		mustHaveLine(t, r.stdout, "integrations", "hint:", "wt agent install gemini")
+		for _, line := range sections(r.stdout)["integrations"] {
+			if strings.Contains(line, "git-wt ") && !strings.Contains(line, "hint:") {
+				t.Errorf("git-wt checked: %q", line)
+			}
+		}
+	})
+	t.Run("integration out of date", func(t *testing.T) {
+		h := setup(t, "claude", true)
+		writeHomeFile(t, h, `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "git-wt agent hook claude old-event"}]}]}}`, ".claude", "settings.json")
+		r := h.run("doctor")
+		mustHaveLine(t, r.stdout, "integrations", "warning", "claude")
+		mustHaveLine(t, r.stdout, "integrations", "hint:", "wt agent install claude")
+	})
+	t.Run("unreadable settings", func(t *testing.T) {
+		h := setup(t, "claude", true)
+		writeHomeFile(t, h, `{ "model": `, ".claude", "settings.json")
+		r := h.run("doctor")
+		mustHaveLine(t, r.stdout, "integrations", "warning", "claude", "settings.json")
+	})
+	t.Run("git-wt not on the PATH", func(t *testing.T) {
+		h := setup(t, "copilot", false)
+		h.run("agent", "install", "copilot").mustCode(t, 0)
+		r := h.run("doctor")
+		r.mustCode(t, 1)
+		mustHaveLine(t, r.stdout, "integrations", "error", "git-wt")
+	})
+	t.Run("codex approval", func(t *testing.T) {
+		h := setup(t, "codex", true)
+		h.run("agent", "install", "codex").mustCode(t, 0)
+		r := h.run("doctor")
+		mustHaveLine(t, r.stdout, "integrations", "ok", "codex")
+		mustHaveLine(t, r.stdout, "integrations", "hint:", "/hooks")
+	})
+	t.Run("agent without integration", func(t *testing.T) {
+		h := newHarness(t)
+		h.isolatePath()
+		p := h.script("aider", "exit 0")
+		h.userConfig("agent = \"aider\"\n[agents.aider]\ncommand = [" + jsonString(p) + "]\n")
+		r := h.run("doctor")
+		r.mustCode(t, 0)
+		if _, ok := sections(r.stdout)["integrations"]; ok {
+			t.Errorf("section integrations:\n%s", r.stdout)
+		}
+	})
+}
+
+func TestHelpOfAgentIntegrations(t *testing.T) {
+	h := newHarness(t)
+	r := h.run("agent", "--help")
+	r.mustCode(t, 0)
+	mustContain(t, "wt agent -h", r.stdout, ".claude/settings.json", "hooks.json", "wt.json", ".gemini/settings.json", "wt.js", "git-wt agent hook", "PATH", "/hooks", "OpenCode")
+	r = h.run("agent", "install", "--help")
+	r.mustCode(t, 0)
+	mustContain(t, "wt agent install -h", r.stdout, "unchanged", "--dry-run", "wt.integration.v1")
+	r = h.run("agent", "uninstall", "--help")
+	r.mustCode(t, 0)
+	r = h.run("config", "--help")
+	mustContain(t, "wt config -h", r.stdout, "{agent_state.resume_ref}")
+	r = h.run("--help")
+	mustContain(t, "wt -h", r.stdout, "  agent ")
+}
+
+func TestAgentCompletions(t *testing.T) {
+	h := newHarness(t)
+	values, _, _ := h.complete("agent", "")
+	for _, want := range []string{"install", "uninstall"} {
+		if !strings.Contains(strings.Join(values, " "), want) {
+			t.Errorf("wt agent: %v", values)
+		}
+	}
+	values, _, _ = h.complete("agent", "install", "claude", "")
+	if strings.Join(values, " ") != "codex copilot gemini opencode" {
+		t.Errorf("wt agent install claude: %v", values)
+	}
+}

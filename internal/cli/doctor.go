@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"github.com/jMautone/worktree-manager/internal/extend"
 	"github.com/jMautone/worktree-manager/internal/git"
 	"github.com/jMautone/worktree-manager/internal/hook"
+	"github.com/jMautone/worktree-manager/internal/integration"
 	"github.com/jMautone/worktree-manager/internal/launch"
 	"github.com/jMautone/worktree-manager/internal/process"
 	"github.com/jMautone/worktree-manager/internal/profile"
@@ -189,6 +191,7 @@ func (a *app) diagnose(ctx context.Context, root *cobra.Command) (doctor.Report,
 	}
 	a.runDetects(ctx, dir, agents, facts)
 	r.Add(doctor.Agents(facts)...)
+	r.Add(doctor.Integrations(a.integrationFacts(doctor.AgentsInUse(cfg, ps, recorded)), a.gitWtProgram())...)
 
 	var lfacts []doctor.LauncherFact
 	for _, name := range doctor.LaunchersInUse(cfg, ps) {
@@ -404,4 +407,35 @@ func (a *app) repoFacts(ctx context.Context, dir string, repo *repository, cfg *
 		}
 	}
 	return f, recorded
+}
+
+// integrationFacts reads the integration file of each agent in names that
+// has an integration.
+func (a *app) integrationFacts(names []string) []doctor.IntegrationFact {
+	var facts []doctor.IntegrationFact
+	home := a.home()
+	for _, name := range names {
+		in, ok := integration.Lookup(name)
+		if !ok || home == "" {
+			continue
+		}
+		f := doctor.IntegrationFact{Name: name, File: in.File(home, a.env.Getenv)}
+		cur, err := os.ReadFile(f.File)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			f.Err = pathless(err)
+		default:
+			f.State, f.Err = integration.Status(in, cur)
+		}
+		facts = append(facts, f)
+	}
+	return facts
+}
+
+// gitWtProgram is git-wt as the hooks of the agents find it: on the PATH.
+func (a *app) gitWtProgram() doctor.Program {
+	p := doctor.Program{Elem: "git-wt"}
+	p.Path, _ = a.lookPath("git-wt")
+	return p
 }
