@@ -43,8 +43,11 @@ A record SHALL be a TOML document, encoded in UTF-8, with these keys:
 | `agent_state.state` | string | `working` or `waiting`, while that agent's session is open |
 | `agent_state.time` | offset date-time | when the table last changed, in UTC |
 | `agent_state.resume_ref` | string | the agent's own id of its conversation |
+| `agent_state.loose_end.kind` | string | `pending`, `question` or `interrupted`: what the agent's session left open (see the `agent-integrations` capability, "Loose ends") |
+| `agent_state.loose_end.text` | string | the phrase of the loose end |
+| `agent_state.loose_end.time` | offset date-time | when the loose end was found, in UTC |
 
-The table `marker` SHALL be present only when the worktree has a marker, the table `vars` only when it has at least one variable, the table `agent_state` only when an agent's hooks wrote it, and `agent`, `created`, `last_used` and each key of `agent_state` only when they are set. `marker.source` SHALL be `user` when `wt mark` set the marker and the agent's name when an agent's hooks set it. When a command changes a record, every key and table of the record that this table does not name SHALL be kept with its value. When a change leaves the record without a marker and without variables, and the record has no other key than `schema`, the file SHALL be deleted, and its directory too when it is left empty; a record that keeps `agent`, `created`, `last_used` or `agent_state` is not empty.
+The table `marker` SHALL be present only when the worktree has a marker, the table `vars` only when it has at least one variable, the table `agent_state` only when an agent's hooks wrote it, the table `agent_state.loose_end` only when its session left a loose end, and `agent`, `created`, `last_used` and each key of `agent_state` only when they are set. `marker.source` SHALL be `user` when `wt mark` set the marker and the agent's name when an agent's hooks set it. When a command changes a record, every key and table of the record that this table does not name SHALL be kept with its value. When a change leaves the record without a marker and without variables, and the record has no other key than `schema`, the file SHALL be deleted, and its directory too when it is left empty; a record that keeps `agent`, `created`, `last_used` or `agent_state` is not empty.
 
 #### Scenario: Marker and a variable
 - **WHEN** the user runs `wt mark feat "🤖 refactor"` and then `wt var feat ticket=ABC-123`
@@ -76,6 +79,10 @@ The table `marker` SHALL be present only when the worktree has a marker, the tab
 #### Scenario: Agent state keeps the record
 - **WHEN** the worktree `old`, created with `git worktree add`, has only the table `agent_state` and a marker of `claude`, and the user runs `wt mark old --clear`
 - **THEN** the record of `old` still exists, with `agent_state`
+
+#### Scenario: Loose end of an agent
+- **WHEN** the hooks of `claude` closed the session of `feat` after the last message `Queda pendiente el test de expiración del token.`
+- **THEN** the record of `feat` has `marker.text` `⏸️`, `agent_state.loose_end.kind` `pending`, `agent_state.loose_end.text` `Queda pendiente el test de expiración del token.` and `agent_state.loose_end.time` a date-time in UTC
 
 ### Requirement: Reading a record
 A record SHALL be unreadable when it is not valid TOML, when its `schema` is missing or is not `wt.session.v1`, or when a key of the format table has a value of another type. A command that reads the state of one worktree to show it or change it (`wt mark`, `wt var`) SHALL fail on an unreadable record with exit code 1 and a message naming the record's path and the reason, and SHALL NOT change the file. A command that reads the state of many worktrees (`wt list`) or uses it in hook templates SHALL treat an unreadable record as no marker and no variables, and SHALL write a warning to stderr naming the worktree and the record's path, without changing the exit code.
@@ -130,7 +137,7 @@ A command that changes a record SHALL replace the file as a whole, so that a rea
 - **THEN** the exit code is 2
 
 ### Requirement: Marking a worktree
-`wt mark <target> <text>` SHALL set the worktree's marker to `<text>`, replacing the one it had, with `user` as its source and the current time as its time, SHALL print `marked worktree <path>` to stdout, where `<path>` is the worktree's absolute path in the operating system's native form, and SHALL exit 0. `<text>` SHALL be kept as typed. An empty `<text>` SHALL be a usage error (exit 2) with a hint naming `wt mark <NAME> --clear`. A `<text>` that contains a control character (a code point below U+0020, U+007F, or U+0080 to U+009F), such as a line break or a tab, SHALL be a usage error (exit 2). A third argument SHALL be a usage error (exit 2).
+`wt mark <target> <text>` SHALL set the worktree's marker to `<text>`, replacing the one it had, with `user` as its source and the current time as its time, SHALL print `marked worktree <path>` to stdout, where `<path>` is the worktree's absolute path in the operating system's native form, and SHALL exit 0. `<text>` SHALL be kept as typed. An empty `<text>` SHALL be a usage error (exit 2) with a hint naming `wt mark <NAME> --clear`. A `<text>` that contains a control character (a code point below U+0020, U+007F, or U+0080 to U+009F), such as a line break or a tab, SHALL be a usage error (exit 2). A third argument SHALL be a usage error (exit 2). When the marker it replaces has a `source` other than `user` and the record's `agent_state.agent` is that `source`, `wt mark` SHALL also remove `agent_state.loose_end`, keeping the rest of `agent_state`.
 
 #### Scenario: Set a marker
 - **WHEN** the user runs `wt mark feat "🤖 refactor"`
@@ -152,6 +159,11 @@ A command that changes a record SHALL replace the file as a whole, so that a rea
 - **THEN** the exit code is 2
 - **AND** the worktree `feat` has no record
 
+#### Scenario: Replace the marker of an agent
+- **WHEN** the marker of `feat` is `⏸️` with `source` `claude` and the record has `agent_state.agent` `claude` and a `loose_end`, and the user runs `wt mark feat review`
+- **THEN** `wt mark feat` prints `review`
+- **AND** the record of `feat` has `agent_state.agent` `claude` and no `agent_state.loose_end`
+
 ### Requirement: Reading a marker
 `wt mark <target>` without `<text>` and without `--clear` SHALL print the worktree's marker text followed by a line break to stdout, or nothing when it has none, and SHALL exit 0. It SHALL NOT change anything.
 
@@ -161,7 +173,7 @@ A command that changes a record SHALL replace the file as a whole, so that a rea
 - **AND** the exit code is 0
 
 ### Requirement: Clearing a marker
-`wt mark <target> --clear` SHALL remove the worktree's marker, keeping its variables, SHALL print `unmarked worktree <path>` to stdout, and SHALL exit 0, also when the worktree had no marker. `--clear` together with `<text>` SHALL be a usage error (exit 2).
+`wt mark <target> --clear` SHALL remove the worktree's marker, keeping its variables, SHALL print `unmarked worktree <path>` to stdout, and SHALL exit 0, also when the worktree had no marker. When the marker it removes has a `source` other than `user` and the record's `agent_state.agent` is that `source`, it SHALL also remove `agent_state.loose_end`, keeping the rest of `agent_state`. `--clear` together with `<text>` SHALL be a usage error (exit 2).
 
 #### Scenario: Clear a marker
 - **WHEN** the worktree `feat` has the marker `review` and the variable `ticket=ABC-123`, and the user runs `wt mark feat --clear`
@@ -172,6 +184,15 @@ A command that changes a record SHALL replace the file as a whole, so that a rea
 #### Scenario: Clear with a text
 - **WHEN** the user runs `wt mark feat review --clear`
 - **THEN** the exit code is 2
+
+#### Scenario: Clear the loose end of an agent
+- **WHEN** the marker of `feat` is `✂️` with `source` `claude` and the record has `agent_state.agent` `claude`, a `resume_ref` `abc` and a `loose_end`, and the user runs `wt mark feat --clear`
+- **THEN** `wt mark feat` prints nothing
+- **AND** the record of `feat` has `agent_state.resume_ref` `abc` and no `agent_state.loose_end`
+
+#### Scenario: Marker of the user over an agent state
+- **WHEN** the marker of `feat` is `review` with `source` `user`, the record has a `loose_end` of `claude`, and the user runs `wt mark feat --clear`
+- **THEN** the record of `feat` still has `agent_state.loose_end`
 
 ### Requirement: Variable names and values
 A variable's `<key>` SHALL start with a lowercase ASCII letter and contain only lowercase ASCII letters, ASCII digits, `_` and `-`, with at most 64 characters. A `<value>` SHALL be any text without control characters (as in "Marking a worktree"), the empty text included. A `<key>` that breaks these rules, or a `<value>` with a control character, SHALL be a usage error (exit 2) naming it, and the command SHALL change nothing.
