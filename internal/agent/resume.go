@@ -83,3 +83,15 @@ func PlanResume(f ResumeFlags, recorded, profile string, agents map[string]Agent
 	}
 	return plan, nil
 }
+
+// WithResumeRef is p for a session whose recorded id of the agent's
+// conversation is ref ("" for none): when p runs the agent's resume and
+// resume uses that id without one, p runs the agent's command instead, as
+// --fresh does, and the second result is true.
+func (p ResumePlan) WithResumeRef(ref string) (ResumePlan, bool) {
+	if p.Agent == nil || ref != "" || len(p.Agent.Resume) == 0 || !slices.Equal(p.Argv, p.Agent.Resume) || !UsesResumeRef(p.Argv) {
+		return p, false
+	}
+	p.Argv = p.Agent.Command
+	return p, true
+}

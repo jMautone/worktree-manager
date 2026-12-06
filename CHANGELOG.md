@@ -34,6 +34,31 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   `resume` only when the session has a context. The `claude` preset sets
   `["--append-system-prompt-file", "{context_file}"]`, so Claude Code gets
   the context in its system prompt; the other presets set none.
+- `wt agent install <agent>` and `wt agent uninstall <agent>` for `claude`,
+  `codex`, `copilot`, `gemini` and `opencode`: they add, or remove, the
+  hooks that tell wt what the agent does, in the agent's own config
+  (`~/.claude/settings.json`, `$CODEX_HOME/hooks.json`,
+  `~/.copilot/hooks/wt.json`, `~/.gemini/settings.json`, an OpenCode plugin
+  `wt.js`). They keep every other key and hook, `--dry-run` shows what
+  would change, and `--json` prints `wt.integration.v1`. Codex asks to
+  trust new hooks with `/hooks`.
+- With an integration installed, a worktree's marker shows 🤖 while its
+  agent works and 💬 when it waits for you, in `wt list`, `statusline` and
+  the brief. A marker set with `wt mark`, or by another agent, is never
+  changed. When the agent's session ends its marker is cleared (OpenCode
+  tells no end, so its 💬 stays until the next prompt or
+  `wt mark <target> --clear`). The hook
+  never fails the agent's session and prints nothing.
+- `[agent_state]` in a session's record: the agent, its state (`working`,
+  `waiting`), the time, and `resume_ref`, the id of its conversation.
+  `wt.session.v1` and `wt.list.v1` gain `agent_state`, with no new version.
+- The template variable `{agent_state.resume_ref}` in an agent's `resume`,
+  as in `["claude", "--resume", "{agent_state.resume_ref}"]`. A session
+  with no id yet starts a new conversation with `command`, with a warning.
+  The presets keep their `resume`.
+- An `integrations` section in `wt doctor`: whether each agent in use has
+  its integration installed and current, and whether the hooks can find
+  `git-wt` in the `PATH`.
 
 ## [1.0.0] — 2026-12-05
 

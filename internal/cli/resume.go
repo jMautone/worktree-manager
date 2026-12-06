@@ -261,9 +261,9 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 	}
 	line := ""
 	if plan.Agent != nil {
-		argv, err := agent.Argv(agent.WithContext(plan.Argv, *plan.Agent, v.context != ""), agentValues(v, a.env.GOOS))
+		argv, err := a.resumeArgv(plan, v)
 		if err != nil {
-			return fmt.Errorf("agents.%s: %w", plan.Agent.Name, err)
+			return err
 		}
 		line = process.ArgvLine(a.env.GOOS, argv)
 	}
@@ -365,6 +365,27 @@ func agentValues(v sessionView, goos string) map[string]string {
 		values[hook.VarPrefix+k] = val
 	}
 	return values
+}
+
+// resumeArgv is the argv of the agent plan runs in the session v, rendered:
+// its resume with the id of its conversation, or its command when resume
+// needs an id the session lacks, with a warning; and its context
+// arguments when the session has a context.
+func (a *app) resumeArgv(plan agent.ResumePlan, v sessionView) ([]string, error) {
+	ref := v.record.ResumeRef(plan.Agent.Name)
+	plan, fell := plan.WithResumeRef(ref)
+	if fell {
+		a.warn(fmt.Sprintf("session %s has no conversation of agent %s to resume: starting a new one", v.title, plan.Agent.Name))
+	}
+	values := agentValues(v, a.env.GOOS)
+	if ref != "" {
+		values[session.ResumeRefVar] = ref
+	}
+	argv, err := agent.Argv(agent.WithContext(plan.Argv, *plan.Agent, v.context != ""), values)
+	if err != nil {
+		return nil, fmt.Errorf("agents.%s: %w", plan.Agent.Name, err)
+	}
+	return argv, nil
 }
 
 // resumeAgentError maps the errors of agent.PlanResume to the exit-code

@@ -486,10 +486,24 @@ type sessionFields struct {
 	Profile  *string `json:"profile"`
 	Created  *string `json:"created"`
 	LastUsed *string `json:"last_used"`
+	// AgentState is what the hooks of an agent recorded (see the
+	// agent-integrations capability), with words, never the markers.
+	AgentState *agentStateJSON `json:"agent_state"`
+}
+
+type agentStateJSON struct {
+	Agent     string  `json:"agent"`
+	State     *string `json:"state"`
+	Time      *string `json:"time"`
+	ResumeRef *string `json:"resume_ref"`
 }
 
 func toSessionFields(s session.State) sessionFields {
-	return sessionFields{Agent: nullable(s.Agent), Profile: nullable(s.Profile), Created: jsonTime(s.Created), LastUsed: jsonTime(s.LastUsed)}
+	f := sessionFields{Agent: nullable(s.Agent), Profile: nullable(s.Profile), Created: jsonTime(s.Created), LastUsed: jsonTime(s.LastUsed)}
+	if a := s.AgentState; a != nil {
+		f.AgentState = &agentStateJSON{Agent: a.Agent, State: nullable(a.State), Time: jsonTime(a.Time), ResumeRef: nullable(a.ResumeRef)}
+	}
+	return f
 }
 
 // jsonTime is t in RFC 3339 in UTC, or nil when t is zero.

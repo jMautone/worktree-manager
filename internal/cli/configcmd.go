@@ -79,8 +79,11 @@ with the variables of the hooks of create; detect is run as written, with
 no template. context is appended to command or resume only when the
 session has a context.md ("wt session edit"); only the claude preset sets
 it. An agent also gets WT_SESSION, WT_SESSION_DIR and WT_CONTEXT_FILE in
-its environment. A <name> is lowercase letters, digits and -, starting with a
-letter. wt defines claude, codex, copilot, gemini and opencode as presets:
+its environment. resume may also use {agent_state.resume_ref}, the id of
+the agent's conversation that its hooks recorded ("wt agent install"), as
+in resume = ["claude", "--resume", "{agent_state.resume_ref}"]; a session
+without one starts a new conversation with command. A <name> is lowercase
+letters, digits and -, starting with a letter. wt defines claude, codex, copilot, gemini and opencode as presets:
 a table [agents.claude] replaces only the fields it sets. A repository's
 .wt.toml may set neither agent nor agents.
 

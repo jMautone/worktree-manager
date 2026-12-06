@@ -177,6 +177,28 @@ with the record and are archived with it. The agent finds them too:
 `{context_file}` is a template variable, and the `claude` preset adds the
 context to Claude Code's system prompt when the session has one.
 
+### See which agent waits for you
+
+`wt agent install claude` (or `codex`, `copilot`, `gemini`, `opencode`) adds
+hooks to the agent's own user configuration, so that the marker of its
+session says what it is doing: 🤖 while it works, 💬 once it finishes its
+turn and waits for you, and nothing after it closes. `wt list`,
+`wt statusline` and the brief show it, and `--json` adds `agent_state` with
+words (`working`, `waiting`):
+
+```console
+$ wt list
+NAME        BRANCH      MARK  CHANGES  BASE  ...
+feat        feat        💬    ~2       ↑3
+rate-limit  rate-limit  🤖    +1       ↑1
+```
+
+The hooks run `git-wt agent hook`, by name, so `git-wt` has to be on the
+agent's `PATH`; `wt doctor` checks it. A marker you set with `wt mark` is
+never touched. Codex runs new hooks only after you approve them with
+`/hooks`. `wt agent uninstall claude` removes wt's entries and leaves the
+rest of the file as it was.
+
 ### Open a session elsewhere
 
 `--in <launcher>` opens a session in another terminal, which prints the
@@ -311,6 +333,7 @@ on every OS.
 | `wt session run <target> [--agent[=<name>]] [--fresh] [--no-agent]` | Run a session in this terminal: its brief, its agent and then your shell, as `--in` does |
 | `wt session edit <target>` | Edit a session's `context.md` (goal, decisions, next step, links) in git's editor |
 | `wt session note <target> [<text>]` | Add a dated line to a session's `journal.md`, or print it |
+| `wt agent install\|uninstall <agent>...` | Add or remove the hooks that show whether `claude`, `codex`, `copilot`, `gemini` or `opencode` works (🤖) or waits (💬) |
 | `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
 | `wt repos` | List the repositories under your roots |
 | `wt each [--all-repos] <cmd>...` | Run a command in every worktree |
@@ -431,8 +454,11 @@ write a log. `--no-hooks` skips them for one run.
 An agent's `command` and `resume` are argument lists, one element per
 argument, so there is no quoting to get right; `env` adds variables to its
 environment, and `context` is appended only when the session has a
-`context.md`. A repository's `.wt.toml` cannot define agents, launchers,
-profiles or aliases.
+`context.md`. With `wt agent install`, `resume` may also use
+`{agent_state.resume_ref}`, the id of the agent's conversation, as in
+`resume = ["claude", "--resume", "{agent_state.resume_ref}"]`; a session with
+no id yet starts a new conversation with `command`, and `wt` says so. A
+repository's `.wt.toml` cannot define agents, launchers, profiles or aliases.
 
 A repository can share its hooks in a `[hooks]` table of its `.wt.toml`. They
 run after yours, and only once you approve them: `wt hook list` shows what
