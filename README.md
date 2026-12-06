@@ -156,6 +156,7 @@ changes   ~2 ?1
 base      main ↑3
 commit    15h add the rate limiter
 marker    tests for the 429 path
+next      cover the Retry-After header
 agent     claude
 ```
 
@@ -165,6 +166,16 @@ first. `--agent[=<name>]` gives a session an agent, or another one, `--fresh`
 starts a new conversation and `--no-agent` only jumps and prints the brief.
 `wt session show feat` prints the whole record, and `--json` the
 `wt.session.v1` document.
+
+A session can also keep what it is for. `wt session edit feat` opens its
+`context.md` in git's editor, with four headings: `## Goal`,
+`## Decisions`, `## Next step` and `## Links`; the first line of the next
+step is the brief's `next`. `wt session note feat "429 test written"` adds a
+line to its `journal.md`, and `wt session note feat` prints it. Both live
+with the record and are archived with it. The agent finds them too:
+`WT_SESSION`, `WT_SESSION_DIR` and `WT_CONTEXT_FILE` are in its environment,
+`{context_file}` is a template variable, and the `claude` preset adds the
+context to Claude Code's system prompt when the session has one.
 
 ### Open a session elsewhere
 
@@ -298,6 +309,8 @@ on every OS.
 | `wt resume [<target>] [--agent[=<name>]] [--fresh] [--no-agent] [--in <launcher>] [--editor=<launcher>] [--profile <name>] [--no-launch]` | Move the shell to a session, print its brief and resume its agent; without a target, pick one |
 | `wt session show <target> [--json]` | Print a session's record: its profile, its agent, last use, variables and state |
 | `wt session run <target> [--agent[=<name>]] [--fresh] [--no-agent]` | Run a session in this terminal: its brief, its agent and then your shell, as `--in` does |
+| `wt session edit <target>` | Edit a session's `context.md` (goal, decisions, next step, links) in git's editor |
+| `wt session note <target> [<text>]` | Add a dated line to a session's `journal.md`, or print it |
 | `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
 | `wt repos` | List the repositories under your roots |
 | `wt each [--all-repos] <cmd>...` | Run a command in every worktree |
@@ -417,7 +430,8 @@ write a log. `--no-hooks` skips them for one run.
 
 An agent's `command` and `resume` are argument lists, one element per
 argument, so there is no quoting to get right; `env` adds variables to its
-environment. A repository's `.wt.toml` cannot define agents, launchers,
+environment, and `context` is appended only when the session has a
+`context.md`. A repository's `.wt.toml` cannot define agents, launchers,
 profiles or aliases.
 
 A repository can share its hooks in a `[hooks]` table of its `.wt.toml`. They

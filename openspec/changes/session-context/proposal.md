@@ -17,7 +17,7 @@ Desde 1.0, `wt resume feat` te deja parado en el worktree, imprime un brief y re
 - **El brief** (`wt resume`, `wt session show`, `wt session run`) suma la línea `next`, después de `marker`: la primera línea no vacía de la sección `## Next step`, sin la viñeta. `wt session show` suma además `context` y `journal`, las rutas de los dos archivos, existan o no, como ya hace con `record`.
 - **`wt.session.v1`** suma `context_file`, `journal_file` y `next_step` (el texto de la sección, o null), sin cambiar de versión.
 - **Entorno del agente y de `-x`**: `WT_SESSION` (`<repo>:<name>`), `WT_SESSION_DIR` (el directorio del registro) y `WT_CONTEXT_FILE` (la ruta de `context.md`, exista o no), en lo que `wt` arranca en la sesión: el agente de `wt create`, `wt resume` y `wt session run`, y el comando de `-x`.
-- **Variable de plantilla `{context_file}`**, en todos los eventos de los hooks y, por lo tanto, en los `command` y `resume` de los agentes y en los aliases.
+- **Variable de plantilla `{context_file}`**, en todos los eventos de los hooks salvo `pre-create` y, por lo tanto, en los `command` y `resume` de los agentes y en los aliases.
 - **Campo `context` en `[agents.<nombre>]`**: argumentos (plantillas) que `wt` agrega al final de `command` o de `resume` solo cuando la sesión tiene `context.md`. El preset `claude` trae `["--append-system-prompt-file", "{context_file}"]`; los otros cuatro, `[]`.
 - **Clave de config**: `agents.<nombre>.context`, sin variable `WT_*` y fuera de `.wt.toml`.
 - Completions: `note` y `edit` entre los subcomandos de `wt session`, y los targets de `wt mark` para los dos.

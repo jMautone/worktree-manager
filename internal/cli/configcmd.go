@@ -45,8 +45,9 @@ post-commit run in the background, with their output in a log.
 
 A command is a template, like worktree_path, with {repo}, {repo_parent},
 {repo_path}, {name} (the worktree's NAME, as in "wt list"), {branch},
-{path}, {base} in the events of create, and {target} in those of merge. Values are inserted as they
-are: write the quotes a path with spaces needs. {{ and }} write a literal
+{path}, {base} in the events of create, {target} in those of merge, and
+{context_file} (the path of the session's context.md, which may not exist
+yet) in every event but pre-create. Values are inserted as they are: write the quotes a path with spaces needs. {{ and }} write a literal
 { and }, as in awk '{{print $1}}'.
 
 Every template takes the filters sanitize (a valid directory name),
@@ -69,10 +70,16 @@ of the user file, with no environment variable:
   resume  = ["claude", "--continue"]  # how it resumes its last conversation
   env     = { EDITOR = "code --wait" }  # variables added to its environment
   detect  = ["claude", "--version"]   # what "wt doctor" runs to check it
+  context = ["--append-system-prompt-file", "{context_file}"]
+                                      # added when the session has a context
 
-command is required; resume, env and detect are optional. Each element of
-command and resume is one argument, and a template with the variables of
-the hooks of create; detect is run as written, with no template. A <name> is lowercase letters, digits and -, starting with a
+command is required; resume, env, detect and context are optional. Each
+element of command, resume and context is one argument, and a template
+with the variables of the hooks of create; detect is run as written, with
+no template. context is appended to command or resume only when the
+session has a context.md ("wt session edit"); only the claude preset sets
+it. An agent also gets WT_SESSION, WT_SESSION_DIR and WT_CONTEXT_FILE in
+its environment. A <name> is lowercase letters, digits and -, starting with a
 letter. wt defines claude, codex, copilot, gemini and opencode as presets:
 a table [agents.claude] replaces only the fields it sets. A repository's
 .wt.toml may set neither agent nor agents.

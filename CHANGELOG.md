@@ -7,6 +7,34 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## [Unreleased]
 
+### Added
+
+- A session's context: `context.md`, next to its record under
+  `.git/wt/sessions/<id>/`, with the headings `## Goal`, `## Decisions`,
+  `## Next step` and `## Links`. A session has none until one is written;
+  saving it empty, or unchanged from the template, deletes it. It is
+  archived, or deleted, with the record.
+- `wt session edit <target>` opens the context in git's editor
+  (`git var GIT_EDITOR`), in this terminal, on a copy: `context.md` changes
+  only when the editor exits with 0. Without a terminal it is a usage error.
+- A session's journal: `wt session note <target> <text>` adds a line
+  `- <local time with offset> <text>` to `journal.md`, and
+  `wt session note <target>` prints it.
+- The brief of `wt resume`, `wt session show` and `wt session run` shows
+  `next`, the first line of the context's next step; `wt session show` adds
+  the paths of the context and the journal. `wt.session.v1` gains
+  `context_file`, `journal_file` and `next_step`, with no new version.
+- The agent that wt starts, and the command of `-x`, get `WT_SESSION`
+  (`<repo>:<name>`), `WT_SESSION_DIR` and `WT_CONTEXT_FILE` in their
+  environment. Hooks do not.
+- The template variable `{context_file}`, in every hook event but
+  `pre-create`, and so in the `command` and `resume` of agents and in
+  aliases.
+- `context` in `[agents.<name>]`: arguments appended to `command` or
+  `resume` only when the session has a context. The `claude` preset sets
+  `["--append-system-prompt-file", "{context_file}"]`, so Claude Code gets
+  the context in its system prompt; the other presets set none.
+
 ## [1.0.0] — 2026-12-05
 
 ### Added

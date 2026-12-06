@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -583,4 +584,36 @@ func TestAgentContextArguments(t *testing.T) {
 			t.Errorf("last line %q", got)
 		}
 	})
+}
+
+func TestHelpNamesTheSessionContext(t *testing.T) {
+	h := newHarness(t)
+	r := h.run("session", "--help")
+	r.mustCode(t, 0)
+	mustContain(t, "wt session -h", r.stdout, "context.md", "journal.md", "wt session edit", "wt session note", "WT_CONTEXT_FILE")
+	r = h.run("session", "note", "--help")
+	r.mustCode(t, 0)
+	mustContain(t, "wt session note -h", r.stdout, "journal.md", "- <time> <text>", "local time")
+	r = h.run("session", "edit", "--help")
+	r.mustCode(t, 0)
+	mustContain(t, "wt session edit -h", r.stdout, "## Goal", "## Next step", "git var GIT_EDITOR", "--append-system-prompt-file", "--continue")
+	r = h.run("session", "show", "--help")
+	r.mustCode(t, 0)
+	mustContain(t, "wt session show -h", r.stdout, "next", "context_file", "journal_file", "next_step")
+	r = h.run("config", "--help")
+	r.mustCode(t, 0)
+	mustContain(t, "wt config -h", r.stdout, "context = [", "{context_file}", "WT_SESSION_DIR")
+}
+
+// --- sessions: Subcommands of session ---
+
+func TestSessionSubcommandCompletions(t *testing.T) {
+	h := newHarness(t)
+	values, _, _ := h.complete("session", "")
+	want := []string{"edit", "note", "run", "show"}
+	for _, w := range want {
+		if !slices.Contains(values, w) {
+			t.Errorf("completions of wt session = %v, want %v", values, want)
+		}
+	}
 }

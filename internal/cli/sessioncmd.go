@@ -21,8 +21,15 @@ agent that resumes it, when "wt create" created it, and its last use, the
 last time "wt create", "wt cd" or "wt resume" left the shell in it. Every
 worktree is a session, also one without a record: it has no agent yet.
 
+Next to the record, a session may keep two files of its own: context.md,
+its goal, decisions and next step, which "wt session edit" writes; and
+journal.md, its notes, which "wt session note" adds to. An agent that wt
+starts finds them in WT_CONTEXT_FILE and WT_SESSION_DIR, and the claude
+preset adds the context to Claude Code's system prompt.
+
 "wt resume" moves the shell to a session and resumes its agent; "wt
-session show" prints it; "wt session run" is what a terminal that "--in"
+session show" prints it; "wt session edit" and "wt session note" keep its
+context and journal; "wt session run" is what a terminal that "--in"
 opens runs.`
 
 const sessionShowLong = `Print a session: its brief, as "wt resume" prints it, and its variables,
@@ -43,13 +50,16 @@ The brief has a line per field, each with the notation of "wt list":
   commit     the AGE of the last commit and its subject
   state      the STATE column
   marker     the marker of "wt mark"
+  next       the first line under "## Next step" in the session's context
   profile    the session's profile: recorded, else default_profile
   agent      the session's agent: recorded, else its profile's, or none
 
-A field without a value is left out, except agent. With --json, print the
-wt.session.v1 document instead: repo, repo_path, name, path, branch, main,
-record, agent, profile, created, last_used, marker, vars, and the state fields of
-"wt list --json".`
+A field without a value is left out, except agent. "wt session show" adds
+the paths of the session's context and journal, when it has them. With
+--json, print the wt.session.v1 document instead: repo, repo_path, name,
+path, branch, main, record, agent, profile, created, last_used, marker,
+vars, context_file, journal_file, next_step, and the state fields of "wt
+list --json".`
 
 func (a *app) sessionCommand() *cobra.Command {
 	cmd := &cobra.Command{
