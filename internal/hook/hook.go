@@ -39,12 +39,13 @@ func (e Event) Key() string {
 	return "hooks." + string(e)
 }
 
-// Vars are the variables the event's commands may use, besides the {var.<key>}
-// of TemplateVars: {marker} in every event, {context_file} in every event
-// but pre-create, when git has not named the worktree's record yet, {base}
-// only in the events of wt create, {target} only in those of wt merge.
+// Vars are the variables the event's commands may use, besides the
+// {var.<key>} of TemplateVars: {marker} and {loose_end} in every event,
+// {context_file} in every event but pre-create, when git has not named the
+// worktree's record yet, {base} only in the events of wt create, {target}
+// only in those of wt merge.
 func Vars(e Event) []string {
-	vars := []string{"repo", "repo_parent", "repo_path", "name", "branch", "path", "marker"}
+	vars := []string{"repo", "repo_parent", "repo_path", "name", "branch", "path", "marker", "loose_end"}
 	if e != PreCreate {
 		vars = append(vars, "context_file")
 	}

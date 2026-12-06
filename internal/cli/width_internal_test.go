@@ -13,7 +13,7 @@ import (
 // TestRenderTableEmoji: "Alignment with an emoji". Every column starts at
 // the same display offset, counting an emoji as two columns.
 func TestRenderTableEmoji(t *testing.T) {
-	marks := []string{"MARK", "🤖 refactor", "review", "👩‍💻 pair", "⏸️ pending", ""}
+	marks := []string{"MARK", "🤖 refactor", "review", "👩‍💻 pair", "⏸️ pending", "✂️ \"rate limit…\"", ""}
 	var rows [][]cell
 	for i, m := range marks {
 		rows = append(rows, []cell{{text: m, style: styleWarn}, {text: fmt.Sprintf("C%d", i), style: styleDim}, {text: "end"}})

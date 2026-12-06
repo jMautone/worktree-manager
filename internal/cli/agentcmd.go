@@ -29,8 +29,19 @@ cleared. "wt list", "wt statusline" and the brief of "wt resume" show it,
 and "--json" adds agent_state, with words. A marker set with "wt mark" is
 never changed: the agent's state is still recorded.
 
+When a session of claude closes with something left open, its marker
+stays: ⏸️ when its last message promised more ("queda pendiente", "next
+step would be", TODO...), 💬 when it ended with a question, and ✂️ when
+the turn was cut, by an API error (StopFailure, at once) or by closing in
+the middle of it. "wt list --full" and the brief show the phrase, and
+{loose_end} holds it. The marker goes when the agent works again in the
+worktree, or with "wt mark". Only the end of the last message is read,
+code left out, and nothing leaves the machine. An integration of claude
+installed by an earlier wt lacks StopFailure: "wt doctor" shows it
+outdated until "wt agent install claude" runs again.
+
   claude    ~/.claude/settings.json            SessionStart, UserPromptSubmit,
-                                               Stop, SessionEnd
+                                               Stop, StopFailure, SessionEnd
   codex     $CODEX_HOME/hooks.json             SessionStart, UserPromptSubmit,
             (~/.codex/hooks.json)              Stop, SessionEnd
   copilot   $COPILOT_HOME/hooks/wt.json        sessionStart, userPromptSubmitted,
@@ -271,6 +282,20 @@ type agentHookInput struct {
 	SessionID  string `json:"session_id"`
 	SessionID2 string `json:"sessionId"`
 	Cwd        string `json:"cwd"`
+	// Message and Error are raw so that a value of another type than
+	// string counts as empty instead of failing the whole input.
+	Message json.RawMessage `json:"last_assistant_message"`
+	Error   json.RawMessage `json:"error"`
+}
+
+// stringOf is raw as a JSON string, "" when it is missing, null or of
+// another type.
+func stringOf(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return ""
+	}
+	return s
 }
 
 func (a *app) agentHookCommand() *cobra.Command {
@@ -325,11 +350,12 @@ func (a *app) agentHook(ctx context.Context, args []string) {
 		return
 	}
 	now := a.now()
-	if _, changed := session.AgentEvent(cur, agent, event, id, now); !changed {
+	e := session.Event{Agent: agent, Name: event, ID: id, Message: stringOf(input.Message), Error: stringOf(input.Error)}
+	if _, changed := session.AgentEvent(cur, e, now); !changed {
 		return
 	}
 	_, _ = st.Update(rid, func(s session.State) (session.State, error) {
-		next, _ := session.AgentEvent(s, agent, event, id, now)
+		next, _ := session.AgentEvent(s, e, now)
 		return next, nil
 	})
 }

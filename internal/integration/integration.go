@@ -11,14 +11,15 @@ import (
 
 // The events of wt that a hook reports (see the session package).
 const (
-	Start  = "start"
-	Prompt = "prompt"
-	Stop   = "stop"
-	End    = "end"
+	Start   = "start"
+	Prompt  = "prompt"
+	Stop    = "stop"
+	Failure = "failure"
+	End     = "end"
 )
 
 // events is the order in which wt's events are installed.
-var events = []string{Start, Prompt, Stop, End}
+var events = []string{Start, Prompt, Stop, Failure, End}
 
 // Prefix starts the command line of every hook wt installs; it is how wt
 // tells its entries from the user's.
@@ -88,7 +89,7 @@ func command(line string, extra ...member) object {
 var all = []Integration{
 	{
 		Name:   "claude",
-		Events: map[string]string{Start: "SessionStart", Prompt: "UserPromptSubmit", Stop: "Stop", End: "SessionEnd"},
+		Events: map[string]string{Start: "SessionStart", Prompt: "UserPromptSubmit", Stop: "Stop", Failure: "StopFailure", End: "SessionEnd"},
 		file: func(home string, _ func(string) string) string {
 			return filepath.Join(home, ".claude", "settings.json")
 		},
@@ -148,8 +149,12 @@ func init() {
 	copilot.content = func() []byte {
 		hooks := object{}
 		for _, e := range events {
+			name, ok := copilot.Events[e]
+			if !ok {
+				continue
+			}
 			line := Line("copilot", e)
-			hooks = append(hooks, member{copilot.Events[e], []any{object{
+			hooks = append(hooks, member{name, []any{object{
 				{"type", "command"}, {"bash", line}, {"powershell", line}, {"timeoutSec", json.Number("5")},
 			}}})
 		}

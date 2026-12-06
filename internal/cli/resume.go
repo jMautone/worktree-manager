@@ -13,7 +13,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jMautone/worktree-manager/internal/agent"
-	"github.com/jMautone/worktree-manager/internal/hook"
 	"github.com/jMautone/worktree-manager/internal/launch"
 	"github.com/jMautone/worktree-manager/internal/process"
 	"github.com/jMautone/worktree-manager/internal/profile"
@@ -358,12 +357,7 @@ func agentValues(v sessionView, goos string) map[string]string {
 	main := worktree.Worktree{Path: v.repoPath}
 	values := worktree.HookVars(main, v.w, v.state.Base, goos)
 	addContextFile(values, v.store, v.w.ID)
-	if v.record.Marker != nil {
-		values["marker"] = v.record.Marker.Text
-	}
-	for k, val := range v.record.Vars {
-		values[hook.VarPrefix+k] = val
-	}
+	addStateValues(values, v.record)
 	return values
 }
 

@@ -166,7 +166,11 @@ func briefOf(v sessionView, now time.Time, full bool) brief {
 	}
 	add("state", strings.Join(worktree.StateWords(w, s), ","))
 	if rec.Marker != nil {
-		add("marker", rec.Marker.Text)
+		text := rec.Marker.Text
+		if l, ok := rec.ShownLooseEnd(); ok {
+			text += ` "` + l.Text + `"`
+		}
+		add("marker", text)
 	}
 	add("next", session.FirstLine(session.NextStep(v.context)))
 	add("profile", rec.Profile)

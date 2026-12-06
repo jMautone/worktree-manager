@@ -76,13 +76,17 @@ func TestFiles(t *testing.T) {
 
 func TestInstallSharedFiles(t *testing.T) {
 	for _, tt := range []struct {
-		name    string
-		events  []string
-		timeout map[string]float64
+		name     string
+		events   []string
+		wtEvents []string
+		timeout  map[string]float64
 	}{
-		{"claude", []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"}, map[string]float64{"Stop": 5, "SessionEnd": 5}},
-		{"codex", []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"}, map[string]float64{"Stop": 5, "SessionEnd": 3}},
-		{"gemini", []string{"SessionStart", "BeforeAgent", "AfterAgent", "SessionEnd"}, map[string]float64{"AfterAgent": 5000}},
+		{"claude", []string{"SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "SessionEnd"},
+			[]string{Start, Prompt, Stop, Failure, End}, map[string]float64{"Stop": 5, "StopFailure": 5, "SessionEnd": 5}},
+		{"codex", []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"},
+			[]string{Start, Prompt, Stop, End}, map[string]float64{"Stop": 5, "SessionEnd": 3}},
+		{"gemini", []string{"SessionStart", "BeforeAgent", "AfterAgent", "SessionEnd"},
+			[]string{Start, Prompt, Stop, End}, map[string]float64{"AfterAgent": 5000}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			in := mustLookup(t, tt.name)
@@ -94,7 +98,7 @@ func TestInstallSharedFiles(t *testing.T) {
 			if got := len(m["hooks"].(map[string]any)); got != len(tt.events) {
 				t.Errorf("%d events in\n%s", got, out)
 			}
-			wtEvent := []string{Start, Prompt, Stop, End}
+			wtEvent := tt.wtEvents
 			for i, ev := range tt.events {
 				hs := handlers(t, m, ev)
 				if len(hs) != 1 || hs[0]["type"] != "command" || hs[0]["command"] != Line(tt.name, wtEvent[i]) {
@@ -307,5 +311,35 @@ func TestOwnedFiles(t *testing.T) {
 	}
 	if _, ok := opencode.Events[End]; ok {
 		t.Error("opencode has an end event")
+	}
+}
+
+func TestClaudeWithoutStopFailure(t *testing.T) {
+	in := mustLookup(t, "claude")
+	full, _, _ := Install(in, nil)
+	m := decode(t, full)
+	delete(m["hooks"].(map[string]any), "StopFailure")
+	old, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := Status(in, old); st != Outdated {
+		t.Errorf("Status without StopFailure = %v", st)
+	}
+	out, res, err := Install(in, old)
+	if err != nil || res != Updated {
+		t.Fatalf("Install = %v, %v", res, err)
+	}
+	if hs := handlers(t, decode(t, out), "StopFailure"); len(hs) != 1 || hs[0]["command"] != Line("claude", Failure) {
+		t.Errorf("StopFailure = %v", hs)
+	}
+}
+
+func TestFailureOnlyForClaude(t *testing.T) {
+	for _, name := range Names() {
+		_, ok := mustLookup(t, name).Events[Failure]
+		if ok != (name == "claude") {
+			t.Errorf("%s maps failure: %v", name, ok)
+		}
 	}
 }

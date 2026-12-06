@@ -14,6 +14,7 @@ import (
 	"github.com/jMautone/worktree-manager/internal/config"
 	"github.com/jMautone/worktree-manager/internal/git"
 	"github.com/jMautone/worktree-manager/internal/session"
+	"github.com/jMautone/worktree-manager/internal/textwidth"
 	"github.com/jMautone/worktree-manager/internal/worktree"
 )
 
@@ -37,8 +38,10 @@ wt list never fetches.
             merge), which wt remove also takes as merged
 
 --full adds DIFF, the lines the branch adds and deletes compared with the
-base, and SUBJECT, the subject of the HEAD commit. The variables of
-"wt var" are in --json only.
+base, and SUBJECT, the subject of the HEAD commit, and puts after a
+marker of ⏸️, 💬 or ✂️ left by an agent the phrase it found, cut to 40
+columns (see "wt agent --help"). The variables of "wt var" are in --json
+only.
 
 --all-repos lists, from anywhere, the worktrees of every repository under
 the roots in repos_root (as in "wt repos"), with the REPO column naming
@@ -293,6 +296,9 @@ func listRows(ws []worktree.Worktree, states []worktree.State, repos []string, f
 		mark := cell{}
 		if s.Session != nil && s.Session.Marker != nil {
 			mark.text = s.Session.Marker.Text
+			if l, ok := s.Session.ShownLooseEnd(); ok && full {
+				mark.text += ` "` + textwidth.Truncate(l.Text, looseEndColumns) + `"`
+			}
 		}
 		row = append(row, name, branch, mark,
 			cell{text: worktree.ChangesText(s.Changes), style: styleWarn},
@@ -310,6 +316,10 @@ func listRows(ws []worktree.Worktree, states []worktree.State, repos []string, f
 	}
 	return rows
 }
+
+// looseEndColumns is the most columns of the text of a loose end in the
+// MARK column of wt list --full.
+const looseEndColumns = 40
 
 // countsCell colors a comparison: green when only ahead, red when only
 // behind, yellow when both, plain when even.
@@ -496,12 +506,23 @@ type agentStateJSON struct {
 	State     *string `json:"state"`
 	Time      *string `json:"time"`
 	ResumeRef *string `json:"resume_ref"`
+	// LooseEnd is what the agent's session left open, null for nothing.
+	LooseEnd *looseEndJSON `json:"loose_end"`
+}
+
+type looseEndJSON struct {
+	Kind string  `json:"kind"`
+	Text *string `json:"text"`
+	Time *string `json:"time"`
 }
 
 func toSessionFields(s session.State) sessionFields {
 	f := sessionFields{Agent: nullable(s.Agent), Profile: nullable(s.Profile), Created: jsonTime(s.Created), LastUsed: jsonTime(s.LastUsed)}
 	if a := s.AgentState; a != nil {
 		f.AgentState = &agentStateJSON{Agent: a.Agent, State: nullable(a.State), Time: jsonTime(a.Time), ResumeRef: nullable(a.ResumeRef)}
+		if l := a.LooseEnd; l != nil {
+			f.AgentState.LooseEnd = &looseEndJSON{Kind: l.Kind, Text: nullable(l.Text), Time: jsonTime(l.Time)}
+		}
 	}
 	return f
 }

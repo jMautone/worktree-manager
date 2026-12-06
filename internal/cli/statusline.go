@@ -33,11 +33,13 @@ what is empty and the base and upstream when they are even (=):
 lower) and these variables:
 
   {repo} {name} {branch} {head} {path}
-  {marker} {var.<key>}
+  {marker} {loose_end} {var.<key>}
   {changes} {base} {base_counts} {upstream} {upstream_counts}
   {age} {state} {subject}
 
-{base_counts} and {upstream_counts} are the BASE and UPSTREAM columns of
+{loose_end} is the phrase of what an agent's session left open, next to
+its marker (see "wt agent --help"); the line without --format leaves it
+out. {base_counts} and {upstream_counts} are the BASE and UPSTREAM columns of
 "wt list", = included. After rendering, repeated spaces become one and
 the spaces at both ends go, so an empty variable leaves no gap.
 
@@ -326,6 +328,9 @@ func (a *app) statuslineParts(w worktree.Worktree, main *worktree.Worktree, s wo
 	}
 	if s.Session != nil {
 		p.Vars = s.Session.Vars
+		if l, ok := s.Session.ShownLooseEnd(); ok {
+			p.LooseEnd = l.Text
+		}
 		if m := s.Session.Marker; m != nil {
 			p.Marker = m.Text
 		}
