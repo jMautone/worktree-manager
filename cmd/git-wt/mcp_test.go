@@ -18,7 +18,7 @@ import (
 // 2026-07-28" of mcp-server, with the real binary as the client's
 // subprocess.
 func TestMCPServeProcess(t *testing.T) {
-	for _, version := range []string{"2025-11-25", "2026-07-28"} {
+	for _, version := range []string{"2025-06-18", "2025-11-25", "2026-07-28"} {
 		t.Run(version, func(t *testing.T) {
 			sb, repo, _ := hookRepo(t)
 			cmd := exec.Command(filepath.Join(binDir, exeName()), "mcp", "serve")

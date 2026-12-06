@@ -2,8 +2,6 @@ package mcp
 
 import (
 	"strings"
-
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // ToolError is the failure of a tool as its command would fail: Code is the
@@ -31,7 +29,7 @@ type errorJSON struct {
 // error, with the wt.error.v1 document as structured content and the lines
 // the command writes to stderr as text. An error that is not a *ToolError
 // has code 1.
-func errorResult(err error) *sdk.CallToolResult {
+func errorResult(err error) map[string]any {
 	te, ok := err.(*ToolError)
 	if !ok {
 		te = &ToolError{Code: 1, Message: err.Error()}
@@ -40,10 +38,10 @@ func errorResult(err error) *sdk.CallToolResult {
 	for _, h := range te.Hints {
 		lines = append(lines, "hint: "+h)
 	}
-	return &sdk.CallToolResult{
-		IsError:           true,
-		Content:           []sdk.Content{&sdk.TextContent{Text: strings.Join(lines, "\n")}},
-		StructuredContent: errorJSON{Schema: "wt.error.v1", Code: te.Code, Message: te.Message, Hints: te.Hints},
+	return map[string]any{
+		"isError":           true,
+		"content":           []any{map[string]any{"type": "text", "text": strings.Join(lines, "\n")}},
+		"structuredContent": errorJSON{Schema: "wt.error.v1", Code: te.Code, Message: te.Message, Hints: te.Hints},
 	}
 }
 

@@ -2,8 +2,8 @@ package mcp
 
 import (
 	"context"
-
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"encoding/json"
+	"reflect"
 )
 
 // Backend does what the tools, resources and prompt of the server do. A
@@ -75,58 +75,100 @@ type ContextArgs struct {
 
 // tool is one tool of the server, with its group.
 type tool struct {
-	group string
-	tool  *sdk.Tool
-	add   func(s *sdk.Server, t *sdk.Tool) error
+	group       string
+	name        string
+	description string
+	annotations map[string]any
+	in          reflect.Type // the struct of its arguments
+	input       schema
+	output      schema
+	call        func(ctx context.Context, args json.RawMessage) (any, error)
 }
 
-func yes() *bool { b := true; return &b }
-func no() *bool  { b := false; return &b }
-
 // reading is a tool of the group read.
-func reading[In any](name, desc string, f func(context.Context, In) (any, error)) tool {
-	return newTool(GroupRead, name, desc, &sdk.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: no()}, f)
+func reading[In any](name, desc string, f func(context.Context, In) (any, error)) *tool {
+	return newTool(GroupRead, name, desc, map[string]any{"readOnlyHint": true, "idempotentHint": true, "openWorldHint": false}, f)
 }
 
 // writing is a tool of the group sessions.
-func writing[In any](name, desc string, idempotent bool, f func(context.Context, In) (any, error)) tool {
-	return newTool(GroupSessions, name, desc, &sdk.ToolAnnotations{DestructiveHint: no(), IdempotentHint: idempotent, OpenWorldHint: no()}, f)
+func writing[In any](name, desc string, idempotent bool, f func(context.Context, In) (any, error)) *tool {
+	return newTool(GroupSessions, name, desc, map[string]any{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": idempotent, "openWorldHint": false}, f)
 }
 
-func newTool[In any](group, name, desc string, ann *sdk.ToolAnnotations, f func(context.Context, In) (any, error)) tool {
-	return tool{
-		group: group,
-		tool:  &sdk.Tool{Name: name, Description: desc, Annotations: ann},
-		add: func(s *sdk.Server, t *sdk.Tool) (err error) {
-			defer func() {
-				// AddTool panics on a schema it cannot use: a bug here.
-				if r := recover(); r != nil {
-					err = toolPanic{name, r}
+func newTool[In any](group, name, desc string, ann map[string]any, f func(context.Context, In) (any, error)) *tool {
+	in := reflect.TypeFor[In]()
+	return &tool{
+		group:       group,
+		name:        name,
+		description: desc,
+		annotations: ann,
+		in:          in,
+		call: func(ctx context.Context, raw json.RawMessage) (any, error) {
+			if err := checkArgs(in, raw); err != nil {
+				return nil, err
+			}
+			var args In
+			if len(raw) > 0 && string(raw) != "null" {
+				if err := json.Unmarshal(raw, &args); err != nil {
+					return nil, usage("invalid arguments: " + err.Error())
 				}
-			}()
-			sdk.AddTool(s, t, func(ctx context.Context, _ *sdk.CallToolRequest, in In) (*sdk.CallToolResult, any, error) {
-				doc, err := f(ctx, in)
-				if err != nil {
-					return errorResult(err), nil, nil
-				}
-				return nil, doc, nil
-			})
-			return nil
+			}
+			return f(ctx, args)
 		},
 	}
 }
 
-type toolPanic struct {
-	name string
-	v    any
+func (s *Server) listTools() map[string]any {
+	list := []any{}
+	for _, t := range s.tools {
+		list = append(list, map[string]any{
+			"name":         t.name,
+			"description":  t.description,
+			"inputSchema":  t.input,
+			"outputSchema": t.output,
+			"annotations":  t.annotations,
+		})
+	}
+	return map[string]any{"tools": list}
 }
 
-func (p toolPanic) Error() string { return "tool " + p.name + ": " + sprint(p.v) }
+// callTool runs a tool. A tool that fails returns a result marked as an
+// error; only an unknown tool or malformed params is a protocol error.
+func (s *Server) callTool(ctx context.Context, params json.RawMessage) (map[string]any, *rpcError) {
+	var p struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return nil, invalidParams("invalid tools/call params")
+	}
+	var t *tool
+	for _, c := range s.tools {
+		if c.name == p.Name {
+			t = c
+		}
+	}
+	if t == nil {
+		return nil, invalidParams("unknown tool %q", p.Name)
+	}
+	doc, err := t.call(ctx, p.Arguments)
+	if err != nil {
+		return errorResult(err), nil
+	}
+	text, merr := json.Marshal(doc)
+	if merr != nil {
+		return errorResult(merr), nil
+	}
+	return map[string]any{
+		"content":           []any{map[string]any{"type": "text", "text": string(text)}},
+		"structuredContent": json.RawMessage(text),
+	}, nil
+}
 
 // tools are the tools of the server, every group, in the order of the
 // mcp-server capability's table.
-func tools(b Backend) []tool {
-	return []tool{
+func tools(b Backend) []*tool {
+	return []*tool{
 		reading("list_repos", "List the repositories under the roots in repos_root, as wt repos --json: the wt.repos.v1 document.",
 			func(ctx context.Context, _ NoArgs) (any, error) { return b.ListRepos(ctx) }),
 		reading("list_sessions", "List the sessions (worktrees) of a repository with their state, marker, agent state and loose ends, as wt list --json: the wt.list.v1 document.",

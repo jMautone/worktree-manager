@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -20,10 +21,11 @@ import (
 // mcpServer is wt mcp serve running in process, with a client connected to
 // it.
 type mcpServer struct {
-	t      *testing.T
-	cs     *sdk.ClientSession
-	done   chan int
-	stderr *strings.Builder
+	t       *testing.T
+	cs      *sdk.ClientSession
+	done    chan int
+	stderr  *strings.Builder
+	schemas map[string]*jsonschema.Resolved // output schemas, by tool
 }
 
 // serve starts wt mcp serve with args in h and connects a client to it.
@@ -95,7 +97,38 @@ func (s *mcpServer) doc(name string, args map[string]any) map[string]any {
 	if fromText := decodeOne(s.t, resultText(s.t, res)); !reflect.DeepEqual(fromText, got) {
 		s.t.Errorf("%s: text %v is not the structured content %v", name, fromText, got)
 	}
+	if err := s.outputSchema(name).Validate(got); err != nil {
+		s.t.Errorf("%s: the document does not fit its output schema: %v", name, err)
+	}
 	return got
+}
+
+// outputSchema is the declared output schema of the tool name.
+func (s *mcpServer) outputSchema(name string) *jsonschema.Resolved {
+	s.t.Helper()
+	if s.schemas == nil {
+		s.schemas = map[string]*jsonschema.Resolved{}
+		res, err := s.cs.ListTools(context.Background(), nil)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		for _, tool := range res.Tools {
+			data, err := json.Marshal(tool.OutputSchema)
+			if err != nil {
+				s.t.Fatal(err)
+			}
+			var sch jsonschema.Schema
+			if err := json.Unmarshal(data, &sch); err != nil {
+				s.t.Fatalf("%s: output schema %s: %v", tool.Name, data, err)
+			}
+			r, err := sch.Resolve(nil)
+			if err != nil {
+				s.t.Fatalf("%s: output schema %s: %v", tool.Name, data, err)
+			}
+			s.schemas[tool.Name] = r
+		}
+	}
+	return s.schemas[name]
 }
 
 // fails calls the tool name and returns its wt.error.v1 document, failing
@@ -427,9 +460,9 @@ func TestMCPReadingTools(t *testing.T) {
 		s.doc("get_session", map[string]any{"target": "feat"})
 	})
 	t.Run("missing argument", func(t *testing.T) {
-		res := s.call("get_session", map[string]any{})
-		if !res.IsError || !strings.Contains(resultText(t, res), "target") {
-			t.Errorf("result %v", resultText(t, res))
+		e := s.fails(2, "get_session", map[string]any{})
+		if !strings.Contains(fmt.Sprint(e["message"]), "target") {
+			t.Errorf("error %v", e)
 		}
 	})
 	_ = feat

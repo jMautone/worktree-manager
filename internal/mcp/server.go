@@ -2,13 +2,11 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"io"
 	"reflect"
 	"slices"
-
-	"github.com/google/jsonschema-go/jsonschema"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"strings"
 )
 
 // Groups are the groups of tools, the values of mcp.tools: read, the tools
@@ -40,36 +38,106 @@ type Options struct {
 	Documents map[string]any
 }
 
+// Server is the MCP server of wt: the tools of its groups, and with read,
+// the resources and the prompt. It is served with Run.
+type Server struct {
+	b     Backend
+	o     Options
+	read  bool
+	tools []*tool // sorted by name
+}
+
 // New is the server of b with the groups of o.
-func New(b Backend, o Options) (*sdk.Server, error) {
-	s := sdk.NewServer(&sdk.Implementation{Name: "wt", Version: o.Version}, &sdk.ServerOptions{Instructions: Instructions})
+func New(b Backend, o Options) (*Server, error) {
+	s := &Server{b: b, o: o, read: slices.Contains(o.Groups, GroupRead)}
 	for _, t := range tools(b) {
 		if !slices.Contains(o.Groups, t.group) {
 			continue
 		}
-		doc, ok := o.Documents[t.tool.Name]
+		doc, ok := o.Documents[t.name]
 		if !ok {
-			return nil, fmt.Errorf("no document for the tool %s", t.tool.Name)
+			return nil, fmt.Errorf("no document for the tool %s", t.name)
 		}
-		schema, err := jsonschema.ForType(reflect.TypeOf(doc), &jsonschema.ForOptions{})
-		if err != nil {
-			return nil, fmt.Errorf("output schema of %s: %w", t.tool.Name, err)
-		}
-		t.tool.OutputSchema = schema
-		if err := t.add(s, t.tool); err != nil {
-			return nil, err
-		}
+		t.input = inputSchema(t.in)
+		t.output = outputSchema(reflect.TypeOf(doc))
+		s.tools = append(s.tools, t)
 	}
-	if slices.Contains(o.Groups, GroupRead) {
-		addResources(s, b)
-		addPrompt(s, b)
-	}
+	slices.SortFunc(s.tools, func(a, b *tool) int { return strings.Compare(a.name, b.name) })
 	return s, nil
 }
 
-// Run serves s over in and out, one JSON-RPC message per line, until in
-// ends and every request read is answered, or ctx is done. Neither in nor
-// out is closed.
-func Run(ctx context.Context, s *sdk.Server, in io.Reader, out io.Writer) error {
-	return s.Run(ctx, drainTransport{&sdk.IOTransport{Reader: io.NopCloser(in), Writer: nopWriteCloser{out}}})
+func (s *Server) info() map[string]any {
+	return map[string]any{"name": "wt", "version": s.o.Version}
+}
+
+func (s *Server) capabilities() map[string]any {
+	caps := map[string]any{"tools": map[string]any{}}
+	if s.read {
+		caps["resources"] = map[string]any{}
+		caps["prompts"] = map[string]any{}
+	}
+	return caps
+}
+
+// initialize answers the handshake of the revisions before 2026-07-28.
+func (s *Server) initialize(params json.RawMessage) (map[string]any, *rpcError) {
+	var p struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	if len(params) > 0 && json.Unmarshal(params, &p) != nil {
+		return nil, invalidParams("invalid initialize params")
+	}
+	return map[string]any{
+		"protocolVersion": negotiate(p.ProtocolVersion),
+		"capabilities":    s.capabilities(),
+		"serverInfo":      s.info(),
+		"instructions":    Instructions,
+	}, nil
+}
+
+// dispatch answers a call other than initialize. modern tells whether it
+// follows the revision 2026-07-28.
+func (s *Server) dispatch(ctx context.Context, req request, modern bool) (res map[string]any, err *rpcError) {
+	defer func() {
+		if r := recover(); r != nil {
+			res, err = nil, &rpcError{Code: codeInternalError, Message: "internal error: " + sprint(r)}
+		}
+	}()
+	switch req.Method {
+	case "ping":
+		if modern {
+			return nil, &rpcError{Code: codeMethodNotFound, Message: `"ping" is not part of the revision 2026-07-28`}
+		}
+		res = map[string]any{}
+	case "initialize":
+		return nil, &rpcError{Code: codeMethodNotFound, Message: `"initialize" is not part of the revision 2026-07-28`}
+	case "server/discover":
+		if !modern {
+			return nil, &rpcError{Code: codeMethodNotFound, Message: `"server/discover" needs the revision 2026-07-28`}
+		}
+		res = map[string]any{"supportedVersions": Revisions, "capabilities": s.capabilities(), "instructions": Instructions}
+	case "tools/list":
+		res = s.listTools()
+	case "tools/call":
+		res, err = s.callTool(ctx, req.Params)
+	case "resources/list":
+		res, err = s.listResources(ctx)
+	case "resources/templates/list":
+		res = s.listTemplates()
+	case "resources/read":
+		res, err = s.readResource(ctx, req.Params, modern)
+	case "prompts/list":
+		res = s.listPrompts()
+	case "prompts/get":
+		res, err = s.getPrompt(ctx, req.Params)
+	default:
+		return nil, &rpcError{Code: codeMethodNotFound, Message: "method not found: " + req.Method}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if modern {
+		annotate(res, req.Method, s.info())
+	}
+	return res, nil
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"slices"
 	"strings"
@@ -88,25 +89,40 @@ var allDocuments = map[string]any{
 	"append_session_note": doc{}, "set_session_status": doc{}, "update_session_context": doc{},
 }
 
-// connect serves b with groups and returns a client session to it.
+// connect serves b with groups over pipes, with Run, and returns a client
+// of the SDK, of the newest revision, connected to it.
 func connect(t *testing.T, b Backend, groups ...string) *sdk.ClientSession {
+	t.Helper()
+	return connectWith(t, b, "", groups...)
+}
+
+// connectWith is connect with a client of the revision version ("" for
+// the SDK's newest).
+func connectWith(t *testing.T, b Backend, version string, groups ...string) *sdk.ClientSession {
 	t.Helper()
 	srv, err := New(b, Options{Version: "1.2.3", Groups: groups, Documents: allDocuments})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	st, ct := sdk.NewInMemoryTransports()
-	ss, err := srv.Connect(ctx, st, nil)
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, srv, inR, outW)
+		outW.Close()
+	}()
+	cs, err := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil).
+		Connect(ctx, &sdk.IOTransport{Reader: outR, Writer: inW}, &sdk.ClientSessionOptions{ProtocolVersion: version})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ss.Close() })
-	cs, err := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx, ct, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cs.Close() })
+	t.Cleanup(func() {
+		cs.Close()
+		if err := <-done; err != nil && !errors.Is(err, io.ErrClosedPipe) {
+			t.Errorf("Run: %v", err)
+		}
+	})
 	return cs
 }
 
@@ -204,11 +220,11 @@ func TestToolSchemasAndAnnotations(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range res.Tools {
-		in := schemaOf(t, tool.InputSchema)
+		in := asSchema(t, tool.InputSchema)
 		if in["type"] != "object" || in["additionalProperties"] == nil || in["additionalProperties"] == true {
 			t.Errorf("%s: input schema %v does not forbid unknown arguments", tool.Name, in)
 		}
-		out := schemaOf(t, tool.OutputSchema)
+		out := asSchema(t, tool.OutputSchema)
 		props, _ := out["properties"].(map[string]any)
 		if props["schema"] == nil {
 			t.Errorf("%s: output schema %v has no schema property", tool.Name, out)
@@ -241,7 +257,7 @@ func TestToolSchemasAndAnnotations(t *testing.T) {
 			continue
 		}
 		var got []string
-		for _, r := range schemaOf(t, tool.InputSchema)["required"].([]any) {
+		for _, r := range asSchema(t, tool.InputSchema)["required"].([]any) {
 			got = append(got, r.(string))
 		}
 		slices.Sort(got)
@@ -251,7 +267,7 @@ func TestToolSchemasAndAnnotations(t *testing.T) {
 	}
 }
 
-func schemaOf(t *testing.T, s any) map[string]any {
+func asSchema(t *testing.T, s any) map[string]any {
 	t.Helper()
 	data, err := json.Marshal(s)
 	if err != nil {
@@ -293,7 +309,7 @@ func text(t *testing.T, res *sdk.CallToolResult) string {
 
 func structured(t *testing.T, res *sdk.CallToolResult) map[string]any {
 	t.Helper()
-	return schemaOf(t, res.StructuredContent)
+	return asSchema(t, res.StructuredContent)
 }
 
 func TestToolResult(t *testing.T) {
@@ -377,11 +393,12 @@ func TestArgumentErrors(t *testing.T) {
 		tool  string
 		args  map[string]any
 		names string
-		code  float64 // 0: an argument the SDK rejects
+		code  float64
 	}{
-		{"missing", "get_session", map[string]any{}, "target", 0},
-		{"unknown", "get_session", map[string]any{"target": "feat", "color": "red"}, "color", 0},
-		{"wrong type", "list_sessions", map[string]any{"full": "yes"}, "full", 0},
+		{"missing", "get_session", map[string]any{}, "target", 2},
+		{"unknown", "get_session", map[string]any{"target": "feat", "color": "red"}, "color", 2},
+		{"wrong type", "list_sessions", map[string]any{"full": "yes"}, "full", 2},
+		{"null for a string", "get_session", map[string]any{"target": nil}, "target", 2},
 		{"repo with all_repos", "list_sessions", map[string]any{"repo": "api", "all_repos": true}, "all_repos", 2},
 		{"neither text nor clear", "set_session_status", map[string]any{"target": "feat"}, "clear", 2},
 		{"text and clear", "set_session_status", map[string]any{"target": "feat", "text": "x", "clear": true}, "clear", 2},
@@ -397,10 +414,8 @@ func TestArgumentErrors(t *testing.T) {
 			if got := text(t, res); !strings.Contains(got, tc.names) {
 				t.Errorf("text %q does not name %s", got, tc.names)
 			}
-			if tc.code != 0 {
-				if got := structured(t, res); got["code"] != tc.code || got["schema"] != "wt.error.v1" {
-					t.Errorf("structured = %v", got)
-				}
+			if got := structured(t, res); got["code"] != tc.code || got["schema"] != "wt.error.v1" {
+				t.Errorf("structured = %v", got)
 			}
 		})
 	}
@@ -590,17 +605,4 @@ func (s *syncBuffer) String() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.b.String()
-}
-
-func TestCancelledID(t *testing.T) {
-	for params, want := range map[string]string{
-		`{"requestId":7}`:     idKey(int64(7)),
-		`{"requestId":"abc"}`: idKey("abc"),
-		`{}`:                  "",
-		`nope`:                "",
-	} {
-		if got := cancelledID(json.RawMessage(params)); got != want {
-			t.Errorf("cancelledID(%s) = %q, want %q", params, got, want)
-		}
-	}
 }

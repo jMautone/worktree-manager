@@ -2,10 +2,9 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strings"
-
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // Kinds of the files of a session that are resources.
@@ -72,55 +71,60 @@ func ParseURI(uri string) (Resource, bool) {
 	return r, true
 }
 
-// addResources adds the three templates of a session's files, and makes
-// resources/list answer with the files that exist now.
-func addResources(s *sdk.Server, b Backend) {
-	read := func(ctx context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
-		uri := req.Params.URI
-		r, ok := ParseURI(uri)
-		if !ok {
-			return nil, sdk.ResourceNotFoundError(uri)
+// templates are the three templates of a session's files.
+var templates = []struct{ kind, title, uri, mime string }{
+	{KindContext, "Context of a session", scheme + "{repo}/{name}/context", "text/markdown"},
+	{KindJournal, "Journal of a session", scheme + "{repo}/{name}/journal", "text/markdown"},
+	{KindLogs, "Log of a hook of a session", scheme + "{repo}/{name}/logs/{event}", "text/plain"},
+}
+
+func (s *Server) listTemplates() map[string]any {
+	list := []any{}
+	if s.read {
+		for _, t := range templates {
+			list = append(list, map[string]any{
+				"name":        "session-" + t.kind,
+				"title":       t.title,
+				"uriTemplate": t.uri,
+				"mimeType":    t.mime,
+				"description": templateDescription[t.kind],
+			})
 		}
-		text, ok, err := b.ReadResource(ctx, r)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, sdk.ResourceNotFoundError(uri)
-		}
-		return &sdk.ReadResourceResult{Contents: []*sdk.ResourceContents{{URI: uri, MIMEType: r.mimeType(), Text: text}}}, nil
 	}
-	for _, t := range []struct{ kind, title, uri, mime string }{
-		{KindContext, "Context of a session", scheme + "{repo}/{name}/context", "text/markdown"},
-		{KindJournal, "Journal of a session", scheme + "{repo}/{name}/journal", "text/markdown"},
-		{KindLogs, "Log of a hook of a session", scheme + "{repo}/{name}/logs/{event}", "text/plain"},
-	} {
-		s.AddResourceTemplate(&sdk.ResourceTemplate{
-			Name:        "session-" + t.kind,
-			Title:       t.title,
-			URITemplate: t.uri,
-			MIMEType:    t.mime,
-			Description: templateDescription[t.kind],
-		}, read)
+	return map[string]any{"resourceTemplates": list}
+}
+
+// listResources lists the files of the sessions that exist now.
+func (s *Server) listResources(ctx context.Context) (map[string]any, *rpcError) {
+	if !s.read {
+		return map[string]any{"resources": []any{}}, nil
 	}
-	s.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
-		return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
-			res, err := next(ctx, method, req)
-			if err != nil || method != "resources/list" {
-				return res, err
-			}
-			list, ok := res.(*sdk.ListResourcesResult)
-			if !ok {
-				return res, nil
-			}
-			found, err := b.Resources(ctx)
-			if err != nil {
-				return nil, err
-			}
-			list.Resources = listed(found)
-			return list, nil
-		}
-	})
+	found, err := s.b.Resources(ctx)
+	if err != nil {
+		return nil, &rpcError{Code: codeInternalError, Message: err.Error()}
+	}
+	return map[string]any{"resources": listed(found)}, nil
+}
+
+func (s *Server) readResource(ctx context.Context, params json.RawMessage, modern bool) (map[string]any, *rpcError) {
+	var p struct {
+		URI string `json:"uri"`
+	}
+	if json.Unmarshal(params, &p) != nil || p.URI == "" {
+		return nil, invalidParams("missing uri")
+	}
+	r, ok := ParseURI(p.URI)
+	if !ok || !s.read {
+		return nil, resourceNotFound(p.URI, modern)
+	}
+	text, ok, err := s.b.ReadResource(ctx, r)
+	if err != nil {
+		return nil, &rpcError{Code: codeInternalError, Message: err.Error()}
+	}
+	if !ok {
+		return nil, resourceNotFound(p.URI, modern)
+	}
+	return map[string]any{"contents": []any{map[string]any{"uri": p.URI, "mimeType": r.mimeType(), "text": text}}}, nil
 }
 
 var templateDescription = map[string]string{
@@ -130,14 +134,14 @@ var templateDescription = map[string]string{
 }
 
 // listed are the resources of resources/list for the files rs.
-func listed(rs []Resource) []*sdk.Resource {
-	out := []*sdk.Resource{}
+func listed(rs []Resource) []any {
+	out := []any{}
 	for _, r := range rs {
 		name := r.Repo + "/" + r.Name + " " + r.Kind
 		if r.Kind == KindLogs {
 			name += " " + r.Event
 		}
-		out = append(out, &sdk.Resource{URI: r.URI(), Name: name, MIMEType: r.mimeType()})
+		out = append(out, map[string]any{"uri": r.URI(), "name": name, "mimeType": r.mimeType()})
 	}
 	return out
 }

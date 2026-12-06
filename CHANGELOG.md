@@ -78,9 +78,9 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   hooks, aliases, launchers and agents.
 - `wt mark` over a marker that an agent set, to replace or clear it, also
   drops that agent's loose end.
-- `wt mcp serve`, an MCP server over stdin and stdout, built on the
-  official Go SDK (`github.com/modelcontextprotocol/go-sdk`), for the
-  protocol revisions `2025-06-18`, `2025-11-25` and `2026-07-28`. Its tools
+- `wt mcp serve`, an MCP server over stdin and stdout, for the protocol
+  revisions `2025-06-18`, `2025-11-25` and `2026-07-28`. It has no new
+  dependency: the binary grows by about 0.2 MB. Its tools
   return the same documents as `--json`, and a failed tool the
   `wt.error.v1` document with the command's exit code. `wt mcp --help`
   shows how to register it in each agent; wt never writes that

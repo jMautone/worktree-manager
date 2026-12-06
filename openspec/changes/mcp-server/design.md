@@ -44,7 +44,7 @@ Lo verificado el 2026-12-06:
 
 La primera versión de este change usó el SDK oficial (`go-sdk` v1.9.0). Al aplicarla se midió el costo. El paquete `mcp` del SDK trae su transporte HTTP, y Go no puede dejarlo afuera, así que con stdio se enlazaban igual `net/http`, `crypto/tls`, `golang.org/x/oauth2` y `golang.org/x/time`. Medido con `-s -w` en `linux/amd64`, `git-wt` pasaba de 8,8 MB a 15,0 MB (+70 %). Un binario de prueba con solo el SDK pesa 8,0 MB, y uno con solo `encoding/json` 2,6 MB.
 
-Ahora el servidor es propio. Usa solo `encoding/json`, `reflect`, `bufio` y `sync`, que `wt` ya enlaza. La estimación es unos 9,0 MB, y el apply mide el número real y lo anota.
+Ahora el servidor es propio. Usa solo `encoding/json`, `reflect`, `bufio`, `sync` y `net/url`, que `wt` ya enlaza o pesan poco. Medido al aplicar con `-s -w`: 8.994.976 bytes en `linux/amd64` (9,0 MB, +0,18 MB, +2 %). Con el SDK eran 15,0 MB. `go version -m` confirma que ni el SDK ni `jsonschema-go` ni `oauth2` están en el binario.
 
 El SDK queda como dependencia solo de los archivos `_test.go`. Figura en `go.mod`, pero no entra en `git-wt`. Su cliente es la referencia del protocolo en los tests de `internal/mcp`, de `internal/cli` y de `cmd/git-wt`, con las revisiones `2025-06-18`, `2025-11-25` y `2026-07-28`.
 

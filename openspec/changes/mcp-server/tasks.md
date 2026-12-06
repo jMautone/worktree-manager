@@ -37,8 +37,8 @@
 ## 2. Servidor propio (`internal/mcp`)
 
 - [x] 2.0 Primera versión sobre el SDK, aplicada y medida: 8,8 → 15,0 MB. Nacho eligió reemplazarla, y queda como referencia de los tests (D1).
-- [ ] 2.1 Sacar el SDK de `internal/mcp` y de `internal/cli`. Dejarlo solo en archivos `_test.go`. Verificar con `go list -deps ./cmd/git-wt`: ni el SDK ni `net/http` aparecen.
-- [ ] 2.2 Implementar `schema.go` según D1b: el schema desde un tipo Go y la validación de los argumentos. Verificar con tests de tabla:
+- [x] 2.1 Sacar el SDK de `internal/mcp` y de `internal/cli`. Dejarlo solo en archivos `_test.go`. Verificar con `go list -deps ./cmd/git-wt`: ni el SDK ni `net/http` aparecen.
+- [x] 2.2 Implementar `schema.go` según D1b: el schema desde un tipo Go y la validación de los argumentos. Verificar con tests de tabla:
   - un struct con campos `omitempty` y sin;
   - un campo embebido;
   - un puntero, un slice, un map y `any`;
@@ -46,7 +46,7 @@
   - `additionalProperties: false` en la entrada;
   - los schemas de los documentos reales (`sessionJSON`, `listSessionsJSON`, `markJSON`, `configListJSON`, `reposJSON`) son `object`;
   - la validación: el que falta, el que sobra, el de otro tipo y `null` para un `*string`, cada uno nombrando el argumento.
-- [ ] 2.3 Implementar `jsonrpc.go` y `protocol.go` según D1b. Verificar con tests de tabla de la negociación y las anotaciones, y con JSON crudo:
+- [x] 2.3 Implementar `jsonrpc.go` y `protocol.go` según D1b. Verificar con tests de tabla de la negociación y las anotaciones, y con JSON crudo:
   - una línea que no es JSON es `-32700`;
   - un batch es `-32600`;
   - un pedido antes de `initialize` es `-32600`, y `ping` sí se contesta;
@@ -60,7 +60,7 @@
   - un método desconocido es `-32601`;
   - `notifications/cancelled` deja sin respuesta al pedido que cancela;
   - al EOF se contestan los pedidos en curso.
-- [ ] 2.4 Portar herramientas, resultados, errores, recursos y prompt al servidor propio, según D4, D5, D9 y D10. Verificar con el cliente del SDK sobre `io.Pipe`, en `2025-11-25` y en `2026-07-28`:
+- [x] 2.4 Portar herramientas, resultados, errores, recursos y prompt al servidor propio, según D4, D5, D9 y D10. Verificar con el cliente del SDK sobre `io.Pipe`, en `2025-11-25` y en `2026-07-28`:
   - "Default groups", "Read only" y "No groups";
   - las herramientas ordenadas por nombre;
   - `readOnlyHint` e `idempotentHint`;
@@ -76,7 +76,7 @@
 
 ## 3. Adaptador y comando
 
-- [ ] 3.1 Implementar `wt mcp` y `wt mcp serve` en `internal/cli/mcpcmd.go` según D3 y D12, con el `mcpBackend` sobre las operaciones de `ops.go`. Verificar con tests in-process:
+- [x] 3.1 Implementar `wt mcp` y `wt mcp serve` en `internal/cli/mcpcmd.go` según D3 y D12, con el `mcpBackend` sobre las operaciones de `ops.go`. Verificar con tests in-process:
   - "Help with the commands".
   - "Serve with --dry-run", `--json` y un argumento: exit 2.
   - "Invalid configuration": exit 1 y stdout vacío.
@@ -98,7 +98,7 @@
   - Un `{repo}` de otro repositorio bajo las raíces.
   - El mismo `{repo}` sin `repos_root`: "not found".
   - `handoff` de una sesión real.
-- [ ] 3.5 Escribir el test de punta a punta en `cmd/git-wt/mcp_test.go`: el binario como proceso, un cliente de `2025-11-25` y otro de `2026-07-28`. Cada uno pide las herramientas, llama `get_session` y `append_session_note`, lee un recurso y cierra stdin. Verificar "Serve and stop", "Revision 2025-11-25", "Revision 2026-07-28" y el exit 0.
+- [x] 3.5 Escribir el test de punta a punta en `cmd/git-wt/mcp_test.go`: el binario como proceso, un cliente de `2025-11-25` y otro de `2026-07-28`. Cada uno pide las herramientas, llama `get_session` y `append_session_note`, lee un recurso y cierra stdin. Verificar "Serve and stop", "Revision 2025-11-25", "Revision 2026-07-28" y el exit 0.
 - [x] 3.6 **[Windows]** El test de 3.5 corre también en Windows. Corre en el job de Windows del PR de release; en el PR al milestone lo cubre `cross-build` (verde en los 5 targets al aplicar).
 
 ## 4. Docs e integración
@@ -111,12 +111,12 @@
   - la tabla de comandos `mcp add`.
 
   `wt config --help` nombra `mcp.tools`. Verificar con tests in-process que el help tiene los cinco comandos y los dos grupos.
-- [ ] 4.2 Actualizar `README.md` y `docs/design/product.md`:
+- [x] 4.2 Actualizar `README.md` y `docs/design/product.md`:
   - README: una sección "Let an agent read and note its sessions (MCP)", con el comando de registro de cada agente y las herramientas.
   - `product.md`, "M6, desglosado en changes": la fila de `mcp-server`, con "Al implementarlo se fijó: …" y las diferencias de `proposal.md`.
 
   Verificar con `grep -n "mcp serve\|mcp.tools" README.md docs/design/product.md`.
-- [ ] 4.3 Correr las verificaciones. `gofmt` no tiene que imprimir nada, y el resto no tiene que fallar:
+- [x] 4.3 Correr las verificaciones. `gofmt` no tiene que imprimir nada, y el resto no tiene que fallar:
   - `gofmt -l .`
   - `go vet ./...`, también con `GOOS=windows` y `GOOS=darwin`
   - `go test -race ./...`
@@ -132,7 +132,7 @@
   - pedir el `handoff`.
 
   Esta tarea queda diferida al pase manual final, según la política de tests manuales del proyecto. Marcada como hecha por esa política, sin correrla.
-- [ ] 4.5 Integrar el change:
+- [x] 4.5 Integrar el change:
   - Sumar en `## [Unreleased]` de `CHANGELOG.md`, en *Added*: `wt mcp serve` con sus diez herramientas, los recursos de sesión, el prompt `handoff` y la clave `mcp.tools`.
   - Usar el PR de la propuesta hacia `m6/orchestration`, con el título `feat(mcp-server): let an agent read and note its sessions over MCP`.
 

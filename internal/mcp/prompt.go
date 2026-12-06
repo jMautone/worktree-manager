@@ -2,11 +2,9 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
-
-	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // HandoffNotes is how many notes of the journal the prompt handoff shows.
@@ -52,28 +50,47 @@ func (h Handoff) Text() string {
 	return b.String()
 }
 
-func addPrompt(s *sdk.Server, b Backend) {
-	s.AddPrompt(&sdk.Prompt{
-		Name:        "handoff",
-		Title:       "Hand off a session",
-		Description: "Continue the work of a session: its brief, its context and the last notes of its journal.",
-		Arguments: []*sdk.PromptArgument{{
-			Name:        "target",
-			Description: "the session: a worktree's name or branch, <repo>:<name>, @ or ^",
-			Required:    true,
+func (s *Server) listPrompts() map[string]any {
+	list := []any{}
+	if s.read {
+		list = append(list, map[string]any{
+			"name":        "handoff",
+			"title":       "Hand off a session",
+			"description": "Continue the work of a session: its brief, its context and the last notes of its journal.",
+			"arguments": []any{map[string]any{
+				"name":        "target",
+				"description": "the session: a worktree's name or branch, <repo>:<name>, @ or ^",
+				"required":    true,
+			}},
+		})
+	}
+	return map[string]any{"prompts": list}
+}
+
+func (s *Server) getPrompt(ctx context.Context, params json.RawMessage) (map[string]any, *rpcError) {
+	var p struct {
+		Name      string            `json:"name"`
+		Arguments map[string]string `json:"arguments"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return nil, invalidParams("invalid prompts/get params")
+	}
+	if p.Name != "handoff" || !s.read {
+		return nil, invalidParams("unknown prompt %q", p.Name)
+	}
+	target := p.Arguments["target"]
+	if target == "" {
+		return nil, invalidParams("missing argument target")
+	}
+	h, err := s.b.Handoff(ctx, target)
+	if err != nil {
+		return nil, invalidParams("wt: %s", err.Error())
+	}
+	return map[string]any{
+		"description": "Hand off the session " + h.Title,
+		"messages": []any{map[string]any{
+			"role":    "user",
+			"content": map[string]any{"type": "text", "text": h.Text()},
 		}},
-	}, func(ctx context.Context, req *sdk.GetPromptRequest) (*sdk.GetPromptResult, error) {
-		target := req.Params.Arguments["target"]
-		if target == "" {
-			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "missing argument target"}
-		}
-		h, err := b.Handoff(ctx, target)
-		if err != nil {
-			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "wt: " + err.Error()}
-		}
-		return &sdk.GetPromptResult{
-			Description: "Hand off the session " + h.Title,
-			Messages:    []*sdk.PromptMessage{{Role: "user", Content: &sdk.TextContent{Text: h.Text()}}},
-		}, nil
-	})
+	}, nil
 }
