@@ -36,6 +36,7 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 		{"default_profile", "", false},
 		{"session.archive", true, false},
 		{"aliases", map[string]string{}, false},
+		{"mcp.tools", []string{"read", "sessions"}, false},
 	} {
 		k, ok := reg.Lookup(tc.name)
 		if !ok {
@@ -49,8 +50,8 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 			t.Errorf("%s: its own default validates to %#v, %v", tc.name, v, err)
 		}
 	}
-	if len(reg) != 33 || len(reg.Names()) != 21 {
-		t.Errorf("registry has %d keys, %d of them not fields; want 33 and 21", len(reg), len(reg.Names()))
+	if len(reg) != 34 || len(reg.Names()) != 22 {
+		t.Errorf("registry has %d keys, %d of them not fields; want 34 and 22", len(reg), len(reg.Names()))
 	}
 	for _, f := range []string{"command", "resume", "env", "context", "detect"} {
 		if _, ok := reg.Field("agents", f); !ok {
@@ -327,5 +328,41 @@ func TestProtocolCollisionsDetectsACollidingKey(t *testing.T) {
 	reg := append(Keys("darwin"), Key{Name: "previous_dir", Type: "string", Default: "", Validate: validateString})
 	if hits := protocolCollisions(reg); len(hits) != 1 || !strings.Contains(hits[0], shell.PreviousVar) {
 		t.Errorf("collisions = %q, want previous_dir -> %s", hits, shell.PreviousVar)
+	}
+}
+
+func TestGroupsValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   any
+		want []string
+		err  string
+	}{
+		{"both", []any{"read", "sessions"}, []string{"read", "sessions"}, ""},
+		{"none", []any{}, []string{}, ""},
+		{"unknown", []any{"read", "admin"}, nil, `"admin" is not a group of tools; the groups are read, sessions`},
+		{"string", "read", nil, "got a string"},
+		{"number", []any{int64(1)}, nil, "element 1"},
+	} {
+		got, err := validateGroups(tc.in)
+		if tc.err != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("%s: error %v, want %q", tc.name, err, tc.err)
+			}
+			continue
+		}
+		if err != nil || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %#v, %v; want %#v", tc.name, got, err, tc.want)
+		}
+	}
+}
+
+func TestGroupsFromTheEnvironment(t *testing.T) {
+	got, err := splitCommaList(" read, ,sessions ,")
+	if err != nil || !reflect.DeepEqual(got, []any{"read", "sessions"}) {
+		t.Errorf("splitCommaList = %#v, %v", got, err)
+	}
+	if v, err := validateGroups(got); err != nil || !reflect.DeepEqual(v, []string{"read", "sessions"}) {
+		t.Errorf("validated %#v, %v", v, err)
 	}
 }

@@ -84,6 +84,78 @@ func NextStep(content string) string {
 	return strings.Join(sec, "\n")
 }
 
+// SectionHeading is the heading of the section of a context that name
+// designates: goal, decisions, next_step or links, the four of Template.
+func SectionHeading(name string) (string, bool) {
+	h, ok := map[string]string{
+		"goal":      "## Goal",
+		"decisions": "## Decisions",
+		"next_step": "## Next step",
+		"links":     "## Links",
+	}[name]
+	return h, ok
+}
+
+// SectionNames are the names SectionHeading knows, in the order of
+// Template.
+var SectionNames = []string{"goal", "decisions", "next_step", "links"}
+
+// ReplaceSection is content with the body of its section heading replaced
+// by text: the lines after the first line equal to heading (case and
+// trailing spaces ignored) up to the next line that starts with "# " or
+// "## ", or the end. The new body is a blank line, text without its
+// trailing line breaks and a blank line; only a blank line when text is
+// empty. An empty content starts from Template, and a heading content
+// lacks is added at the end. Every other line is kept; line ends become
+// LF, and the result ends with one line break.
+func ReplaceSection(content, heading, text string) string {
+	if content == "" {
+		content = Template
+	}
+	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
+	text = strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	body := []string{""}
+	if text != "" {
+		body = append(append(body, strings.Split(text, "\n")...), "")
+	}
+	want := strings.ToLower(heading)
+	start := -1
+	for i, l := range lines {
+		if strings.ToLower(strings.TrimRight(l, " \t")) == want {
+			start = i
+			break
+		}
+	}
+	var out []string
+	if start < 0 {
+		out = trimBlankEnd(lines)
+		if len(out) > 0 {
+			out = append(out, "")
+		}
+		out = append(append(out, heading), body...)
+	} else {
+		end := len(lines)
+		for i := start + 1; i < len(lines); i++ {
+			if strings.HasPrefix(lines[i], "# ") || strings.HasPrefix(lines[i], "## ") {
+				end = i
+				break
+			}
+		}
+		out = append(out, lines[:start+1]...)
+		out = append(out, body...)
+		out = append(out, lines[end:]...)
+	}
+	return strings.Join(trimBlankEnd(out), "\n") + "\n"
+}
+
+// trimBlankEnd is lines without the blank lines at its end.
+func trimBlankEnd(lines []string) []string {
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return lines
+}
+
 // FirstLine is the first line of a next step, without leading spaces and
 // one list marker: "- ", "* ", "+ ", or digits followed by ". " or ") ".
 func FirstLine(next string) string {
@@ -149,6 +221,12 @@ const (
 // Blank, deletes it, and the record's directory too when nothing else is
 // left in it. Content that is the Same as the current one is not written.
 func (s Store) WriteContext(id, content string) (ContextResult, error) {
+	return s.UpdateContext(id, func(string) string { return content })
+}
+
+// UpdateContext is WriteContext with the content that change makes of the
+// current one ("" when there is none), read under the same lock.
+func (s Store) UpdateContext(id string, change func(old string) string) (ContextResult, error) {
 	unlock, err := s.lock(id)
 	if err != nil {
 		return ContextUnchanged, err
@@ -165,6 +243,7 @@ func (s Store) WriteContext(id, content string) (ContextResult, error) {
 	if err != nil {
 		return ContextUnchanged, fmt.Errorf("reading %s: %w", path, pathless(err))
 	}
+	content := change(old)
 	if Blank(content) {
 		removeDir = true
 		if !had {

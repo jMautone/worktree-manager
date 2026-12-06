@@ -298,6 +298,16 @@ func Keys(goos string) Registry {
 			FromEnv:  parseBoolEnv,
 		},
 		Key{
+			// Which tools the MCP server exposes is the user's choice: a
+			// repository must not open a tool an agent could misuse.
+			Name:     "mcp.tools",
+			Type:     "group list",
+			Default:  []string{"read", "sessions"},
+			InRepo:   false,
+			Validate: validateGroups,
+			FromEnv:  splitCommaList,
+		},
+		Key{
 			// Each alias names a command line of the user's (the
 			// aliases-plugins capability). A repository may not declare
 			// one: it would be code that runs without approval.
@@ -872,6 +882,54 @@ func validateCommands(e hook.Event) func(any) (any, error) {
 		}
 		return commands, nil
 	}
+}
+
+// MCPGroups are the groups of tools of the MCP server, the values of
+// mcp.tools. internal/mcp keeps the same list; a test compares them.
+var MCPGroups = []string{"read", "sessions"}
+
+// validateGroups accepts an array of names of groups of tools of the MCP
+// server. The value is a []string, never nil, so an empty list is [] in
+// JSON.
+func validateGroups(v any) (any, error) {
+	var elems []any
+	switch v := v.(type) {
+	case []any:
+		elems = v
+	case []string:
+		for _, s := range v {
+			elems = append(elems, s)
+		}
+	case string:
+		return nil, fmt.Errorf("expected an array of strings, got a string; write it as [%q]", v)
+	default:
+		return nil, fmt.Errorf("expected an array of strings, got %s", describe(v))
+	}
+	groups := make([]string, 0, len(elems))
+	for i, e := range elems {
+		s, ok := e.(string)
+		if !ok {
+			return nil, fmt.Errorf("expected an array of strings, element %d is %s", i+1, describe(e))
+		}
+		if !slices.Contains(MCPGroups, s) {
+			return nil, fmt.Errorf("%q is not a group of tools; the groups are %s", s, strings.Join(MCPGroups, ", "))
+		}
+		groups = append(groups, s)
+	}
+	return groups, nil
+}
+
+// splitCommaList reads a list of names from the environment, split at ,
+// with the spaces around each element removed. Empty elements are
+// dropped.
+func splitCommaList(s string) (any, error) {
+	elems := []any{}
+	for _, e := range strings.Split(s, ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			elems = append(elems, e)
+		}
+	}
+	return elems, nil
 }
 
 // hasTilde reports whether s is ~ or starts with ~/ (or ~\ on windows).

@@ -204,6 +204,45 @@ func (a *app) noteOp(ctx context.Context, dir, target, text string, dryRun bool)
 	return t, nil
 }
 
+// contextOp replaces the body of the section of the context of the
+// session target names, resolved from dir as wt session note resolves
+// it, with text (see session.ReplaceSection). The context is born from the
+// template, and deleted when it is left Blank.
+func (a *app) contextOp(ctx context.Context, dir, target, section, text string) (memoryTarget, error) {
+	heading, ok := session.SectionHeading(section)
+	if !ok {
+		return memoryTarget{}, &Error{
+			Code:  ExitUsage,
+			Msg:   fmt.Sprintf("unknown section %q", section),
+			Hints: []string{"the sections are " + strings.Join(session.SectionNames, ", ")},
+		}
+	}
+	if err := validContextText(text); err != nil {
+		return memoryTarget{}, err
+	}
+	t, err := a.resolveMemory(ctx, dir, target)
+	if err != nil {
+		return memoryTarget{}, err
+	}
+	if _, err := t.store.UpdateContext(t.w.ID, func(old string) string {
+		return session.ReplaceSection(old, heading, text)
+	}); err != nil {
+		return memoryTarget{}, stateError(err)
+	}
+	return t, nil
+}
+
+// validContextText rejects, as a usage error, a text for a section of a
+// context with a control character other than a line break or a tab.
+func validContextText(text string) error {
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		if err := session.ValidText(strings.ReplaceAll(line, "\t", " ")); err != nil {
+			return &Error{Code: ExitUsage, Msg: "invalid text: " + err.Error()}
+		}
+	}
+	return nil
+}
+
 func (a *app) sessionEditCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:               "edit <target>",

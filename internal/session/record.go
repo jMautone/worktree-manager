@@ -17,6 +17,10 @@ const Schema = "wt.session.v1"
 // SourceUser is the source of a marker that "wt mark" set.
 const SourceUser = "user"
 
+// SourceMCP is the source of a marker that the MCP server's
+// set_session_status set.
+const SourceMCP = "mcp"
+
 // Marker is a worktree's marker.
 type Marker struct {
 	Text   string

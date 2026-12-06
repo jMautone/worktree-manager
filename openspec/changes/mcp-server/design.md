@@ -37,7 +37,7 @@ Lo verificado el 2026-12-06:
 
 El servidor se arma con `mcp.NewServer(&mcp.Implementation{Name: "wt", Version: <versión>}, &mcp.ServerOptions{Instructions: ...})` y corre con `server.Run(ctx, &mcp.StdioTransport{})`. Las herramientas se registran con `mcp.AddTool`, los recursos con `AddResourceTemplate` y el prompt con `AddPrompt`.
 
-Dependencias nuevas, registradas acá como pide `config.yaml`: el SDK y su grafo (`google/jsonschema-go`, `yosida95/uritemplate/v3`, `segmentio/encoding`, `golang.org/x/oauth2`, `golang-jwt/jwt/v5`, `golang.org/x/time`, `golang.org/x/tools`). Para stdio se enlaza el SDK, `jsonschema-go`, `uritemplate` y `segmentio/encoding`. El cross-build mide el tamaño del binario antes y después, y el PR lo anota.
+Dependencias nuevas, registradas acá como pide `config.yaml`: el SDK y su grafo (`google/jsonschema-go`, `yosida95/uritemplate/v3`, `segmentio/encoding`, `golang.org/x/oauth2`, `golang-jwt/jwt/v5`, `golang.org/x/time`, `golang.org/x/tools`). El paquete `mcp` del SDK trae también su transporte HTTP, así que con stdio solo se enlazan igual `net/http`, `crypto/tls`, `golang.org/x/oauth2` y `golang.org/x/time` además del SDK, `jsonschema-go`, `uritemplate` y `segmentio/encoding` (Go no puede dejar afuera un transporte del mismo paquete). Medido al aplicar, con `-s -w` en `linux/amd64`: 8,8 MB antes y 15,0 MB después (+6,2 MB, +70 %). Es el costo de la decisión del SDK; una implementación propia de stdio lo evitaría a cambio de seguir el protocolo a mano.
 
 Alternativas descartadas:
 

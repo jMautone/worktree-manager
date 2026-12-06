@@ -216,6 +216,40 @@ auth   auth    ⏸️ "Queda pendiente el test de expiración d…"  ~1
 notes  notes   💬 "¿Borro las notas viejas o las archivo?"
 ```
 
+### Let an agent read and note its sessions (MCP)
+
+`wt mcp serve` is an MCP server over stdin and stdout. An agent that
+registers it can see your sessions and keep their memory itself, with the
+same JSON documents as `--json`. Register it once, for every project:
+
+```sh
+claude mcp add --scope user wt -- git-wt mcp serve
+codex mcp add wt -- git-wt mcp serve
+copilot mcp add wt -- git-wt mcp serve
+gemini mcp add --scope user wt git-wt mcp serve
+opencode mcp add wt --global -- git-wt mcp serve
+```
+
+The tools come in two groups. `read` has `list_repos`, `list_sessions`,
+`get_session`, `resume_session` (the brief and the command lines that
+resume a session, without moving anything), `list_profiles`, `list_agents`
+and `list_launchers`. `sessions` writes only in one session's memory:
+`append_session_note`, `set_session_status` (a marker whose source is
+`mcp`, which the agent's hooks leave alone) and `update_session_context`
+(one section of `context.md`). With `read`, each session's context, journal
+and hook logs are resources at `wt://session/{repo}/{name}/...`, and the
+prompt `handoff` hands a session to the agent: its brief, its context and
+its last 20 notes. Both groups are on by default; keep only the reading
+ones with:
+
+```toml
+[mcp]
+tools = ["read"]   # or WT_MCP_TOOLS=read
+```
+
+wt never edits an agent's configuration to register the server, and the
+server runs no hook.
+
 ### Open a session elsewhere
 
 `--in <launcher>` opens a session in another terminal, which prints the
@@ -351,6 +385,7 @@ on every OS.
 | `wt session edit <target>` | Edit a session's `context.md` (goal, decisions, next step, links) in git's editor |
 | `wt session note <target> [<text>]` | Add a dated line to a session's `journal.md`, or print it |
 | `wt agent install\|uninstall <agent>...` | Add or remove the hooks that show whether `claude`, `codex`, `copilot`, `gemini` or `opencode` works (🤖) or waits (💬) |
+| `wt mcp serve` | Serve the sessions to an agent over MCP: tools to read them and to keep their notes, marker and context |
 | `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
 | `wt repos` | List the repositories under your roots |
 | `wt each [--all-repos] <cmd>...` | Run a command in every worktree |

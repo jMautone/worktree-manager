@@ -78,6 +78,28 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   hooks, aliases, launchers and agents.
 - `wt mark` over a marker that an agent set, to replace or clear it, also
   drops that agent's loose end.
+- `wt mcp serve`, an MCP server over stdin and stdout, built on the
+  official Go SDK (`github.com/modelcontextprotocol/go-sdk`), for the
+  protocol revisions `2025-06-18`, `2025-11-25` and `2026-07-28`. Its tools
+  return the same documents as `--json`, and a failed tool the
+  `wt.error.v1` document with the command's exit code. `wt mcp --help`
+  shows how to register it in each agent; wt never writes that
+  registration.
+- Ten tools in two groups. `read`: `list_repos`, `list_sessions`,
+  `get_session`, `resume_session` (the session, its brief, and the command
+  lines that resume it, without moving, recording or running anything),
+  `list_profiles`, `list_agents` and `list_launchers`. `sessions`:
+  `append_session_note`, `set_session_status` (a marker with the source
+  `mcp`, which the agent hooks keep) and `update_session_context`, which
+  replaces one section (`goal`, `decisions`, `next_step`, `links`) of a
+  session's `context.md`.
+- With `read`, the resources `wt://session/{repo}/{name}/context`,
+  `.../journal` and `.../logs/{event}` (background hooks and `launch`), and
+  the prompt `handoff`: a session's brief, its context and its last 20
+  notes.
+- The key `mcp.tools` (user file only, or `WT_MCP_TOOLS` separated by
+  commas): the groups of tools the server exposes, `["read", "sessions"]` by
+  default.
 
 ## [1.0.0] — 2026-12-05
 

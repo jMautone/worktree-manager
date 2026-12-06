@@ -64,7 +64,7 @@ The server SHALL work from the directory it was started in, or from the one `-C`
 ### Requirement: Tool groups
 The key `mcp.tools` SHALL be the list of the groups of tools that the server exposes, of the user only (see the `config-layers` capability): `read`, the tools that only read, the resources and the prompt; and `sessions`, the tools that write in one session. Its default SHALL be `["read", "sessions"]`. Its environment variable, `WT_MCP_TOOLS`, SHALL be split into elements at `,`, ignoring empty elements and spaces around each one. An element that is not the name of a group SHALL fail every command that reads configuration with exit code 1 and a message naming the key, the element, the groups, and the file or environment variable that set it.
 
-The server SHALL list exactly the tools of the groups in `mcp.tools`, in the order of this table, and SHALL expose resources and the prompt only when `read` is in it:
+The server SHALL list exactly the tools of the groups in `mcp.tools`, sorted by name, and SHALL expose resources and the prompt only when `read` is in it:
 
 | Group | Tools |
 |---|---|
@@ -75,7 +75,7 @@ A call to a tool the server does not list SHALL be answered as the protocol answ
 
 #### Scenario: Default groups
 - **WHEN** no configuration sets `mcp.tools` and a client asks for the tools
-- **THEN** the list has the ten tools of the table, in its order
+- **THEN** the list has the ten tools of the table, sorted by name
 
 #### Scenario: Read only
 - **WHEN** `WT_MCP_TOOLS=read` is set and a client asks for the tools

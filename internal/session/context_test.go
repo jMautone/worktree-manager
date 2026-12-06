@@ -239,3 +239,54 @@ func TestArchiveAndDiscardMoveMemory(t *testing.T) {
 		t.Fatalf("Discard = %v", err)
 	}
 }
+
+func TestReplaceSection(t *testing.T) {
+	for _, tc := range []struct {
+		name, content, heading, text, want string
+	}{
+		{"empty content starts from the template", "", "## Next step", "Write the test",
+			"## Goal\n\n## Decisions\n\n## Next step\n\nWrite the test\n\n## Links\n"},
+		{"section in the middle", "## Goal\n\nFix it.\n\n## Next step\n\nold step\n\n## Links\n\nx\n", "## Next step", "new step",
+			"## Goal\n\nFix it.\n\n## Next step\n\nnew step\n\n## Links\n\nx\n"},
+		{"section at the end", "## Goal\n\nFix it.\n\n## Links\nold\n", "## Links", "https://x",
+			"## Goal\n\nFix it.\n\n## Links\n\nhttps://x\n"},
+		{"heading with case and trailing spaces", "## GOAL  \nold\n## Links\n", "## Goal", "new",
+			"## GOAL  \n\nnew\n\n## Links\n"},
+		{"level 3 inside is replaced", "## Next step\na\n### Detail\nb\n## Links\n", "## Next step", "c",
+			"## Next step\n\nc\n\n## Links\n"},
+		{"cut by level 1", "## Goal\na\n# Other\nb\n", "## Goal", "c",
+			"## Goal\n\nc\n\n# Other\nb\n"},
+		{"trailing line breaks of the text", "## Goal\n", "## Goal", "two\nlines\n\n\n",
+			"## Goal\n\ntwo\nlines\n"},
+		{"empty text empties the section", "## Goal\n\nFix it.\n\n## Decisions\n", "## Goal", "",
+			"## Goal\n\n## Decisions\n"},
+		{"missing section is added at the end", "## Goal\n\nFix it.\n\n\n", "## Links", "x",
+			"## Goal\n\nFix it.\n\n## Links\n\nx\n"},
+		{"CRLF becomes LF", "## Goal\r\nold\r\n## Links\r\n", "## Goal", "new",
+			"## Goal\n\nnew\n\n## Links\n"},
+	} {
+		if got := session.ReplaceSection(tc.content, tc.heading, tc.text); got != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
+		}
+	}
+	if got := session.ReplaceSection("", "## Goal", ""); !session.Blank(got) {
+		t.Errorf("the template with an empty section is not Blank: %q", got)
+	}
+}
+
+func TestSectionHeading(t *testing.T) {
+	var headings []string
+	for _, n := range session.SectionNames {
+		h, ok := session.SectionHeading(n)
+		if !ok {
+			t.Fatalf("no heading for %q", n)
+		}
+		headings = append(headings, h)
+	}
+	if got := strings.Join(headings, "\n\n") + "\n"; got != session.Template {
+		t.Errorf("headings %q are not the template's", got)
+	}
+	if _, ok := session.SectionHeading("notes"); ok {
+		t.Error("notes is a section")
+	}
+}
