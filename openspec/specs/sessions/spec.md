@@ -198,7 +198,7 @@ The agent that `wt resume` runs SHALL be, in this order of precedence: none with
 - **THEN** stdout ends with `again`
 
 ### Requirement: Brief
-The brief of a session SHALL be one line naming the session, `<NAME>` or, for a worktree of another repository than the current one, `<repo>:<NAME>`, followed by one line per field, in this order, each with its label left-aligned in a column of 10 characters and then its value: `path`, the worktree's absolute path in the operating system's native form; `branch`, the branch, or `(detached)`; `changes`, `base`, `upstream`, `commit` and `state`, with the values of the `CHANGES`, `BASE`, `UPSTREAM`, `AGE` and `STATE` columns of `wt list` (see the `list-worktrees` capability), where `base` and `upstream` are preceded by the reference's name and `commit` is followed by the commit's subject; `marker`, the marker's text; `profile`, the session's profile (see the `profiles` capability, "Profile of a session"); and `agent`, the session's agent, the recorded one or its profile's (see "Agent of a resume"), or `none`. A line whose value is blank SHALL be left out, except `agent`; `changes` SHALL read `clean` for a worktree without changes. The brief SHALL be computed as `wt list` computes its state, without contacting any remote, and a part that cannot be read SHALL be left out with the warning that `wt list` writes. It SHALL contain no color or terminal control sequence.
+The brief of a session SHALL be one line naming the session, `<NAME>` or, for a worktree of another repository than the current one, `<repo>:<NAME>`, followed by one line per field, in this order, each with its label left-aligned in a column of 10 characters and then its value: `path`, the worktree's absolute path in the operating system's native form; `branch`, the branch, or `(detached)`; `changes`, `base`, `upstream`, `commit` and `state`, with the values of the `CHANGES`, `BASE`, `UPSTREAM`, `AGE` and `STATE` columns of `wt list` (see the `list-worktrees` capability), where `base` and `upstream` are preceded by the reference's name and `commit` is followed by the commit's subject; `marker`, the marker's text; `next`, the first line of the session's next step (see the `session-context` capability, "Next step of a context"); `profile`, the session's profile (see the `profiles` capability, "Profile of a session"); and `agent`, the session's agent, the recorded one or its profile's (see "Agent of a resume"), or `none`. A line whose value is blank SHALL be left out, except `agent`; `changes` SHALL read `clean` for a worktree without changes. The brief SHALL be computed as `wt list` computes its state, without contacting any remote, and a part that cannot be read SHALL be left out with the warning that `wt list` writes. A `context.md` that cannot be read SHALL leave out `next` with a warning naming the file. It SHALL contain no color or terminal control sequence.
 
 #### Scenario: Brief of a session
 - **WHEN** the worktree `feat` of the current repository, on the branch `feat`, has two modified files, three commits that `origin/main` does not contain, no upstream, a HEAD commit with the subject `fix the token test` committed 3 hours ago, the marker `review`, and the agent `claude`, and the user runs `wt resume feat --no-agent`
@@ -213,6 +213,14 @@ The brief of a session SHALL be one line naming the session, `<NAME>` or, for a 
 #### Scenario: Brief of a session with a profile
 - **WHEN** the user file contains `[profiles.p]` with `agent = "claude"`, the session `feat` records the profile `p` and no agent, and the user runs `wt resume feat --no-agent`
 - **THEN** stdout has the lines `profile   p` and `agent     claude`, in that order
+
+#### Scenario: Brief with a next step
+- **WHEN** the session `feat` has the marker `review`, the agent `claude`, and a `context.md` whose `## Next step` section holds `- Write the expiry test`, and the user runs `wt resume feat --no-agent`
+- **THEN** stdout has the lines `marker    review`, `next      Write the expiry test` and `agent     claude`, in that order
+
+#### Scenario: Brief without context
+- **WHEN** the session `feat` has no context and the user runs `wt resume feat --no-agent`
+- **THEN** no line of stdout starts with `next`
 
 ### Requirement: Dry run of resume
 With `--dry-run`, `wt resume` SHALL resolve the target, choose the agent and the launchers and perform every check, with the same errors and exit codes, SHALL read the worktree's state, and SHALL NOT run a hook, write the directive, change a record, write a file for a launcher, launch, or run an agent. On success it SHALL print to stdout, in this order: the lines of the `pre-cd` hook; without `--in`, `would change directory to <path>` and the brief; `would launch <title> in <launcher>` for the launcher of `--editor`, if any, and then for that of `--in`, if any; the lines of the `post-cd` hook; and, without `--in`, `would run <command line>` with the agent's command line as the interpreter would receive it, when there is an agent to run; and exit 0. The lines of a hook SHALL be those the `hooks` capability specifies for a dry run. With `--json` (and `--no-agent`), it SHALL print only the `wt.session.v1` document that it would print without `--dry-run`.
@@ -230,13 +238,15 @@ With `--dry-run`, `wt resume` SHALL resolve the target, choose the agent and the
 - **AND** `rec` did not run
 
 ### Requirement: Showing a session
-`wt session show <target>` SHALL take exactly one `<target>`, resolved as for `wt mark` (see the `branch-state` capability, "Target of mark and var"), with the same errors and exit codes. It SHALL print the brief of the session to stdout, with, after `agent`, the lines `vars` (one `<key>=<value>` per variable, ordered by key, joined by a space; left out when there are none), `created` and `last used` (RFC 3339 in UTC; each left out when not set), and `record`, the path of the record file, whether it exists or not; and SHALL exit 0. It SHALL NOT change any file, run any hook or need the shell integration. An unreadable record SHALL fail with exit code 1, as `wt mark` does. `wt session` without a subcommand SHALL print its help and exit 0; an unknown subcommand SHALL be a usage error (exit 2).
+`wt session show <target>` SHALL take exactly one `<target>`, resolved as for `wt mark` (see the `branch-state` capability, "Target of mark and var"), with the same errors and exit codes. It SHALL print the brief of the session to stdout, with, after `agent`, the lines `vars` (one `<key>=<value>` per variable, ordered by key, joined by a space; left out when there are none), `created` and `last used` (RFC 3339 in UTC; each left out when not set), `record`, the path of the record file, and `context` and `journal`, the paths of the session's `context.md` and `journal.md` (see the `session-context` capability), each whether it exists or not; and SHALL exit 0. It SHALL NOT change any file, run any hook or need the shell integration. An unreadable record SHALL fail with exit code 1, as `wt mark` does. `wt session` without a subcommand SHALL print its help and exit 0; an unknown subcommand SHALL be a usage error (exit 2).
 
 #### Scenario: Show a session
 - **WHEN** the session `feat` has the variable `ticket=ABC-123` and the user runs `wt session show feat`
 - **THEN** stdout's first line is `feat`
 - **AND** stdout has the line `vars      ticket=ABC-123`
 - **AND** a line `record    <git-common-dir>/wt/sessions/feat/session.toml`
+- **AND** a line `context   <git-common-dir>/wt/sessions/feat/context.md`
+- **AND** a line `journal   <git-common-dir>/wt/sessions/feat/journal.md`
 - **AND** the exit code is 0
 
 #### Scenario: Missing target
@@ -244,7 +254,7 @@ With `--dry-run`, `wt resume` SHALL resolve the target, choose the agent and the
 - **THEN** the exit code is 2
 
 ### Requirement: Session document
-`wt session show <target> --json`, and `wt resume <target> --no-agent --json` in place of its brief, SHALL print the `wt.session.v1` document: a JSON object with `schema` `wt.session.v1`; `repo` and `repo_path`, the repository's name and path as `wt repos` shows them; `name`; `path`; `branch` (null when detached); `main`; `record`, the record file's path; `profile`, the session's profile (null when none); `agent`, the session's agent as the brief shows it (null when none); `created` and `last_used` (RFC 3339 in UTC, null when not set); `marker` and `vars`, as in `wt.list.v1`; and the state fields of `wt.list.v1` (`changes`, `base`, `upstream`, `last_commit`, `operation`, `integration`), with the same values and nulls. Paths SHALL be absolute, in the operating system's native form. With `wt resume`, the shell SHALL move as without `--json`.
+`wt session show <target> --json`, and `wt resume <target> --no-agent --json` in place of its brief, SHALL print the `wt.session.v1` document: a JSON object with `schema` `wt.session.v1`; `repo` and `repo_path`, the repository's name and path as `wt repos` shows them; `name`; `path`; `branch` (null when detached); `main`; `record`, the record file's path; `profile`, the session's profile (null when none); `agent`, the session's agent as the brief shows it (null when none); `created` and `last_used` (RFC 3339 in UTC, null when not set); `marker` and `vars`, as in `wt.list.v1`; `context_file` and `journal_file`, the paths of the session's `context.md` and `journal.md`, whether they exist or not; `next_step`, the session's next step as a string, its lines joined by line breaks, or null when it has none (see the `session-context` capability, "Next step of a context"); and the state fields of `wt.list.v1` (`changes`, `base`, `upstream`, `last_commit`, `operation`, `integration`), with the same values and nulls. Paths SHALL be absolute, in the operating system's native form. With `wt resume`, the shell SHALL move as without `--json`.
 
 #### Scenario: Session as JSON
 - **WHEN** the user ran `wt create feat --agent=claude --no-cd` and runs `wt session show feat --json`
@@ -256,8 +266,13 @@ With `--dry-run`, `wt resume` SHALL resolve the target, choose the agent and the
 - **THEN** stdout parses as a JSON object with `schema` `wt.session.v1` and `name` `feat`
 - **AND** the shell's working directory is the path of `feat`
 
+#### Scenario: Next step as JSON
+- **WHEN** the `context.md` of `feat` has a `## Next step` section that holds `- Write the expiry test` and `- Ask about the clock skew`, and the user runs `wt session show feat --json`
+- **THEN** `next_step` is `- Write the expiry test`, a line break and `- Ask about the clock skew`
+- **AND** `context_file` ends with `context.md`
+
 ### Requirement: Completions of resume and session
-Completions SHALL offer, for the `<target>` of `wt resume`, what they offer for the `<target>` of `wt cd`, without `-`; for the value of `--agent` of `wt resume` and of `wt session run`, the defined agents, as for `wt create`; for the value of `--profile` of `wt resume`, the defined profiles; for the value of `--in` of `wt resume`, the defined launchers that are terminals, and for the value of `--editor`, those that are command or plugin entries (see the `launchers` capability, "Terminals and editors"); for `wt session`, its subcommands `run` and `show`; and for the `<target>` of `wt session show` and of `wt session run`, what they offer for `wt mark`. They SHALL never offer file names, and requesting a completion SHALL never write to the terminal or change a record.
+Completions SHALL offer, for the `<target>` of `wt resume`, what they offer for the `<target>` of `wt cd`, without `-`; for the value of `--agent` of `wt resume` and of `wt session run`, the defined agents, as for `wt create`; for the value of `--profile` of `wt resume`, the defined profiles; for the value of `--in` of `wt resume`, the defined launchers that are terminals, and for the value of `--editor`, those that are command or plugin entries (see the `launchers` capability, "Terminals and editors"); for `wt session`, its subcommands `edit`, `note`, `run` and `show`; and for the `<target>` of `wt session edit`, `wt session note`, `wt session show` and `wt session run`, what they offer for `wt mark`. They SHALL never offer file names, and requesting a completion SHALL never write to the terminal or change a record.
 
 #### Scenario: Agents for resume
 - **WHEN** no agent is defined in the user file and the user requests completions for `wt resume feat --agent=`
@@ -272,6 +287,10 @@ Completions SHALL offer, for the `<target>` of `wt resume`, what they offer for 
 - **WHEN** on macOS the user file contains `[launchers.code]` with `command = ["code", "{path}"]`, and the user requests completions for `wt resume feat --editor=`
 - **THEN** `code` is offered
 - **AND** `warp` is not offered
+
+#### Scenario: Subcommands of session
+- **WHEN** the user requests completions for `wt session `
+- **THEN** `edit`, `note`, `run` and `show` are offered
 
 ### Requirement: Session run command line
 `wt session run <target>` SHALL take exactly one `<target>` and these flags: `--agent` (short form `-a`), which takes an optional value written `--agent=<name>` or `-a<name>`; `--fresh`; and `--no-agent`. These SHALL be usage errors (exit 2): a missing `<target>` or an extra argument; `--no-agent` with `--agent` or with `--fresh`; `--json`; and the agent errors of the `agents` capability, "Selecting an agent". `wt session run` is the command a launcher runs in a new terminal (see the `launchers` capability, "Session argv"), and the user can run it too.

@@ -33,6 +33,7 @@ Defines where `wt` reads its configuration from on each operating system, how va
 | `agents.<name>.command` | list of arguments (see the `agents` capability) | the preset's, for a preset (see "Named tables") | no |
 | `agents.<name>.resume` | list of arguments | the preset's, for a preset; otherwise `[]` | no |
 | `agents.<name>.env` | table of strings (see "Table values") | `{}` | no |
+| `agents.<name>.context` | list of arguments (see the `agents` capability, "Agent definitions") | the preset's, for a preset; otherwise `[]` | no |
 | `agents.<name>.detect` | list of arguments (see the `agents` capability, "Agent definitions") | the preset's, for a preset; otherwise `[]` | no |
 | `launchers.<name>.preset` | string: the name of a preset (see the `launchers` capability) | the preset's name, for a default entry; otherwise `""` | no |
 | `launchers.<name>.command` | list of arguments (see the `launchers` capability) | `[]` | no |
