@@ -89,11 +89,7 @@ func (a *app) sessionShowCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, cfg, err := a.resolve(ctx, dir, args[0], modeWorktree)
-			if err != nil {
-				return err
-			}
-			v, err := a.readSession(ctx, cfg, res.Repo, res.GitDir, *res.Worktree, res.Other)
+			v, err := a.sessionShowOp(ctx, dir, args[0])
 			if err != nil {
 				return err
 			}
@@ -104,6 +100,17 @@ func (a *app) sessionShowCommand() *cobra.Command {
 			return err
 		}),
 	}
+}
+
+// sessionShowOp reads the session target names, resolved from dir as wt
+// mark resolves it. The adapter shows it as the brief or the wt.session.v1
+// document (sessionDocument).
+func (a *app) sessionShowOp(ctx context.Context, dir, target string) (sessionView, error) {
+	res, cfg, err := a.resolve(ctx, dir, target, modeWorktree)
+	if err != nil {
+		return sessionView{}, err
+	}
+	return a.readSession(ctx, cfg, res.Repo, res.GitDir, *res.Worktree, res.Other)
 }
 
 const sessionRunLong = `Run a session in this terminal: print its brief, run its agent in the

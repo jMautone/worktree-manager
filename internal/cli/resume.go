@@ -202,70 +202,11 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 		return err
 	}
 
-	if err := mustExist(t.dest); err != nil {
-		return err
-	}
-	if t.w == nil {
-		// A repository: its main worktree.
-		w, repo, err := a.containingWorktree(ctx, t.dest)
-		if err != nil {
-			return gitError(err)
-		}
-		if w != nil {
-			t.w, t.repo = w, repo
-		}
-	}
-	if t.w == nil || t.w.Bare {
-		return &Error{Code: ExitNotFound, Msg: fmt.Sprintf("%s is not a worktree", t.dest)}
-	}
-	if t.repo == nil {
-		if t.repo, err = a.loadRepository(ctx, t.w.Path); err != nil {
-			return gitError(err)
-		}
-	}
-
-	v, err := a.readSession(ctx, t.cfg, t.repo, t.w.Path, *t.w, t.other)
+	r, err := a.resumePlan(ctx, t, f)
 	if err != nil {
 		return err
 	}
-	// The session's profile: --profile's, which is recorded, or its own.
-	var prof *profile.Profile
-	if f.profile != "" {
-		if prof, err = a.selectProfile(t.cfg, f.profile); err != nil {
-			return err
-		}
-		if t.cfg, err = withProfile(t.cfg, prof); err != nil {
-			return err
-		}
-		v.record.Profile = f.profile
-	} else if t.cfg, prof, err = a.applySessionProfile(t.cfg, v.profiles, v.record.Profile, v.w.Name); err != nil {
-		return err
-	}
-	t.profiled = true
-	profAgent := ""
-	if !f.noAgent && f.agent == "" && v.record.Agent == "" {
-		if profAgent, err = a.profileAgent(t.cfg, prof); err != nil {
-			return err
-		}
-	}
-	plan, err := agent.PlanResume(agent.ResumeFlags{
-		Name:    strings.TrimPrefix(f.agent, agentDefault),
-		Agent:   f.agent != "",
-		Bare:    f.agent == agentDefault,
-		Fresh:   f.fresh,
-		NoAgent: f.noAgent,
-	}, v.record.Agent, profAgent, agent.FromConfig(t.cfg), configString(t.cfg, "agent"))
-	if err != nil {
-		return resumeAgentError(err, v)
-	}
-	line := ""
-	if plan.Agent != nil {
-		argv, err := a.resumeArgv(plan, v)
-		if err != nil {
-			return err
-		}
-		line = process.ArgvLine(a.env.GOOS, argv)
-	}
+	t, v, prof, plan, line := r.t, r.v, r.prof, r.plan, r.line
 
 	// The launchers of --editor and --in, checked before any hook.
 	launches, err := selectLaunches(t.cfg, prof, f.launchFlags, false)
@@ -341,6 +282,104 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 		return nil
 	}
 	return a.runExec(v.w.Path, line, sessionEnv(v.repoName, v.w.Name, v.store, v.w.ID), plan.Agent.Env, plan.Agent.Name)
+}
+
+// resumePlanned is what wt resume plans before it acts: the session's
+// destination, with the configuration of its profile, the session, its
+// profile, the agent it runs and that agent's command line, "" when it
+// runs none.
+type resumePlanned struct {
+	t    cdTarget
+	v    sessionView
+	prof *profile.Profile
+	plan agent.ResumePlan
+	line string
+}
+
+// resumeOp plans the resumption of the session target names, resolved
+// from dir as wt resume resolves it, without running a hook, moving a
+// shell, recording the use or opening anything. Of f it reads the agent
+// flags (--agent, --fresh, --no-agent) and --profile.
+func (a *app) resumeOp(ctx context.Context, dir, target string, f resumeFlags) (resumePlanned, error) {
+	if target == "-" {
+		return resumePlanned{}, &Error{Code: ExitUsage, Msg: "- is not a session: wt resume takes a worktree"}
+	}
+	t, err := a.cdDestination(ctx, dir, target)
+	if err != nil {
+		return resumePlanned{}, err
+	}
+	return a.resumePlan(ctx, t, f)
+}
+
+// resumePlan is resumeOp once the destination is known: from a <target>
+// or from the picker.
+func (a *app) resumePlan(ctx context.Context, t cdTarget, f resumeFlags) (resumePlanned, error) {
+	if err := mustExist(t.dest); err != nil {
+		return resumePlanned{}, err
+	}
+	if t.w == nil {
+		// A repository: its main worktree.
+		w, repo, err := a.containingWorktree(ctx, t.dest)
+		if err != nil {
+			return resumePlanned{}, gitError(err)
+		}
+		if w != nil {
+			t.w, t.repo = w, repo
+		}
+	}
+	if t.w == nil || t.w.Bare {
+		return resumePlanned{}, &Error{Code: ExitNotFound, Msg: fmt.Sprintf("%s is not a worktree", t.dest)}
+	}
+	var err error
+	if t.repo == nil {
+		if t.repo, err = a.loadRepository(ctx, t.w.Path); err != nil {
+			return resumePlanned{}, gitError(err)
+		}
+	}
+
+	v, err := a.readSession(ctx, t.cfg, t.repo, t.w.Path, *t.w, t.other)
+	if err != nil {
+		return resumePlanned{}, err
+	}
+	// The session's profile: --profile's, which is recorded, or its own.
+	var prof *profile.Profile
+	if f.profile != "" {
+		if prof, err = a.selectProfile(t.cfg, f.profile); err != nil {
+			return resumePlanned{}, err
+		}
+		if t.cfg, err = withProfile(t.cfg, prof); err != nil {
+			return resumePlanned{}, err
+		}
+		v.record.Profile = f.profile
+	} else if t.cfg, prof, err = a.applySessionProfile(t.cfg, v.profiles, v.record.Profile, v.w.Name); err != nil {
+		return resumePlanned{}, err
+	}
+	t.profiled = true
+	profAgent := ""
+	if !f.noAgent && f.agent == "" && v.record.Agent == "" {
+		if profAgent, err = a.profileAgent(t.cfg, prof); err != nil {
+			return resumePlanned{}, err
+		}
+	}
+	plan, err := agent.PlanResume(agent.ResumeFlags{
+		Name:    strings.TrimPrefix(f.agent, agentDefault),
+		Agent:   f.agent != "",
+		Bare:    f.agent == agentDefault,
+		Fresh:   f.fresh,
+		NoAgent: f.noAgent,
+	}, v.record.Agent, profAgent, agent.FromConfig(t.cfg), configString(t.cfg, "agent"))
+	if err != nil {
+		return resumePlanned{}, resumeAgentError(err, v)
+	}
+	line := ""
+	if plan.Agent != nil {
+		argv, err := a.resumeArgv(plan, v)
+		if err != nil {
+			return resumePlanned{}, err
+		}
+		line = process.ArgvLine(a.env.GOOS, argv)
+	}
+	return resumePlanned{t: t, v: v, prof: prof, plan: plan, line: line}, nil
 }
 
 // recordedAgent is the name plan records, "" when it records none.
