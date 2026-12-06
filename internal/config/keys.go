@@ -331,6 +331,16 @@ func Keys(goos string) Registry {
 			Validate: validateStringTable,
 			NoEnv:    true,
 		},
+		// context is added after command or resume when the session has a
+		// context.md (the session-context capability).
+		Key{
+			Table:    "agents",
+			Name:     "context",
+			Type:     "argument list",
+			Default:  []string{},
+			Validate: validateArgv(true),
+			NoEnv:    true,
+		},
 		// detect is what wt doctor runs to tell whether the agent works on
 		// this machine. It runs outside any worktree, so it is not a
 		// template: its elements are used as written.

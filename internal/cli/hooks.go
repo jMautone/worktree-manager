@@ -378,6 +378,7 @@ func (p *hookPlanner) withState(w worktree.Worktree, values map[string]string, e
 		p.a.warn(recordWarning(w, err))
 		return values
 	}
+	addContextFile(values, st, ws[0].ID)
 	s, err := loadState(st, ws[0])
 	if err != nil {
 		p.a.warn(recordWarning(w, err))

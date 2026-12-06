@@ -248,6 +248,7 @@ func (a *app) addState(ctx context.Context, dir string, w worktree.Worktree, val
 	if err := a.assignIDs(st, ws); err != nil {
 		return err
 	}
+	addContextFile(values, st, ws[0].ID)
 	s, err := loadState(st, ws[0])
 	if err != nil {
 		return err

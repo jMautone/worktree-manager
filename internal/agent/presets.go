@@ -10,15 +10,21 @@ package agent
 // (copilot -v, --version) and, for the other four, the version probe of
 // https://docs.rs/ccc/0.3.1/src/call_coding_clis/help.rs.html, which runs
 // <binary> --version for claude, codex, gemini and opencode.
+//
+// context is added when the session has a context.md. Claude Code's
+// --append-system-prompt-file appends a file to its default system prompt,
+// in interactive mode too: checked on 2026-12-06 against
+// https://code.claude.com/docs/en/cli-reference. The other four have none
+// until an equivalent is checked; they still get WT_CONTEXT_FILE.
 var presets = []struct {
-	name                    string
-	command, resume, detect []string
+	name                             string
+	command, resume, context, detect []string
 }{
-	{"claude", []string{"claude"}, []string{"claude", "--continue"}, []string{"claude", "--version"}},
-	{"codex", []string{"codex"}, []string{"codex", "resume", "--last"}, []string{"codex", "--version"}},
-	{"copilot", []string{"copilot"}, []string{"copilot", "--continue"}, []string{"copilot", "--version"}},
-	{"gemini", []string{"gemini"}, []string{"gemini", "--resume"}, []string{"gemini", "--version"}},
-	{"opencode", []string{"opencode"}, []string{"opencode", "--continue"}, []string{"opencode", "--version"}},
+	{"claude", []string{"claude"}, []string{"claude", "--continue"}, []string{"--append-system-prompt-file", "{context_file}"}, []string{"claude", "--version"}},
+	{"codex", []string{"codex"}, []string{"codex", "resume", "--last"}, []string{}, []string{"codex", "--version"}},
+	{"copilot", []string{"copilot"}, []string{"copilot", "--continue"}, []string{}, []string{"copilot", "--version"}},
+	{"gemini", []string{"gemini"}, []string{"gemini", "--resume"}, []string{}, []string{"gemini", "--version"}},
+	{"opencode", []string{"opencode"}, []string{"opencode", "--continue"}, []string{}, []string{"opencode", "--version"}},
 }
 
 // Presets is the default configuration layer's values that define the
@@ -30,6 +36,7 @@ func Presets() map[string]any {
 		entries[p.name] = map[string]any{
 			"command": append([]string(nil), p.command...),
 			"resume":  append([]string(nil), p.resume...),
+			"context": append([]string{}, p.context...),
 			"detect":  append([]string(nil), p.detect...),
 		}
 	}

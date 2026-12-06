@@ -62,7 +62,7 @@ func (a *app) sessionCommand() *cobra.Command {
 		}),
 	}
 	cmd.SuggestionsMinimumDistance = 2
-	cmd.AddCommand(a.sessionShowCommand(), a.sessionRunCommand())
+	cmd.AddCommand(a.sessionEditCommand(), a.sessionNoteCommand(), a.sessionShowCommand(), a.sessionRunCommand())
 	return cmd
 }
 
@@ -227,11 +227,11 @@ func (a *app) runSession(ctx context.Context, dir, target string, f sessionRunFl
 	if plan.Agent == nil {
 		return dir, nil
 	}
-	argv, err := agent.Argv(plan.Argv, agentValues(v, a.env.GOOS))
+	argv, err := agent.Argv(agent.WithContext(plan.Argv, *plan.Agent, v.context != ""), agentValues(v, a.env.GOOS))
 	if err != nil {
 		return dir, fmt.Errorf("agents.%s: %w", plan.Agent.Name, err)
 	}
-	return dir, a.runExec(dir, process.ArgvLine(a.env.GOOS, argv), plan.Agent.Env, plan.Agent.Name)
+	return dir, a.runExec(dir, process.ArgvLine(a.env.GOOS, argv), sessionEnv(v.repoName, v.w.Name, v.store, v.w.ID), plan.Agent.Env, plan.Agent.Name)
 }
 
 // openShell runs the user's shell in dir, in the foreground, and ends wt
