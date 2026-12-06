@@ -4,12 +4,12 @@ Las decisiones puras se prueban con tests de tabla, sin git ni filesystem: entra
 
 ## 1. Estado del agente en el registro
 
-- [ ] 1.1 Sumar `AgentState` a `session.State`, y su codificación y decodificación en `record.go`, según D3. Verificar con tests de `session`:
+- [x] 1.1 Sumar `AgentState` a `session.State`, y su codificación y decodificación en `record.go`, según D3. Verificar con tests de `session`:
   - Ida y vuelta de `[agent_state]` con y sin `state` y `resume_ref`.
   - Tipo equivocado en una clave: el registro es ilegible.
   - "Unknown keys kept" con `[extra]`.
   - "Agent state keeps the record": `wt mark --clear` no borra un registro que solo tiene `agent_state`.
-- [ ] 1.2 Implementar `session.AgentEvent` según D3 y "Agent events". Verificar con un test de tabla:
+- [x] 1.2 Implementar `session.AgentEvent` según D3 y "Agent events". Verificar con un test de tabla:
   - `start` con otro agente (reemplaza la tabla) y con el mismo (conserva `state`).
   - `prompt` y `stop` con y sin id.
   - `end` del mismo agente y de otro.
@@ -19,11 +19,11 @@ Las decisiones puras se prueban con tests de tabla, sin git ni filesystem: entra
 
 ## 2. Integraciones
 
-- [ ] 2.1 Implementar el árbol JSON que conserva el orden según D2. Verificar con tests de tabla:
+- [x] 2.1 Implementar el árbol JSON que conserva el orden según D2. Verificar con tests de tabla:
   - Ida y vuelta del orden de claves, de números (`1.0`, `1e3`) y de strings con escapes y Unicode.
   - Sangría de dos espacios y salto final.
   - Un archivo vacío, uno que no es objeto, uno truncado y `hooks` que no es objeto: error.
-- [ ] 2.2 Implementar `internal/integration` (`All`, `Lookup`, `Line`, `Install`, `Uninstall` y `Status`) con las entradas de los cinco agentes según D1. Verificar con tests de tabla por agente:
+- [x] 2.2 Implementar `internal/integration` (`All`, `Lookup`, `Line`, `Install`, `Uninstall` y `Status`) con las entradas de los cinco agentes según D1. Verificar con tests de tabla por agente:
   - Instalar en un archivo inexistente, en uno con otras claves y otros hooks del mismo evento (quedan antes y en su orden), y en uno con entradas de `wt` de otra versión (`updated`).
   - Instalar dos veces (`unchanged`).
   - Desinstalar dejando `{"model": "opus"}`, o con el archivo propio borrado (`nil`).
@@ -31,7 +31,7 @@ Las decisiones puras se prueban con tests de tabla, sin git ni filesystem: entra
   - El `commandWindows` de Codex, y el `SessionEnd` de Codex con 3 s.
   - El JSON exacto de Copilot.
   - El `wt.js` embebido, que nombra los tres eventos.
-- [ ] 2.3 Sumar `wt agent install|uninstall` según D5. Verificar con tests in-process con `HOME`/`USERPROFILE` temporales:
+- [x] 2.3 Sumar `wt agent install|uninstall` según D5. Verificar con tests in-process con `HOME`/`USERPROFILE` temporales:
   - "Install one agent", "Agent without integration", "No agent named".
   - "Codex home" y "Files of the user, not of the project".
   - "Claude entries", "Copilot file", "OpenCode plugin".
@@ -44,14 +44,14 @@ Las decisiones puras se prueban con tests de tabla, sin git ni filesystem: entra
 
 ## 3. El hook
 
-- [ ] 3.1 Sumar `git-wt agent hook` según D4. Verificar con tests in-process con stdin falso:
+- [x] 3.1 Sumar `git-wt agent hook` según D4. Verificar con tests in-process con stdin falso:
   - "Prompt in a worktree", "Session from the environment", "Corrupt input", "Outside a repository", "Unknown event", "Record locked" (vuelve en menos de un segundo).
   - Los escenarios de "Agent events" de punta a punta.
   - `sessionId` en camelCase (Copilot).
   - Un `WT_SESSION_DIR` que no está bajo `wt/sessions` (se ignora y se usa `cwd`).
   - Que no aparece en `wt --help`, `wt agent --help` ni en las completions.
   - Que stdout y stderr quedan vacíos en todos los casos.
-- [ ] 3.2 **[Windows]** Probar que el hook corre como proceso real (`cmd /c git-wt agent hook claude stop` con el binario de test en el `PATH`) y marca la sesión. Corre en el job de Windows del PR de release; en el PR al milestone lo cubre `cross-build`.
+- [x] 3.2 **[Windows]** Probar que el hook corre como proceso real (`cmd /c git-wt agent hook claude stop` con el binario de test en el `PATH`) y marca la sesión. Corre en el job de Windows del PR de release; en el PR al milestone lo cubre `cross-build`.
 
 ## 4. Lectores
 
