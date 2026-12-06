@@ -119,7 +119,27 @@ func TestConfigAgentPresets(t *testing.T) {
 			t.Errorf("detect line = %q", line)
 		}
 		keys := strings.Join(listKeys(r.stdout), " ")
-		mustContain(t, "keys", keys, "agents.claude.env agents.claude.detect")
+		mustContain(t, "keys", keys, "agents.claude.env agents.claude.context agents.claude.detect")
+		if r := h.run("config", "get", "agents.claude.context"); r.stdout != "--append-system-prompt-file\n{context_file}\n" {
+			t.Errorf("context: %q", r.stdout)
+		}
+		if r := h.run("config", "get", "agents.codex.context"); r.stdout != "" {
+			t.Errorf("codex context: %q", r.stdout)
+		}
+	})
+	t.Run("agent with context arguments", func(t *testing.T) {
+		h := newHarness(t)
+		h.userConfig("[agents.aider]\ncommand = [\"aider\"]\ncontext = [\"--read\", \"{context_file}\"]\n")
+		if r := h.run("config", "get", "agents.aider.context"); r.stdout != "--read\n{context_file}\n" {
+			t.Errorf("context: %q", r.stdout)
+		}
+	})
+	t.Run("empty element of context", func(t *testing.T) {
+		h := newHarness(t)
+		h.userConfig("[agents.aider]\ncommand = [\"aider\"]\ncontext = [\" \"]\n")
+		r := h.run("config", "list")
+		r.mustCode(t, 1)
+		mustContain(t, "stderr", r.stderr, "agents.aider.context")
 	})
 	t.Run("overriding one field of a preset", func(t *testing.T) {
 		h := newHarness(t)
@@ -184,7 +204,7 @@ func TestConfigNamedTables(t *testing.T) {
 		r := h.run("config", "list")
 		r.mustCode(t, 0)
 		keys := strings.Join(listKeys(r.stdout), " ")
-		mustContain(t, "keys", keys, "hooks.post-commit session.archive aliases agents.aider.command agents.aider.resume agents.aider.env agents.aider.detect agents.claude.command")
+		mustContain(t, "keys", keys, "hooks.post-commit session.archive aliases agents.aider.command agents.aider.resume agents.aider.env agents.aider.context agents.aider.detect agents.claude.command")
 		if line := configListLine(t, r.stdout, "agents.aider.command"); !strings.HasSuffix(line, " user") {
 			t.Errorf("line = %q", line)
 		}

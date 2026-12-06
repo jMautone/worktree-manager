@@ -145,11 +145,11 @@ func (s Store) Update(id string, change func(State) (State, error)) (State, erro
 	return next.Clone(), nil
 }
 
-// replace writes data to a temporary file next to path, then renames it
-// over path. On Windows the rename fails while a reader holds path open,
-// so it is tried again within the lock wait.
+// replace writes data to a temporary file next to path, named after it,
+// then renames it over path. On Windows the rename fails while a reader
+// holds path open, so it is tried again within the lock wait.
 func (s Store) replace(path string, data []byte) (err error) {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "session.toml.tmp-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
 	}

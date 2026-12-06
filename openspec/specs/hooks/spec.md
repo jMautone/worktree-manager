@@ -93,6 +93,7 @@ Each command SHALL be a template, with the syntax and filters of the `path-templ
 | `{name}` | the worktree's `NAME`, as `wt list` shows it | every event |
 | `{branch}` | the worktree's branch; empty when its HEAD is detached or it is a bare repository | every event |
 | `{path}` | the worktree's root | every event |
+| `{context_file}` | the path of the worktree's `context.md` (see the `session-context` capability), whether it exists or not | every event but `pre-create`, when git has not yet named the worktree's record |
 | `{base}` | the base the new branch starts at, as written in the `created worktree` line | `pre-create`, `post-create` |
 | `{target}` | the branch the worktree's branch is merged into | `pre-merge`, `post-merge` |
 
@@ -124,6 +125,15 @@ The worktree SHALL be the one the event concerns: for `pre-create` and `post-cre
 #### Scenario: Target outside a merge event
 - **WHEN** the user file sets `hooks.pre-remove` to `["echo {target}"]` and the user runs `wt list`
 - **THEN** stderr names `hooks.pre-remove`, the user file and `target`
+
+#### Scenario: Context file in a hook
+- **WHEN** `hooks.post-create` is `["echo {context_file} > ctx.txt"]` and the user runs `wt create feat`
+- **THEN** `ctx.txt` in the new worktree contains `<git-common-dir>/wt/sessions/feat/context.md`
+
+#### Scenario: Context file before create
+- **WHEN** the user file sets `hooks.pre-create` to `["echo {context_file}"]` and the user runs `wt list`
+- **THEN** stderr names `hooks.pre-create`, the user file and `context_file`
+- **AND** the exit code is 1
 
 ### Requirement: Running hook commands
 The commands of an event SHALL run one at a time, in the order of their key, each with the event's directory (see "Events") as its working directory: as `sh -c <command>` on macOS and Linux, and as a command line of `cmd.exe` on Windows, the interpreter of `-x` (see the `create-worktree` capability). Each command SHALL start only after the previous one exits. A command that exits with a code other than 0, that on macOS or Linux is terminated by a signal, or that cannot be started SHALL fail its event, and the event's remaining commands SHALL NOT run. Hook commands SHALL NOT receive `WT_DIRECTIVE_CD_FILE` or `WT_PREVIOUS_DIR` (see the `shell-integration` capability).

@@ -95,6 +95,22 @@ func TestResolvePrecedence(t *testing.T) {
 	})
 }
 
+// The session variables wt gives an agent are not configuration: no key
+// reads them, whatever the OS.
+func TestSessionVariablesAreNotKeys(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		reg := Keys(goos)
+		e := EnvLayer(reg, env(map[string]string{
+			"WT_SESSION":      "repo:feat",
+			"WT_SESSION_DIR":  "/r/.git/wt/sessions/feat",
+			"WT_CONTEXT_FILE": "/r/.git/wt/sessions/feat/context.md",
+		}))
+		if len(e.Values) != 0 {
+			t.Errorf("%s: session variables resolved to keys: %v", goos, e.Values)
+		}
+	}
+}
+
 func TestResolveUnknownKeyWarns(t *testing.T) {
 	user := Layer{Source: SourceUser, Origin: "/u/config.toml", Values: map[string]any{"colour": "blue", "default_base": "x"}}
 	cfg := mustResolve(t, testRegistry(), user)

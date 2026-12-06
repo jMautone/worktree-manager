@@ -60,8 +60,8 @@ func TestNamedTableEntries(t *testing.T) {
 		tail = append(tail, v.Key)
 	}
 	want := []string{
-		"agents.aider.command", "agents.aider.resume", "agents.aider.env", "agents.aider.detect",
-		"agents.claude.command", "agents.claude.resume", "agents.claude.env", "agents.claude.detect",
+		"agents.aider.command", "agents.aider.resume", "agents.aider.env", "agents.aider.context", "agents.aider.detect",
+		"agents.claude.command", "agents.claude.resume", "agents.claude.env", "agents.claude.context", "agents.claude.detect",
 	}
 	if !reflect.DeepEqual(tail, want) {
 		t.Errorf("fields in order %v, want %v", tail, want)

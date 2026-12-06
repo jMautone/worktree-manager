@@ -42,6 +42,13 @@ func TestPresets(t *testing.T) {
 		if !reflect.DeepEqual(a.Detect, []string{name, "--version"}) {
 			t.Errorf("%s: detect %v", name, a.Detect)
 		}
+		wantContext := []string{}
+		if name == "claude" {
+			wantContext = []string{"--append-system-prompt-file", "{context_file}"}
+		}
+		if !reflect.DeepEqual(a.Context, wantContext) {
+			t.Errorf("%s: context %#v, want %#v", name, a.Context, wantContext)
+		}
 		if v, _ := cfg.Get("agents." + name + ".command"); v.Source != config.SourceDefault {
 			t.Errorf("%s: source %s", name, v.Source)
 		}
@@ -146,5 +153,24 @@ func TestEnviron(t *testing.T) {
 	}
 	if got := Environ(base, nil, "darwin"); !reflect.DeepEqual(got, base) {
 		t.Errorf("no env: %v", got)
+	}
+}
+
+func TestWithContext(t *testing.T) {
+	a := Agent{Name: "claude", Context: []string{"--append-system-prompt-file", "/s/context.md"}}
+	argv := []string{"claude", "--continue"}
+	got := WithContext(argv, a, true)
+	want := []string{"claude", "--continue", "--append-system-prompt-file", "/s/context.md"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("with a context = %v, want %v", got, want)
+	}
+	if !reflect.DeepEqual(argv, []string{"claude", "--continue"}) {
+		t.Errorf("WithContext changed its argument: %v", argv)
+	}
+	if got := WithContext(argv, a, false); !reflect.DeepEqual(got, argv) {
+		t.Errorf("without a context = %v", got)
+	}
+	if got := WithContext(argv, Agent{Name: "codex"}, true); !reflect.DeepEqual(got, argv) {
+		t.Errorf("agent without context arguments = %v", got)
 	}
 }

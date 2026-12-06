@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -18,6 +19,7 @@ import (
 	"github.com/jMautone/worktree-manager/internal/launch"
 	"github.com/jMautone/worktree-manager/internal/process"
 	"github.com/jMautone/worktree-manager/internal/profile"
+	"github.com/jMautone/worktree-manager/internal/session"
 	"github.com/jMautone/worktree-manager/internal/shell"
 	"github.com/jMautone/worktree-manager/internal/template"
 	"github.com/jMautone/worktree-manager/internal/workspace"
@@ -265,6 +267,16 @@ type createPlan struct {
 	// --profile, never those that came from a profile.
 	recordAgent   string
 	recordProfile string
+	// What renders the post-create hooks and the agent again once git has
+	// named the new worktree's record: {context_file} was planned with the
+	// id git gives when nothing is in the way, the last component of the
+	// path.
+	hooks     *hookPlanner
+	values    map[string]string
+	agent     *agent.Agent
+	elsewhere bool
+	plannedID string
+	repoName  string
 }
 
 func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (createPlan, string, error) {
@@ -492,25 +504,45 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (create
 	if plan.PreHook, err = hooks.plan(hook.PreCreate, values, main.Path); err != nil {
 		return createPlan{}, "", err
 	}
-	if plan.PostHook, err = hooks.plan(hook.PostCreate, values, path); err != nil {
+	st, err := a.stateStore(ctx, dir)
+	if err != nil {
 		return createPlan{}, "", err
 	}
-	if ag != nil {
-		argv, err := agent.Argv(ag.Command, values)
-		if err != nil {
-			return createPlan{}, "", fmt.Errorf("agents.%s.command: %w", ag.Name, err)
-		}
-		plan.Exec = process.ArgvLine(goos, argv)
-		plan.Agent, plan.AgentEnv = ag.Name, ag.Env
-		if elsewhere {
-			plan.Exec = "" // the new terminal runs it
-		}
+	cp := createPlan{
+		CreatePlan: plan, launches: launches, cfg: cfg, recordProfile: f.profile,
+		hooks: hooks, values: values, agent: ag, elsewhere: elsewhere,
+		plannedID: filepath.Base(path), repoName: filepath.Base(main.Path),
 	}
-	cp := createPlan{CreatePlan: plan, launches: launches, cfg: cfg, recordProfile: f.profile}
+	if err := cp.render(st, cp.plannedID, goos); err != nil {
+		return createPlan{}, "", err
+	}
 	if ag != nil && f.agentGiven() {
 		cp.recordAgent = ag.Name
 	}
 	return cp, dir, nil
+}
+
+// render plans the post-create hooks and the agent's command line of cp
+// with {context_file} for the record id in st. A new worktree has no
+// context, so the agent never gets its context arguments here.
+func (cp *createPlan) render(st session.Store, id, goos string) error {
+	addContextFile(cp.values, st, id)
+	var err error
+	if cp.PostHook, err = cp.hooks.plan(hook.PostCreate, cp.values, cp.Path); err != nil {
+		return err
+	}
+	if cp.agent != nil {
+		argv, err := agent.Argv(cp.agent.Command, cp.values)
+		if err != nil {
+			return fmt.Errorf("agents.%s.command: %w", cp.agent.Name, err)
+		}
+		cp.Exec = process.ArgvLine(goos, argv)
+		cp.Agent, cp.AgentEnv = cp.agent.Name, cp.agent.Env
+		if cp.elsewhere {
+			cp.Exec = "" // the new terminal runs it
+		}
+	}
+	return nil
 }
 
 // readDefaultBranch reads what DefaultBranch decides with: origin/HEAD and,
@@ -619,7 +651,14 @@ func (a *app) create(ctx context.Context, plan createPlan, dir string) error {
 		}
 		return gitError(err)
 	}
-	a.writeBorn(a.archiveLeftover(ctx, dir, plan.Path, plan.DiscardRecord), plan.Name, plan.recordAgent, plan.recordProfile)
+	born := a.archiveLeftover(ctx, dir, plan.Path, plan.DiscardRecord)
+	a.writeBorn(born, plan.Name, plan.recordAgent, plan.recordProfile)
+	if born.w.ID != "" && born.w.ID != plan.plannedID {
+		if err := plan.render(born.store, born.w.ID, a.env.GOOS); err != nil {
+			return err
+		}
+	}
+	sess := sessionEnv(plan.repoName, filepath.Base(plan.Path), born.store, born.w.ID)
 
 	if err := a.runBlocking(plan.PostHook); err != nil {
 		// The worktree is there, ready or not: the shell moves into it as
@@ -650,14 +689,16 @@ func (a *app) create(ctx context.Context, plan createPlan, dir string) error {
 	if plan.Exec == "" {
 		return nil
 	}
-	return a.runExec(plan.Path, plan.Exec, plan.AgentEnv, plan.Agent)
+	return a.runExec(plan.Path, plan.Exec, sess, plan.AgentEnv, plan.Agent)
 }
 
 // runExec runs line, the -x command or an agent's command line, in dir, in
 // the foreground, with wt's standard streams, and ends wt with its exit
-// code. env is the agent's env; agentName is "" for a -x command.
-func (a *app) runExec(dir, line string, env map[string]string, agentName string) error {
-	environ := agent.Environ(shell.ChildEnviron(a.env.Environ, a.env.GOOS), env, a.env.GOOS)
+// code. sess are the session's variables, env the agent's env, which
+// replaces them; agentName is "" for a -x command.
+func (a *app) runExec(dir, line string, sess, env map[string]string, agentName string) error {
+	environ := agent.Environ(shell.ChildEnviron(a.env.Environ, a.env.GOOS), sess, a.env.GOOS)
+	environ = agent.Environ(environ, env, a.env.GOOS)
 	code, err := runCommand(dir, line, environ, a.env.Stdin, a.env.Stdout, a.env.Stderr)
 	if err != nil {
 		if agentName != "" {

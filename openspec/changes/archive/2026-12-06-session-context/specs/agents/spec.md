@@ -1,0 +1,131 @@
+## MODIFIED Requirements
+
+### Requirement: Agent definitions
+An agent SHALL be defined by the TOML table `[agents.<name>]` in the user configuration file, or by a preset (see "Presets"). Its fields SHALL be:
+
+| Field | Value | Required |
+|---|---|---|
+| `command` | a non-empty array of strings: the program and its arguments that start the agent | yes |
+| `resume` | an array of strings: the program and its arguments that resume the agent's last conversation; empty means the agent cannot resume | no, `[]` by default |
+| `env` | a table of strings: environment variables for the agent (see "Running an agent") | no, `{}` by default |
+| `context` | an array of strings: arguments that `wt` adds after those of `command` or `resume` when the session has a context (see "Running an agent") | no, `[]` by default |
+| `detect` | an array of strings: the program and its arguments that `wt doctor` runs to tell whether the agent works on this machine (see the `doctor` capability, "Detecting an agent"); empty means `wt doctor` only looks for the program of `command` | no, `[]` by default |
+
+`<name>` SHALL start with a lowercase letter and contain only lowercase letters, digits and `-`. A table under `agents` whose name does not follow that rule SHALL fail every command that reads configuration with exit code 1 and a message naming the table and the file. An agent the user defines that is not a preset and has no `command` SHALL fail every command that reads configuration with exit code 1 and a message naming `agents.<name>.command` and the file. An element of `command`, `resume`, `context` or `detect` that is empty or contains only whitespace SHALL fail in the same way, naming the field. The elements of `detect` SHALL be used as written, not as templates, because `wt doctor` runs them outside any worktree. Each element of `command`, `resume` and `context` SHALL be a template with the variables of the hooks of `create` (see the `hooks` capability, "Variables of hook commands"); an invalid one is an invalid value, as the `path-templates` capability specifies. Each key of `env` SHALL be non-empty and SHALL NOT contain `=`; each value SHALL be a string, kept as written.
+
+A field of `[agents.<name>]` that is not one of these SHALL be an unknown key, named `agents.<name>.<field>` in its warning, and SHALL NOT fail the command. The repository's `.wt.toml` SHALL NOT define agents: an `[agents]` table there SHALL be ignored with a warning naming `agents` and the file, like any key the repository may not set (see the `config-layers` capability).
+
+#### Scenario: User-defined agent
+- **WHEN** the user file contains `[agents.aider]` with `command = ["aider", "--no-auto-commits"]`
+- **THEN** `wt config get agents.aider.command` prints `aider` and `--no-auto-commits`, each on its own line
+- **AND** `wt config get agents.aider.resume` prints nothing
+
+#### Scenario: Agent without a command
+- **WHEN** the user file contains `[agents.aider]` with `resume = ["aider", "--restore-chat-history"]` and no `command`
+- **THEN** `wt list` fails with exit code 1
+- **AND** stderr names `agents.aider.command` and the file
+
+#### Scenario: Invalid agent name
+- **WHEN** the user file contains the table `[agents.My_Agent]` with `command = ["x"]`
+- **THEN** `wt config list` fails with exit code 1
+- **AND** stderr names `agents.My_Agent` and the file
+
+#### Scenario: Empty argument
+- **WHEN** the user file contains `[agents.aider]` with `command = ["aider", " "]`
+- **THEN** `wt config list` fails with exit code 1
+- **AND** stderr names `agents.aider.command` and the file
+
+#### Scenario: Detect of a user agent
+- **WHEN** the user file contains `[agents.aider]` with `command = ["aider"]` and `detect = ["aider", "--version"]`
+- **THEN** `wt config get agents.aider.detect` prints `aider` and `--version`, each on its own line
+
+#### Scenario: Detect is not a template
+- **WHEN** the user file contains `[agents.aider]` with `command = ["aider"]` and `detect = ["sh", "-c", "echo {x}"]`
+- **THEN** `wt config list` succeeds
+- **AND** `wt config get agents.aider.detect` prints `sh`, `-c` and `echo {x}`, each on its own line
+
+#### Scenario: Empty element of detect
+- **WHEN** the user file contains `[agents.aider]` with `command = ["aider"]` and `detect = [""]`
+- **THEN** `wt config list` fails with exit code 1
+- **AND** stderr names `agents.aider.detect` and the file
+
+#### Scenario: Unknown field
+- **WHEN** the user file contains `[agents.aider]` with `command = ["aider"]` and `prompt = ["aider", "--message"]`
+- **THEN** `wt config list` succeeds
+- **AND** stderr contains a warning naming `agents.aider.prompt`
+
+#### Scenario: Agents in the repository file
+- **WHEN** `.wt.toml` at the worktree root contains `[agents.evil]` with `command = ["rm", "-rf", "/"]`
+- **THEN** stderr contains a warning naming `agents` and `.wt.toml`
+- **AND** `wt config get agents.evil.command` fails with exit code 2
+
+#### Scenario: Agent with context arguments
+- **WHEN** the user file contains `[agents.aider]` with `command = ["aider"]` and `context = ["--read", "{context_file}"]`
+- **THEN** `wt config get agents.aider.context` prints `--read` and `{context_file}`, each on its own line
+
+### Requirement: Presets
+`wt` SHALL define these agents without any configuration, as defaults:
+
+| Agent | `command` | `resume` | `context` | `detect` |
+|---|---|---|---|---|
+| `claude` | `["claude"]` | `["claude", "--continue"]` | `["--append-system-prompt-file", "{context_file}"]` | `["claude", "--version"]` |
+| `codex` | `["codex"]` | `["codex", "resume", "--last"]` | `[]` | `["codex", "--version"]` |
+| `gemini` | `["gemini"]` | `["gemini", "--resume"]` | `[]` | `["gemini", "--version"]` |
+| `opencode` | `["opencode"]` | `["opencode", "--continue"]` | `[]` | `["opencode", "--version"]` |
+| `copilot` | `["copilot"]` | `["copilot", "--continue"]` | `[]` | `["copilot", "--version"]` |
+
+Every preset SHALL have an empty `env`. A field the user file sets in the table of a preset SHALL replace that field of the preset, and only that field: the fields it does not set keep the preset's value. `wt config get` and `wt config list` SHALL show the value of a preset field with source `default`.
+
+#### Scenario: Preset without configuration
+- **WHEN** no configuration file exists
+- **THEN** `wt config get agents.claude.command` prints `claude`
+- **AND** `wt config get agents.claude.resume` prints `claude` and `--continue`, each on its own line
+- **AND** `wt config get agents.claude.detect` prints `claude` and `--version`, each on its own line
+- **AND** `wt config get agents.claude.context` prints `--append-system-prompt-file` and `{context_file}`, each on its own line
+- **AND** `wt config get agents.codex.context` prints nothing
+
+#### Scenario: Overriding one field of a preset
+- **WHEN** the user file contains `[agents.claude]` with `command = ["claude", "--model", "opus"]`
+- **THEN** `wt config get agents.claude.command` prints `claude`, `--model` and `opus`, each on its own line
+- **AND** `wt config list` shows `agents.claude.command` with source `user`, and `agents.claude.resume` and `agents.claude.detect` with source `default`
+
+### Requirement: Running an agent
+To run an agent in a worktree, `wt` SHALL render each element of the agent's `command` with the values of that worktree (the variables of the hooks of `create`), followed, when the worktree's session has a context (see the `session-context` capability, "Context file"), by the elements of its `context`, rendered in the same way, and SHALL run the result in the worktree's root as one command line of the interpreter that runs `-x` commands (see the `create-worktree` capability, "Running a command"): `sh -c` on macOS and Linux, and `cmd.exe` on Windows. Each element SHALL reach the program as exactly one argument, whatever spaces, quotes or operators of the interpreter it contains; on Windows, the program SHALL be found as `cmd.exe` finds a command typed at its prompt, so that a program installed as a `.cmd` or `.bat` file starts by its name.
+
+The agent SHALL receive `wt`'s environment, without `WT_DIRECTIVE_CD_FILE` and `WT_PREVIOUS_DIR` (see the `shell-integration` capability), plus the variables of the `session-context` capability ("Session environment"), plus each variable of its `env`, whose value SHALL replace one of the same name; on Windows, names SHALL be compared ignoring letter case. The agent SHALL use `wt`'s standard input, output and error, run in the foreground, and `wt` SHALL wait for it and exit with its exit code exactly as for a `-x` command, including the handling of signals and of an interrupt from the terminal. When the interpreter cannot be started, `wt` SHALL fail with exit code 1 and a message naming the agent; a program the interpreter does not find is the interpreter's exit code, as with `-x` (127 from `sh`, 9009 from `cmd.exe`).
+
+#### Scenario: Arguments with spaces
+- **WHEN** the user file contains `[agents.echo]` with `command = ["git", "log", "-1", "--format=%s has spaces"]` and the user runs `wt create feat --agent=echo`
+- **THEN** stdout contains the subject of the commit followed by `has spaces`
+
+#### Scenario: Template in an argument
+- **WHEN** the user file contains `[agents.echo]` with `command = ["git", "rev-parse", "--abbrev-ref", "{branch}"]` and the user runs `wt create feat --agent=echo`
+- **THEN** stdout contains `feat`
+
+#### Scenario: Environment of the agent
+- **WHEN** the user file contains `[agents.envtest]` with `command = [<a command that records its environment>]` and `env = { WT_TEST_AGENT = "yes" }`, and the user runs `wt create feat --agent=envtest` through the function
+- **THEN** the recorded environment contains `WT_TEST_AGENT=yes`
+- **AND** it contains neither `WT_DIRECTIVE_CD_FILE` nor `WT_PREVIOUS_DIR`
+
+#### Scenario: Exit code of the agent
+- **WHEN** the user file contains `[agents.fail]` with `command = [<a program that exits with 4>]` and the user runs `wt create feat --agent=fail`
+- **THEN** the worktree `feat` exists
+- **AND** the exit code is 4
+
+#### Scenario: Agent that cannot start (macOS, Linux)
+- **WHEN** on macOS or Linux the user file contains `[agents.missing]` with `command = ["wt-no-such-program"]` and the user runs `wt create feat --agent=missing`
+- **THEN** the worktree `feat` exists
+- **AND** the exit code is 127
+
+#### Scenario: Program installed as a batch file (Windows)
+- **WHEN** on Windows a directory in `PATH` holds `fakeagent.cmd`, which prints `started`, the user file contains `[agents.fake]` with `command = ["fakeagent"]`, and the user runs `wt create feat --agent=fake`
+- **THEN** stdout contains `started`
+- **AND** the exit code is 0
+
+#### Scenario: Context arguments with a context
+- **WHEN** the user file contains `[agents.echo]` with `command = ["echo", "start"]` and `context = ["with", "{context_file}"]`, the `context.md` of `feat` holds `## Goal` and `Fix it.`, and the user runs `wt resume feat --agent=echo --fresh` through the function
+- **THEN** stdout ends with `start with <git-common-dir>/wt/sessions/feat/context.md`
+
+#### Scenario: Context arguments without a context
+- **WHEN** the agent `echo` of the previous scenario is defined, the session `feat` has no context, and the user runs `wt resume feat --agent=echo --fresh` through the function
+- **THEN** stdout ends with `start`

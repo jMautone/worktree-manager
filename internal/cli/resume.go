@@ -261,7 +261,7 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 	}
 	line := ""
 	if plan.Agent != nil {
-		argv, err := agent.Argv(plan.Argv, agentValues(v, a.env.GOOS))
+		argv, err := agent.Argv(agent.WithContext(plan.Argv, *plan.Agent, v.context != ""), agentValues(v, a.env.GOOS))
 		if err != nil {
 			return fmt.Errorf("agents.%s: %w", plan.Agent.Name, err)
 		}
@@ -341,7 +341,7 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 	if plan.Agent == nil || elsewhere {
 		return nil
 	}
-	return a.runExec(v.w.Path, line, plan.Agent.Env, plan.Agent.Name)
+	return a.runExec(v.w.Path, line, sessionEnv(v.repoName, v.w.Name, v.store, v.w.ID), plan.Agent.Env, plan.Agent.Name)
 }
 
 // recordedAgent is the name plan records, "" when it records none.
@@ -357,6 +357,7 @@ func recordedAgent(plan agent.ResumePlan) string {
 func agentValues(v sessionView, goos string) map[string]string {
 	main := worktree.Worktree{Path: v.repoPath}
 	values := worktree.HookVars(main, v.w, v.state.Base, goos)
+	addContextFile(values, v.store, v.w.ID)
 	if v.record.Marker != nil {
 		values["marker"] = v.record.Marker.Text
 	}

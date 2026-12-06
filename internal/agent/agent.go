@@ -20,6 +20,7 @@ type Agent struct {
 	Command []string // templates, as written
 	Resume  []string // templates; empty when the agent cannot resume
 	Env     map[string]string
+	Context []string // templates added after Command or Resume when the session has a context
 	Detect  []string // as written; empty when wt doctor only looks for the program
 }
 
@@ -37,6 +38,9 @@ func FromConfig(cfg *config.Config) map[string]Agent {
 		}
 		if v, ok := cfg.Get(Table + "." + name + ".resume"); ok {
 			a.Resume, _ = v.Value.([]string)
+		}
+		if v, ok := cfg.Get(Table + "." + name + ".context"); ok {
+			a.Context, _ = v.Value.([]string)
 		}
 		if v, ok := cfg.Get(Table + "." + name + ".detect"); ok {
 			a.Detect, _ = v.Value.([]string)
@@ -79,6 +83,15 @@ func Select(agents map[string]Agent, name string, bare bool, def string) (Agent,
 		Msg:  fmt.Sprintf("unknown agent %q", name),
 		Hint: "defined agents: " + strings.Join(names, ", "),
 	}
+}
+
+// WithContext is argv, an agent's command or resume, followed by its
+// context arguments when the session has a context (hasContext).
+func WithContext(argv []string, a Agent, hasContext bool) []string {
+	if !hasContext || len(a.Context) == 0 {
+		return argv
+	}
+	return append(append([]string(nil), argv...), a.Context...)
 }
 
 // vars are the variables of an agent's arguments: those of the hooks of
