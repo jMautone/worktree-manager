@@ -74,11 +74,9 @@ type memoryTarget struct {
 	stateTarget
 }
 
-func (a *app) resolveMemory(ctx context.Context, target string) (memoryTarget, error) {
-	dir, err := a.workdir()
-	if err != nil {
-		return memoryTarget{}, err
-	}
+// resolveMemory resolves target from dir as wt mark does. A worktree git
+// has no entry for has no session to keep memory in.
+func (a *app) resolveMemory(ctx context.Context, dir, target string) (memoryTarget, error) {
 	res, cfg, err := a.resolve(ctx, dir, target, modeWorktree)
 	if err != nil {
 		return memoryTarget{}, err
@@ -100,11 +98,17 @@ func (a *app) resolveMemory(ctx context.Context, target string) (memoryTarget, e
 
 // writeMemoryDocument prints the session's wt.session.v1 document.
 func (a *app) writeMemoryDocument(ctx context.Context, t memoryTarget) error {
-	v, err := a.readSession(ctx, t.cfg, t.res.Repo, t.res.GitDir, t.w, t.res.Other)
+	v, err := a.memorySession(ctx, t)
 	if err != nil {
 		return err
 	}
 	return a.writeJSON(sessionDocument(v))
+}
+
+// memorySession reads the session of t, as wt session show does, to build
+// its document after a change to its memory.
+func (a *app) memorySession(ctx context.Context, t memoryTarget) (sessionView, error) {
+	return a.readSession(ctx, t.cfg, t.res.Repo, t.res.GitDir, t.w, t.res.Other)
 }
 
 func (a *app) sessionNoteCommand() *cobra.Command {
@@ -122,11 +126,8 @@ func (a *app) sessionNoteCommand() *cobra.Command {
 		ValidArgsFunction: a.completeTargets(modeWorktree, anyWorktree),
 		RunE: action(func(cmd *cobra.Command, args []string) error {
 			if len(args) > 1 {
-				switch err := session.ValidText(args[1]); {
-				case args[1] == "":
-					return &Error{Code: ExitUsage, Msg: "empty note"}
-				case err != nil:
-					return &Error{Code: ExitUsage, Msg: "invalid note: " + err.Error()}
+				if err := validNote(args[1]); err != nil {
+					return err
 				}
 			}
 			return a.note(cmd.Context(), args)
@@ -135,11 +136,15 @@ func (a *app) sessionNoteCommand() *cobra.Command {
 }
 
 func (a *app) note(ctx context.Context, args []string) error {
-	t, err := a.resolveMemory(ctx, args[0])
+	dir, err := a.workdir()
 	if err != nil {
 		return err
 	}
 	if len(args) == 1 {
+		t, err := a.resolveMemory(ctx, dir, args[0])
+		if err != nil {
+			return err
+		}
 		if a.json {
 			return a.writeMemoryDocument(ctx, t)
 		}
@@ -153,17 +158,50 @@ func (a *app) note(ctx context.Context, args []string) error {
 		_, err = a.env.Stdout.Write(data)
 		return err
 	}
-	line := fmt.Sprintf("noted worktree %s", t.w.Path)
-	if a.dryRun {
-		line = "would note worktree " + t.w.Path
-	} else if err := t.store.AppendNote(t.w.ID, session.Note(a.now().Local(), args[1])); err != nil {
-		return stateError(err)
+	t, err := a.noteOp(ctx, dir, args[0], args[1], a.dryRun)
+	if err != nil {
+		return err
 	}
 	if a.json {
 		return a.writeMemoryDocument(ctx, t)
 	}
+	line := fmt.Sprintf("noted worktree %s", t.w.Path)
+	if a.dryRun {
+		line = "would note worktree " + t.w.Path
+	}
 	_, err = fmt.Fprintln(a.env.Stdout, line)
 	return err
+}
+
+// validNote rejects a note that is empty or that a journal line cannot
+// hold, as a usage error.
+func validNote(text string) error {
+	switch err := session.ValidText(text); {
+	case text == "":
+		return &Error{Code: ExitUsage, Msg: "empty note"}
+	case err != nil:
+		return &Error{Code: ExitUsage, Msg: "invalid note: " + err.Error()}
+	}
+	return nil
+}
+
+// noteOp adds text as a note, with the local time, to the journal of the
+// session target names, resolved from dir. dryRun writes nothing. The
+// text is checked before anything is read.
+func (a *app) noteOp(ctx context.Context, dir, target, text string, dryRun bool) (memoryTarget, error) {
+	if err := validNote(text); err != nil {
+		return memoryTarget{}, err
+	}
+	t, err := a.resolveMemory(ctx, dir, target)
+	if err != nil {
+		return memoryTarget{}, err
+	}
+	if !dryRun {
+		if err := t.store.AppendNote(t.w.ID, session.Note(a.now().Local(), text)); err != nil {
+			return memoryTarget{}, stateError(err)
+		}
+	}
+	return t, nil
 }
 
 func (a *app) sessionEditCommand() *cobra.Command {
@@ -180,7 +218,11 @@ func (a *app) sessionEditCommand() *cobra.Command {
 }
 
 func (a *app) edit(ctx context.Context, target string) error {
-	t, err := a.resolveMemory(ctx, target)
+	dir, err := a.workdir()
+	if err != nil {
+		return err
+	}
+	t, err := a.resolveMemory(ctx, dir, target)
 	if err != nil {
 		return err
 	}

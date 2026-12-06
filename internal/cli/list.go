@@ -60,33 +60,17 @@ func (a *app) listCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if allRepos {
-				return a.listAll(cmd.Context(), dir, full)
-			}
-			repo, err := a.loadRepository(cmd.Context(), dir)
-			var notRepo *git.NotRepoError
-			if errors.As(err, &notRepo) {
-				e := gitError(err).(*Error)
-				if base, err := a.loadConfigQuiet(""); err == nil && len(reposRoot(base)) > 0 {
-					e.Hints = append(e.Hints, hintListAll)
-				}
-				return e
-			}
-			if err != nil {
-				return gitError(err)
-			}
-			cfg, err := a.loadConfig(repo.root())
-			if err != nil {
-				return err
-			}
-			states, err := a.listStates(cmd.Context(), []listRepo{{dir: dir, cfg: cfg, worktrees: repo.worktrees}}, full)
+			res, err := a.listOp(cmd.Context(), dir, allRepos, full)
 			if err != nil {
 				return err
 			}
 			if a.json {
-				return a.writeJSON(listDocument(repo.worktrees, states, full))
+				return a.writeJSON(res.document())
 			}
-			return a.writeTable(listRows(repo.worktrees, states, nil, full, a.now()))
+			if res.all && len(res.worktrees) == 0 {
+				return nil
+			}
+			return a.writeTable(listRows(res.worktrees, res.states, res.repoNames, full, a.now()))
 		}),
 	}
 	cmd.Flags().BoolVar(&allRepos, "all-repos", false, "list the worktrees of every repository under the roots")
@@ -94,12 +78,62 @@ func (a *app) listCommand() *cobra.Command {
 	return cmd
 }
 
-// listAll is wt list --all-repos: the worktrees of every repository under
-// the roots, which need no current repository.
-func (a *app) listAll(ctx context.Context, dir string, full bool) error {
+// listResult is what wt list read: the worktrees, the state of each, in
+// their order, and, with --all-repos, the name of each one's repository
+// and every repository scanned, the unreadable ones included.
+type listResult struct {
+	full      bool
+	all       bool
+	worktrees []worktree.Worktree
+	states    []worktree.State
+	repoNames []string        // nil without --all-repos
+	scanned   []repoWorktrees // with --all-repos
+}
+
+// document is the wt.list.v1 document of the result.
+func (r listResult) document() any {
+	if r.all {
+		return listAllDocument(r.scanned, r.states, r.full)
+	}
+	return listDocument(r.worktrees, r.states, r.full)
+}
+
+// listOp reads the worktrees of the repository of dir and their state or,
+// with allRepos, those of every repository under the roots; full adds the
+// diff and the subject.
+func (a *app) listOp(ctx context.Context, dir string, allRepos, full bool) (listResult, error) {
+	if allRepos {
+		return a.listAll(ctx, dir, full)
+	}
+	repo, err := a.loadRepository(ctx, dir)
+	var notRepo *git.NotRepoError
+	if errors.As(err, &notRepo) {
+		e := gitError(err).(*Error)
+		if base, err := a.loadConfigQuiet(""); err == nil && len(reposRoot(base)) > 0 {
+			e.Hints = append(e.Hints, hintListAll)
+		}
+		return listResult{}, e
+	}
+	if err != nil {
+		return listResult{}, gitError(err)
+	}
+	cfg, err := a.loadConfig(repo.root())
+	if err != nil {
+		return listResult{}, err
+	}
+	states, err := a.listStates(ctx, []listRepo{{dir: dir, cfg: cfg, worktrees: repo.worktrees}}, full)
+	if err != nil {
+		return listResult{}, err
+	}
+	return listResult{full: full, worktrees: repo.worktrees, states: states}, nil
+}
+
+// listAll is listOp with --all-repos: the worktrees of every repository
+// under the roots, which need no current repository.
+func (a *app) listAll(ctx context.Context, dir string, full bool) (listResult, error) {
 	scanned, names, err := a.workspaceWorktrees(ctx, dir)
 	if err != nil {
-		return err
+		return listResult{}, err
 	}
 	var repos []listRepo
 	for i, sc := range scanned {
@@ -109,29 +143,22 @@ func (a *app) listAll(ctx context.Context, dir string, full bool) error {
 		r := &repository{worktrees: sc.Worktrees}
 		cfg, err := a.loadConfigQuiet(otherRoot(r))
 		if err != nil {
-			return err
+			return listResult{}, err
 		}
 		repos = append(repos, listRepo{dir: sc.Repo.Path, cfg: cfg, worktrees: sc.Worktrees, name: names.names[i]})
 	}
 	states, err := a.listStates(ctx, repos, full)
 	if err != nil {
-		return err
+		return listResult{}, err
 	}
-	if a.json {
-		return a.writeJSON(listAllDocument(scanned, states, full))
-	}
-	var ws []worktree.Worktree
-	var repoNames []string
+	res := listResult{full: full, all: true, states: states, scanned: scanned, repoNames: []string{}}
 	for _, r := range repos {
 		for _, w := range r.worktrees {
-			ws = append(ws, w)
-			repoNames = append(repoNames, r.name)
+			res.worktrees = append(res.worktrees, w)
+			res.repoNames = append(res.repoNames, r.name)
 		}
 	}
-	if len(ws) == 0 {
-		return nil
-	}
-	return a.writeTable(listRows(ws, states, repoNames, full, a.now()))
+	return res, nil
 }
 
 // listRepo is one repository whose worktrees wt list shows: a directory of
