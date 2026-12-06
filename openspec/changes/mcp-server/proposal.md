@@ -45,15 +45,23 @@ Hoy un agente que trabaja en un worktree ve a `wt` solo como una CLI. Para saber
 
 ## Diferencias con el desglose
 
-La fila de `mcp-server` en `docs/design/product.md` §7 y `0003` §9 fijan las herramientas, los recursos, el prompt y `[mcp] tools`. Dejan abiertas dos preguntas, y al bajarlo a la spec aparecen tres más. Las cinco son **(decidir)**.
+La fila de `mcp-server` en `docs/design/product.md` §7 y `0003` §9 fijan las herramientas, los recursos, el prompt y `[mcp] tools`. Dejan abiertas dos preguntas, y al bajarlo a la spec aparecen tres más. Las cinco eran **(decidir)** y se aprobaron el 2026-12-06. La primera se revisó después de medir el binario.
 
-- **(decidir) El SDK oficial de Go, `github.com/modelcontextprotocol/go-sdk` (v1.9.0), y no una implementación propia del protocolo.**
-  - Hoy conviven dos revisiones del protocolo:
-    - `2026-07-28`, sin `initialize` y con `server/discover`. Claude Code la negocia desde su runtime v2.
-    - `2025-11-25` y anteriores, con el handshake de siempre. La usan el resto de los clientes y el runtime v1 de Claude Code.
-  - El SDK atiende las dos y deriva los JSON Schema de entrada y salida de los tipos de Go. Escribirlo a mano sería mantener dos revisiones del protocolo que cambian cada pocos meses.
-  - El costo son dependencias nuevas: el SDK y lo que arrastra (`jsonschema-go`, `uritemplate`, `segmentio/encoding`, `x/oauth2`, `jwt`). Para stdio solo se enlaza una parte.
-  - La alternativa es un JSON-RPC propio por stdio, sin dependencias, que cubra solo `2025-11-25`.
+- **(decidido el 2026-12-06, revisado) Una implementación propia de MCP por stdio, sin dependencias, y el SDK oficial de Go (`github.com/modelcontextprotocol/go-sdk` v1.9.0) solo en los tests.**
+  - Hoy conviven tres revisiones del protocolo que el servidor atiende:
+    - `2026-07-28`, sin `initialize`: cada pedido lleva su versión y las capacidades del cliente en `_meta`, y existe `server/discover`. Claude Code la negocia desde su runtime v2.
+    - `2025-11-25` y `2025-06-18`, con el handshake de siempre. La usan el resto de los clientes y el runtime v1 de Claude Code.
+  - La propuesta original era el SDK. Se aplicó con él y se midió: su paquete `mcp` trae el transporte HTTP, y aunque `wt` solo usa stdio enlaza igual `net/http`, TLS y OAuth. El binario pasaba de 8,8 MB a 15,0 MB (+70 %) en `linux/amd64`.
+  - Con una implementación propia, el servidor usa solo `encoding/json` y `reflect`, que `wt` ya enlaza. La estimación es unos 9,0 MB, y el apply la mide.
+  - El costo es escribir a mano unas 800 líneas:
+    - el framing JSON-RPC;
+    - `initialize`, más el `_meta` por pedido y `server/discover` de `2026-07-28`;
+    - las anotaciones de los resultados;
+    - los schemas derivados de los tipos y la validación de los argumentos.
+
+    Además, hay que seguir las revisiones nuevas del protocolo.
+  - El SDK queda como dependencia de los tests, que no entra al binario. Su cliente habla con el servidor en proceso y contra el binario, con las tres revisiones, y avisa si nos desviamos del protocolo.
+
 - **(decidir) El servidor se registra con el comando de cada agente, documentado, y `wt agent install` no lo escribe.**
   - Los cinco agentes tienen un `mcp add` no interactivo. `wt mcp --help` y el README los listan tal cual:
     - `claude mcp add --scope user wt -- git-wt mcp serve`
@@ -99,11 +107,11 @@ Lo que sigue no tiene alternativa razonable o no cambia lo que ves, y queda fija
 ## Impact
 
 - **Código nuevo:**
-  - `internal/mcp`: el servidor sobre el SDK. Registra las herramientas, los recursos y el prompt según los grupos, y traduce errores. No conoce `wt`: recibe una interfaz con las operaciones.
+  - `internal/mcp`: el servidor MCP propio por stdio (JSON-RPC, las tres revisiones, schemas y validación). Registra las herramientas, los recursos y el prompt según los grupos, y traduce errores. No conoce `wt`: recibe una interfaz con las operaciones.
   - `internal/cli/mcpcmd.go`: `wt mcp` y `wt mcp serve`, y el adaptador que implementa esa interfaz con las operaciones de `ops.go` (PR 59).
   - Operaciones nuevas en `internal/cli`: `contextOp` (una sección de `context.md`), `configTableOp` (las claves de una tabla) y `logOp` (el log de un evento). En `internal/session`, la función pura que reemplaza una sección.
 - **Código que cambia:** `internal/config/keys.go` (`mcp.tools`) y `markOp`, que toma el `source` del marcador.
-- **Dependencia nueva:** `github.com/modelcontextprotocol/go-sdk` v1.9.0, si se aprueba.
+- **Dependencia nueva, solo de tests:** `github.com/modelcontextprotocol/go-sdk` v1.9.0. La importan solo archivos `_test.go`: figura en `go.mod`, pero no se enlaza en `git-wt`.
 - **Afecta igual a los tres OS.** stdio es igual en todos. En Windows, los recursos devuelven las rutas en forma nativa, como `--json`. Las pruebas con clientes reales (Claude Code, Codex, Copilot, Gemini, OpenCode) quedan diferidas al pase manual final. Las automáticas hablan MCP con un cliente del SDK, en proceso y contra el binario.
 
 ## Non-goals

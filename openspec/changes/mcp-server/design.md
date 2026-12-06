@@ -13,7 +13,14 @@ Lo que ya existe y este change usa:
 Lo verificado el 2026-12-06:
 
 - **Protocolo.** La revisión `2026-07-28` saca `initialize` y suma `server/discover`. La `2025-11-25` sigue en uso. Claude Code negocia la nueva desde su runtime v2 y cae a la vieja con el resto ([changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog), [Claude Code MCP](https://code.claude.com/docs/en/mcp)).
-- **SDK.** `github.com/modelcontextprotocol/go-sdk` v1.9.0 (requiere Go ≥ 1.25; el repo usa 1.27). Desde v1.7.0 atiende `2026-07-28` y conserva la compatibilidad con `2025-11-25` y anteriores. `mcp.AddTool[In, Out]` deriva los schemas de los tipos, valida la entrada y pone `Out` como `structuredContent` con un bloque de texto con el mismo JSON. Un error del handler sale como resultado con `isError`. Un `*jsonrpc.Error` sale como error de protocolo.
+- **Lo que pide `2026-07-28` a un servidor stdio** ([changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog)):
+  - **Sin handshake.** Cada pedido lleva en `_meta` `io.modelcontextprotocol/protocolVersion` y `io.modelcontextprotocol/clientCapabilities`, y opcionalmente `io.modelcontextprotocol/clientInfo`.
+  - **`server/discover`**, obligatorio: `supportedVersions`, `capabilities` e `instructions`.
+  - **Resultados.** Todos llevan `resultType: "complete"`, y en `_meta` `io.modelcontextprotocol/serverInfo`. Las listas y `resources/read` llevan `ttlMs` y `cacheScope`.
+  - **Métodos que ya no existen:** `ping`, `logging/setLevel`, `initialize` y las suscripciones.
+  - **Errores.** Una versión que el servidor no atiende es `-32022`. Un recurso que no existe pasa de `-32002` a `-32602`.
+  - **Orden de las herramientas.** `tools/list` debería devolverlas en un orden determinista.
+- **SDK.** `github.com/modelcontextprotocol/go-sdk` v1.9.0 atiende las tres revisiones. Se usa solo en tests, como cliente de referencia: `mcp.NewClient` con `IOTransport` y `CommandTransport`, y `ClientSessionOptions{ProtocolVersion}` para elegir la revisión.
 - **Registro en cada agente.** Los cinco tienen un `mcp add` no interactivo: `claude mcp add --scope user` (escribe `~/.claude.json`), `codex mcp add` (`~/.codex/config.toml`), `copilot mcp add` (`~/.copilot/mcp-config.json`), `gemini mcp add --scope user` (`~/.gemini/settings.json`; sin `--scope` es por proyecto) y `opencode mcp add --global`.
 
 ## Goals / Non-Goals
@@ -33,22 +40,77 @@ Lo verificado el 2026-12-06:
 
 ## Decisions
 
-### D1. SDK oficial, `github.com/modelcontextprotocol/go-sdk` v1.9.0 (decidir)
+### D1. Implementación propia por stdio; el SDK solo en tests (decidido, revisado)
 
-El servidor se arma con `mcp.NewServer(&mcp.Implementation{Name: "wt", Version: <versión>}, &mcp.ServerOptions{Instructions: ...})` y corre con `server.Run(ctx, &mcp.StdioTransport{})`. Las herramientas se registran con `mcp.AddTool`, los recursos con `AddResourceTemplate` y el prompt con `AddPrompt`.
+La primera versión de este change usó el SDK oficial (`go-sdk` v1.9.0). Al aplicarla se midió el costo. El paquete `mcp` del SDK trae su transporte HTTP, y Go no puede dejarlo afuera, así que con stdio se enlazaban igual `net/http`, `crypto/tls`, `golang.org/x/oauth2` y `golang.org/x/time`. Medido con `-s -w` en `linux/amd64`, `git-wt` pasaba de 8,8 MB a 15,0 MB (+70 %). Un binario de prueba con solo el SDK pesa 8,0 MB, y uno con solo `encoding/json` 2,6 MB.
 
-Dependencias nuevas, registradas acá como pide `config.yaml`: el SDK y su grafo (`google/jsonschema-go`, `yosida95/uritemplate/v3`, `segmentio/encoding`, `golang.org/x/oauth2`, `golang-jwt/jwt/v5`, `golang.org/x/time`, `golang.org/x/tools`). El paquete `mcp` del SDK trae también su transporte HTTP, así que con stdio solo se enlazan igual `net/http`, `crypto/tls`, `golang.org/x/oauth2` y `golang.org/x/time` además del SDK, `jsonschema-go`, `uritemplate` y `segmentio/encoding` (Go no puede dejar afuera un transporte del mismo paquete). Medido al aplicar, con `-s -w` en `linux/amd64`: 8,8 MB antes y 15,0 MB después (+6,2 MB, +70 %). Es el costo de la decisión del SDK; una implementación propia de stdio lo evitaría a cambio de seguir el protocolo a mano.
+Ahora el servidor es propio. Usa solo `encoding/json`, `reflect`, `bufio` y `sync`, que `wt` ya enlaza. La estimación es unos 9,0 MB, y el apply mide el número real y lo anota.
+
+El SDK queda como dependencia solo de los archivos `_test.go`. Figura en `go.mod`, pero no entra en `git-wt`. Su cliente es la referencia del protocolo en los tests de `internal/mcp`, de `internal/cli` y de `cmd/git-wt`, con las revisiones `2025-06-18`, `2025-11-25` y `2026-07-28`.
 
 Alternativas descartadas:
 
-- **JSON-RPC propio por stdio**: sin dependencias, pero habría que implementar dos revisiones del protocolo (con y sin `initialize`, `server/discover`, `_meta` por request, `resultType`) y seguirlas.
-- **`mark3labs/mcp-go`**: no es el oficial, y su soporte de `2026-07-28` va detrás.
+- **El SDK en el binario**: protocolo al día sin escribirlo, pero suma 6,2 MB por un transporte que `wt` no usa.
+- **`mark3labs/mcp-go`**: no es el oficial, su soporte de `2026-07-28` va detrás, y también trae HTTP.
+- **Solo `2025-11-25`**: menos código, pero Claude Code ya negocia `2026-07-28`, y el SDK de los tests no podría probar esa revisión.
+
+### D1b. El protocolo, en `internal/mcp`
+
+**Framing.** Un mensaje JSON por línea en stdin y en stdout, separado por `\n`.
+- Una línea que no es JSON responde `-32700` con `id: null`.
+- Un arreglo (batch) responde `-32600`, porque ninguna de las tres revisiones lo admite.
+- Las respuestas se escriben de a una, bajo un mutex.
+
+**Concurrencia.**
+- Cada pedido corre en su goroutine, con un `context` propio. Las notificaciones se atienden en orden.
+- `notifications/cancelled` cancela el contexto del pedido que nombra, y ese pedido no se contesta.
+- Al llegar EOF, el servidor espera las respuestas que faltan y sale con `nil`. Así lo pide "Serve and stop".
+
+**Revisiones.** El servidor atiende `2025-06-18`, `2025-11-25` y `2026-07-28`.
+- **Pedido de la revisión nueva.** Es el que lleva en `_meta` una `io.modelcontextprotocol/protocolVersion`.
+  - Una versión que el servidor no atiende responde `-32022`, con `data: {supported, requested}`.
+  - Con `2026-07-28`, sin `clientCapabilities` el pedido es `-32602`.
+  - `initialize`, `ping` y `logging/setLevel` son `-32601`.
+  - El resultado lleva `resultType: "complete"` y `_meta["io.modelcontextprotocol/serverInfo"]`.
+  - Las listas y `resources/read` llevan `ttlMs: 0` y `cacheScope: "private"`: son datos locales del usuario y cambian en cualquier momento.
+  - `server/discover` responde `supportedVersions`, `capabilities` e `instructions`.
+- **Pedido sin esa clave.** Sigue el handshake.
+  - `initialize` negocia la versión del cliente si es una de las dos viejas, y si no, `2025-11-25`. Responde `capabilities`, `serverInfo` e `instructions`.
+  - Antes de `initialize`, solo `ping` se contesta. Cualquier otro pedido es `-32600`.
+  - `server/discover` es `-32601`, como en un servidor viejo. El cliente nuevo lo usa como sonda.
+- **Capacidades.** Siempre `tools: {}`. Con `read`, también `resources: {}` y `prompts: {}`. Nunca `listChanged` ni `subscribe`, porque el servidor no manda notificaciones.
+
+**Métodos.**
+- `tools/list`, `tools/call`, `resources/list`, `resources/templates/list`, `resources/read`, `prompts/list` y `prompts/get`.
+  - Una lista no pagina: ignora `cursor` y nunca devuelve `nextCursor`.
+  - Sin el grupo `read`, las listas de recursos y prompts responden vacías.
+- Cualquier otro método es `-32601`.
+- Una herramienta desconocida, o de un grupo apagado, es `-32602` ("unknown tool"), igual que un prompt desconocido.
+- Un recurso que no existe es `-32002` en las revisiones viejas y `-32602` en `2026-07-28`, con `data: {uri}`.
+
+**Schemas.** `schema.go` deriva el JSON Schema de un tipo Go con `reflect`:
+- Un struct es `object`, con sus campos por el tag `json`. Un campo embebido aporta los suyos.
+- `required` son los campos sin `omitempty`.
+- Un puntero es `[T, "null"]`, un slice es `array` con `items`, un `map[string]T` es `object` con `additionalProperties: T`, y `any` es `{}`.
+- La descripción sale del tag `jsonschema`.
+- El de entrada agrega `additionalProperties: false`.
+- Se calculan una vez, al armar el servidor.
+
+**Validación de los argumentos.** Antes de decodificar, contra el struct de entrada:
+- falta uno de `required`;
+- sobra uno que el struct no tiene;
+- un valor no es del tipo del campo (`string`, `boolean`, string o `null` para un `*string`).
+
+Cada caso es un resultado con `isError`, un texto que nombra el argumento y `wt.error.v1` con código 2. Así es igual al de las combinaciones inválidas.
 
 ### D2. Paquetes: `internal/mcp` (protocolo) y `internal/cli/mcpcmd.go` (adaptador)
 
 ```
 internal/mcp/
-  server.go     // New(Backend, Options) *mcp.Server: registra según los grupos
+  server.go     // New(Backend, Options) *Server, Run(ctx, in, out): grupos, dispatch
+  jsonrpc.go    // framing por líneas, mensajes, concurrencia, cancelación, EOF
+  protocol.go   // revisiones, initialize, server/discover, _meta, anotaciones
+  schema.go     // JSON Schema desde tipos Go, validación de argumentos
   tools.go      // tipos de entrada, anotaciones, descripción de cada herramienta
   resources.go  // plantillas de URI, lista dinámica, lectura
   prompt.go     // handoff
@@ -82,13 +144,13 @@ Descartado: el servidor dentro de `internal/cli`. Mezcla el protocolo con cobra 
 
 ### D3. Un `app` por llamada
 
-El SDK puede atender llamadas en paralelo, y `app` tiene estado por corrida (`gitVersion`, `oldGit`, los flags globales). Cada llamada arma un `app` nuevo desde el `Env` del servidor, con `json = false` (para que los avisos salgan por stderr), `dryRun = false` y `dir = ""`. El directorio, ya resuelto con `-C` al arrancar, se pasa a cada operación. `Stdout` es un writer que devuelve error: si alguna operación escribiera a stdout fallaría en los tests, en vez de corromper el protocolo.
+El servidor atiende llamadas en paralelo (D1b), y `app` tiene estado por corrida (`gitVersion`, `oldGit`, los flags globales). Cada llamada arma un `app` nuevo desde el `Env` del servidor, con `json = false` (para que los avisos salgan por stderr), `dryRun = false` y `dir = ""`. El directorio, ya resuelto con `-C` al arrancar, se pasa a cada operación. `Stdout` es un writer que devuelve error: si alguna operación escribiera a stdout fallaría en los tests, en vez de corromper el protocolo.
 
 La configuración se lee una vez al arrancar, para fallar antes de servir y para leer `mcp.tools`. Cada operación la vuelve a leer, como hace hoy, porque el usuario puede editarla mientras el agente corre.
 
 ### D4. Documentos: el mismo valor que con `--json`
 
-- **Tipos de salida.** Cada herramienta declara su `Out` con el tipo Go del documento (`reposJSON`, `sessionJSON`, `markJSON`, `configListJSON`), así el SDK deriva el `outputSchema`.
+- **Tipos de salida.** El adaptador pasa, por herramienta, un valor del tipo Go del documento (`reposJSON`, `sessionJSON`, `markJSON`, `configListJSON`) en `Options.Documents`, y `schema.go` deriva de él el `outputSchema`.
 - **`list_sessions`** puede devolver dos formas, `listJSON` y `listAllJSON`. Se declara con `listAllJSON`, cuyos campos `repo`, `repo_path` y `unreadable` no son obligatorios en el schema. Sin `all_repos`, el valor es `listJSON`, que cumple ese schema.
 - **`resume_session`** devuelve `struct{ sessionJSON; Brief string; Resume resumeJSON }`, con `resumeJSON{Command string; Agent, AgentCommand *string}`. `Command` es `wt resume ` más `v.title` (`NAME` o `repo:NAME`), citado con `process.ArgvLine` si hace falta. `AgentCommand` es `resumePlanned.line`.
 - **El test de igualdad** corre cada herramienta y su comando con `--json` sobre el mismo repo y compara el JSON normalizado.
@@ -102,7 +164,7 @@ El adaptador convierte el error de una operación así:
 
 `internal/mcp` lo devuelve como `CallToolResult{IsError: true, StructuredContent: wt.error.v1, Content: [texto "wt: …\nhint: …"]}`.
 
-Los argumentos inválidos (falta uno obligatorio, sobra uno o tiene otro tipo) los rechaza el SDK al validar contra el schema, con `isError` y un texto que nombra el argumento. El schema de entrada pone `additionalProperties: false`.
+Los argumentos inválidos (falta uno obligatorio, sobra uno o tiene otro tipo) los rechaza la validación de D1b, con `isError`, código 2 y un texto que nombra el argumento. El schema de entrada pone `additionalProperties: false`.
 
 Las combinaciones inválidas que el schema no expresa (`repo` con `all_repos`, `text` con `clear`, una `section` desconocida) son `ToolError` con código 2.
 
@@ -135,11 +197,11 @@ Alternativa descartada: documentos nuevos por tabla, sin un comando que los prod
 
 ### D9. Recursos
 
-- **Plantillas.** Tres, con el SDK resolviendo `{repo}`, `{name}` y `{event}`.
+- **Plantillas.** Tres, en `resources/templates/list`. `ParseURI` resuelve `{repo}`, `{name}` y `{event}`, cada uno un segmento escapado como en una ruta.
 - **Resolución de `{repo}`.** Si es el nombre (`filepath.Base` del main) del repositorio de `dir`, el target es `{name}` resuelto en `dir`. Si no, es `{repo}:{name}`, que exige `repos_root`. Así un agente lee su propia sesión aunque el usuario no tenga raíces.
-- **Lista dinámica.** El SDK lista los recursos agregados con `AddResource`. Un middleware de recepción, sobre `resources/list`, recalcula antes de cada lista los del repositorio de `dir`: para cada worktree con id, `context.md`, `journal.md` y cada `<evento>.log` que existan. Agrega los que faltan y saca los que ya no están, con `RemoveResources`.
-- **Lectura.** `os.ReadFile`. Un archivo que no existe, o una sesión que no se resuelve, devuelve `mcp.ResourceNotFoundError(uri)`, que el SDK codifica según la revisión (`-32002` o `-32602`).
-- **Eventos válidos.** Los de fondo de `hook.Events` y `launch`. Otro `{event}` es "not found".
+- **Lista dinámica.** `resources/list` pide a `Backend.Resources` los del repositorio de `dir` en cada llamada: para cada worktree con id, `context.md`, `journal.md` y cada `<evento>.log` que existan.
+- **Lectura.** `os.ReadFile`. Un archivo que no existe, o una sesión que no se resuelve, es "not found" con el código de la revisión del pedido (D1b).
+- **Eventos válidos.** Los de fondo de `hook.Events` (`post-cd`, `post-remove`, `post-merge`, `post-commit`) y `launch`. Otro `{event}` es "not found". `post-create` no es de fondo y no deja log.
 
 ### D10. Prompt `handoff`
 
@@ -166,7 +228,7 @@ El nombre con punto la escribe como `[mcp] tools = [...]`, como `session.archive
 - **`wt mcp serve`.**
   - Rechaza argumentos, `--json` y `--dry-run` antes de leer nada.
   - Resuelve `-C` con `workdir()`, lee la configuración (con sus avisos a stderr) y arma el servidor con los grupos.
-  - Corre `server.Run` con el contexto del comando, hasta que stdin termine (EOF, `nil` → exit 0).
+  - Corre `mcp.Run(ctx, srv, stdin, stdout)` con el contexto del comando, hasta que stdin termine y se contesten los pedidos leídos (`nil` → exit 0).
   - Un error del transporte sale por stderr con exit 1.
 - **Señales.** `cmd/git-wt` no maneja señales hoy, y este change no lo cambia: un SIGINT termina el proceso como a cualquier comando. El cliente cierra stdin para pararlo.
 
@@ -181,20 +243,21 @@ El nombre con punto la escribe como `[mcp] tools = [...]`, como `session.archive
 - **Efecto, en el borde:**
   - las operaciones de `internal/cli`, que ya leen git y el registro;
   - `WriteContext` y `AppendNote`, que ya escriben bajo lock;
-  - el transporte stdio del SDK.
+  - la lectura de stdin y la escritura de stdout en `jsonrpc.go`. El dispatch y las anotaciones por revisión son funciones puras sobre un mensaje ya leído.
 
 ### Windows y macOS
 
 No hay diferencias de diseño:
 
-- stdio es igual en los tres OS, y el SDK usa `\n` como separador en todos.
+- stdio es igual en los tres OS, y el servidor usa `\n` como separador en todos. Al leer, un `\r` final de línea se descarta.
 - Las rutas en los documentos ya salen en forma nativa.
 - En Windows, `WriteContext` ya reintenta el reemplazo hasta 2 s si un lector tiene el archivo abierto.
 - Los tests de extremo a extremo (`cmd/git-wt`) arrancan el binario con `mcp.CommandTransport` y corren en los tres OS del CI de release.
 
 ## Risks / Trade-offs
 
-- **[El SDK cambia rápido: tres minors en seis meses]** → Versión fija en `go.mod`, y tests de extremo a extremo con un cliente de `2025-11-25` y otro de `2026-07-28` contra el binario. Subir de versión es un PR con esos tests en verde.
+- **[El protocolo cambia y hay que seguirlo a mano]** → El SDK de los tests, con versión fija en `go.mod`, es la referencia. Tests en proceso y de punta a punta con clientes de `2025-06-18`, `2025-11-25` y `2026-07-28`. Una revisión nueva del protocolo es un change, que sube el SDK de los tests y suma la revisión. Los clientes negocian hacia atrás, así que una revisión nueva no rompe a los que ya funcionan.
+- **[Un bug propio de protocolo que el SDK tolera y un cliente real no]** → Los tests miran también el JSON crudo de stdout (una línea por mensaje, `jsonrpc: "2.0"`, el `id` de cada respuesta). La prueba manual con los cinco agentes queda en el pase final.
 - **[Un agente inducido por el contenido de un repo escribe en la memoria de otra sesión]** → Las herramientas de `sessions` escriben solo memoria (diario, marcador, una sección del contexto), nunca archivos del worktree ni git. `mcp.tools = ["read"]` (o `WT_MCP_TOOLS=read` en el `mcp add` de un agente) las apaga. El marcador queda con `source = "mcp"`, así se ve quién lo puso.
 - **[Los documentos son grandes (`list_sessions` con `all_repos` y `full`)]** → Es lo que pide el agente. El texto duplica el JSON porque así lo pide la spec de MCP para clientes que no leen `structuredContent`. Si molesta, una versión futura puede devolver solo `structuredContent` a los clientes de `2026-07-28`.
 - **[`agent_command` puede contener el id de la conversación]** → Es el mismo dato que `agent_state.resume_ref` de `wt.session.v1`, que ya se expone.
