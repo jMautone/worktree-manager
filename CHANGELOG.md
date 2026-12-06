@@ -59,6 +59,25 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 - An `integrations` section in `wt doctor`: whether each agent in use has
   its integration installed and current, and whether the hooks can find
   `git-wt` in the `PATH`.
+- Loose ends of Claude Code sessions: when a session closes with something
+  left open, its worktree keeps a marker. ⏸️ means the last message promised
+  more ("queda pendiente…", "next step would be…", `TODO`), 💬 that it asked
+  a question, and ✂️ that the turn was cut. A cut turn is an API error,
+  marked at once through `StopFailure`, or a session closed in the middle of
+  a turn. The detection reads only the last 500 characters of the last
+  message, without code, with a fixed table of Spanish and English phrases;
+  nothing leaves the machine. The other agents are unchanged.
+- `wt agent install claude` adds the `StopFailure` hook. An integration
+  installed before shows as outdated in `wt doctor` until it is installed
+  again.
+- `[agent_state.loose_end]` in a session's record, with `kind` (`pending`,
+  `question`, `interrupted`), `text` and `time`. `wt.list.v1` and
+  `wt.session.v1` gain `agent_state.loose_end`, with no new version.
+- `wt list --full` and the brief show the phrase after the marker; the
+  template variable `{loose_end}` holds it in `wt statusline --format`, the
+  hooks, aliases, launchers and agents.
+- `wt mark` over a marker that an agent set, to replace or clear it, also
+  drops that agent's loose end.
 
 ## [1.0.0] — 2026-12-05
 

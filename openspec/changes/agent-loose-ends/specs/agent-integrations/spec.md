@@ -6,7 +6,7 @@ The loose end of a last message of `claude` SHALL be found as follows:
 1. The text between a line that starts with three backticks and the next line that starts with three backticks, or the end of the message, SHALL be left out with both lines, and so SHALL the text between two backticks on the same line, with the backticks.
 2. Of what is left, without the whitespace at its end, only the last 500 characters (Unicode code points) SHALL be read: the *tail*.
 3. A *sentence* of the tail is a run of its text that contains no line break and ends at a `.`, `!` or `?` followed by whitespace or by the end of the tail, or at the end of the tail; it SHALL be taken without the whitespace around it.
-4. When the tail, ignoring at its end whitespace and the characters `*`, `_`, `)`, `"`, `'`, `”` and `»`, ends with `?`, or when it contains a `¿` followed, later in the tail, by a `?`, the loose end SHALL be of kind `question`, and its text the last sentence of the tail that ends with `?`.
+4. When the tail, ignoring at its end whitespace and the characters `*`, `_`, `)`, `"`, `'`, `”` and `»`, ends with `?`, or when it contains a `¿` followed, later in the tail, by a `?`, the loose end SHALL be of kind `question`, and its text the last sentence of the tail that ends with `?`, ignoring those same characters at its end, or, when none does, the last sentence that contains a `?`.
 5. Otherwise, when a sentence of the tail contains one of the pending phrases below and none of the negations below, the loose end SHALL be of kind `pending`, and its text the last such sentence.
 6. Otherwise, there SHALL be no loose end.
 

@@ -47,7 +47,9 @@ A command is a template, like worktree_path, with {repo}, {repo_parent},
 {repo_path}, {name} (the worktree's NAME, as in "wt list"), {branch},
 {path}, {base} in the events of create, {target} in those of merge, and
 {context_file} (the path of the session's context.md, which may not exist
-yet) in every event but pre-create. Values are inserted as they are: write the quotes a path with spaces needs. {{ and }} write a literal
+yet) in every event but pre-create, and the worktree's state: {marker},
+{loose_end} (the phrase of what an agent's session left open, see "wt
+agent --help") and {var.<key>}. Values are inserted as they are: write the quotes a path with spaces needs. {{ and }} write a literal
 { and }, as in awk '{{print $1}}'.
 
 Every template takes the filters sanitize (a valid directory name),
@@ -148,7 +150,8 @@ the table [aliases] of the user file, with no environment variable:
 An alias is a command line, run like -x by sh -c on macOS and Linux and
 by cmd.exe on Windows, in the current directory, and wt exits with its
 exit code. It is a template with the variables of the hooks of every
-event ({repo}, {name}, {branch}, {path}, {marker}, {var.<key>}, ...) of
+event ({repo}, {name}, {branch}, {path}, {marker}, {loose_end},
+{var.<key>}, ...) of
 the worktree you are in, and {args}: the arguments after its name, each
 quoted as one argument. Without {args}, they are appended. A name is
 lowercase letters, digits and -; one that is a command of wt never runs.

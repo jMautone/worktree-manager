@@ -199,6 +199,23 @@ never touched. Codex runs new hooks only after you approve them with
 `/hooks`. `wt agent uninstall claude` removes wt's entries and leaves the
 rest of the file as it was.
 
+With Claude Code, closing a session leaves a mark when something stays
+open: ⏸️ when its last message promised more ("queda pendiente…", "next
+step would be…", a `TODO`), 💬 when it asked you something, and ✂️ when the
+turn was cut by an API error or by closing it halfway. `wt list --full` and
+the brief show the phrase, `{loose_end}` holds it for `wt statusline
+--format` and the hooks, and `--json` adds `agent_state.loose_end`
+(`pending`, `question`, `interrupted`). Only the end of the last message is
+read, code left out; nothing leaves your machine. The mark goes when the
+agent works again in that worktree, or with `wt mark`.
+
+```console
+$ wt list --full
+NAME   BRANCH  MARK                                          CHANGES  ...
+auth   auth    ⏸️ "Queda pendiente el test de expiración d…"  ~1
+notes  notes   💬 "¿Borro las notas viejas o las archivo?"
+```
+
 ### Open a session elsewhere
 
 `--in <launcher>` opens a session in another terminal, which prints the

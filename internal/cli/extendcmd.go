@@ -253,12 +253,7 @@ func (a *app) addState(ctx context.Context, dir string, w worktree.Worktree, val
 	if err != nil {
 		return err
 	}
-	if s.Marker != nil {
-		values["marker"] = s.Marker.Text
-	}
-	for k, v := range s.Vars {
-		values["var."+k] = v
-	}
+	addStateValues(values, s)
 	return nil
 }
 

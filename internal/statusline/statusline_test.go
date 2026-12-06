@@ -71,12 +71,12 @@ func TestFinish(t *testing.T) {
 func TestValues(t *testing.T) {
 	p := statusline.Parts{
 		Repo: "api", Name: "feat", Branch: "jm/feat", BranchColumn: "jm/feat", Head: "abc1234", Path: "/src/api.worktrees/feat",
-		Marker: "review", Vars: map[string]string{"ticket": "ABC-123"}, Changes: "?1", Base: "origin/main", BaseCounts: "=",
+		Marker: "💬", LooseEnd: "¿Sigo?", Vars: map[string]string{"ticket": "ABC-123"}, Changes: "?1", Base: "origin/main", BaseCounts: "=",
 		Upstream: "origin/feat", UpstreamCounts: "=", Age: "3h", State: "locked", Subject: "add login",
 	}
 	want := map[string]string{
 		"repo": "api", "name": "feat", "branch": "jm/feat", "head": "abc1234", "path": "/src/api.worktrees/feat",
-		"marker": "review", "var.ticket": "ABC-123", "changes": "?1", "base": "origin/main", "base_counts": "=",
+		"marker": "💬", "loose_end": "¿Sigo?", "var.ticket": "ABC-123", "changes": "?1", "base": "origin/main", "base_counts": "=",
 		"upstream": "origin/feat", "upstream_counts": "=", "age": "3h", "state": "locked", "subject": "add login",
 	}
 	if got := statusline.Values(p); !maps.Equal(got, want) {

@@ -48,6 +48,9 @@ type AgentState struct {
 	State     string // AgentWorking, AgentWaiting or ""
 	Time      time.Time
 	ResumeRef string
+	// LooseEnd is what the agent's session left open, nil for nothing (see
+	// Classify).
+	LooseEnd *LooseEnd
 }
 
 // The states of an agent's session.
@@ -68,6 +71,10 @@ func (s State) Clone() State {
 	}
 	if s.AgentState != nil {
 		a := *s.AgentState
+		if a.LooseEnd != nil {
+			l := *a.LooseEnd
+			a.LooseEnd = &l
+		}
 		c.AgentState = &a
 	}
 	return c
@@ -192,7 +199,40 @@ func decodeAgentState(v any) (*AgentState, error) {
 		}
 		a.Time = a.Time.UTC()
 	}
+	if v, ok := t["loose_end"]; ok {
+		l, err := decodeLooseEnd(v)
+		if err != nil {
+			return nil, err
+		}
+		a.LooseEnd = l
+	}
 	return a, nil
+}
+
+// decodeLooseEnd reads the table agent_state.loose_end.
+func decodeLooseEnd(v any) (*LooseEnd, error) {
+	t, ok := v.(map[string]any)
+	if !ok {
+		return nil, errors.New("agent_state.loose_end is not a table")
+	}
+	l := &LooseEnd{}
+	for _, f := range []struct {
+		key string
+		dst *string
+	}{{"kind", &l.Kind}, {"text", &l.Text}} {
+		if v, ok := t[f.key]; ok {
+			if *f.dst, ok = v.(string); !ok {
+				return nil, fmt.Errorf("agent_state.loose_end.%s is not a string", f.key)
+			}
+		}
+	}
+	if v, ok := t["time"]; ok {
+		if l.Time, ok = v.(time.Time); !ok {
+			return nil, errors.New("agent_state.loose_end.time is not an offset date-time")
+		}
+		l.Time = l.Time.UTC()
+	}
+	return l, nil
 }
 
 // Touch is s used at now: LastUsed is now, in UTC, truncated to the second.
@@ -290,6 +330,28 @@ func (r Record) With(s State) (Record, bool) {
 			delete(t, "time")
 		} else {
 			t["time"] = a.Time.UTC().Truncate(time.Second)
+		}
+		if a.LooseEnd == nil {
+			delete(t, "loose_end")
+		} else {
+			lt := map[string]any{}
+			if old, ok := t["loose_end"].(map[string]any); ok {
+				lt = maps.Clone(old)
+			}
+			l := a.LooseEnd
+			for _, f := range []struct{ key, v string }{{"kind", l.Kind}, {"text", l.Text}} {
+				if f.v == "" {
+					delete(lt, f.key)
+				} else {
+					lt[f.key] = f.v
+				}
+			}
+			if l.Time.IsZero() {
+				delete(lt, "time")
+			} else {
+				lt["time"] = l.Time.UTC().Truncate(time.Second)
+			}
+			t["loose_end"] = lt
 		}
 		raw["agent_state"] = t
 	}
