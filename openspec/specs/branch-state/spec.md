@@ -33,7 +33,7 @@ A record SHALL be a TOML document, encoded in UTF-8, with these keys:
 |---|---|---|
 | `schema` | string | `wt.session.v1` |
 | `marker.text` | string | the marker's text |
-| `marker.source` | string | who set the marker: `user` when `wt mark` set it |
+| `marker.source` | string | who set the marker: `user` when `wt mark` set it, `mcp` when the MCP server did |
 | `marker.time` | offset date-time | when the marker was set, in UTC |
 | `vars.<key>` | string | the value of the variable `<key>` |
 | `agent` | string | the name of the session's agent (see the `sessions` capability) |
@@ -47,7 +47,7 @@ A record SHALL be a TOML document, encoded in UTF-8, with these keys:
 | `agent_state.loose_end.text` | string | the phrase of the loose end |
 | `agent_state.loose_end.time` | offset date-time | when the loose end was found, in UTC |
 
-The table `marker` SHALL be present only when the worktree has a marker, the table `vars` only when it has at least one variable, the table `agent_state` only when an agent's hooks wrote it, the table `agent_state.loose_end` only when its session left a loose end, and `agent`, `created`, `last_used` and each key of `agent_state` only when they are set. `marker.source` SHALL be `user` when `wt mark` set the marker and the agent's name when an agent's hooks set it. When a command changes a record, every key and table of the record that this table does not name SHALL be kept with its value. When a change leaves the record without a marker and without variables, and the record has no other key than `schema`, the file SHALL be deleted, and its directory too when it is left empty; a record that keeps `agent`, `created`, `last_used` or `agent_state` is not empty.
+The table `marker` SHALL be present only when the worktree has a marker, the table `vars` only when it has at least one variable, the table `agent_state` only when an agent's hooks wrote it, the table `agent_state.loose_end` only when its session left a loose end, and `agent`, `created`, `last_used` and each key of `agent_state` only when they are set. `marker.source` SHALL be `user` when `wt mark` set the marker, `mcp` when the tool `set_session_status` of `wt mcp serve` set it (see the `mcp-server` capability), and the agent's name when an agent's hooks set it. When a command changes a record, every key and table of the record that this table does not name SHALL be kept with its value. When a change leaves the record without a marker and without variables, and the record has no other key than `schema`, the file SHALL be deleted, and its directory too when it is left empty; a record that keeps `agent`, `created`, `last_used` or `agent_state` is not empty.
 
 #### Scenario: Marker and a variable
 - **WHEN** the user runs `wt mark feat "🤖 refactor"` and then `wt var feat ticket=ABC-123`
@@ -83,6 +83,10 @@ The table `marker` SHALL be present only when the worktree has a marker, the tab
 #### Scenario: Loose end of an agent
 - **WHEN** the hooks of `claude` closed the session of `feat` after the last message `Queda pendiente el test de expiración del token.`
 - **THEN** the record of `feat` has `marker.text` `⏸️`, `agent_state.loose_end.kind` `pending`, `agent_state.loose_end.text` `Queda pendiente el test de expiración del token.` and `agent_state.loose_end.time` a date-time in UTC
+
+#### Scenario: Marker set by the MCP server
+- **WHEN** a client of `wt mcp serve` calls `set_session_status` with the target `feat` and the text `review`
+- **THEN** the record of `feat` has `marker.text` `review` and `marker.source` `mcp`
 
 ### Requirement: Reading a record
 A record SHALL be unreadable when it is not valid TOML, when its `schema` is missing or is not `wt.session.v1`, or when a key of the format table has a value of another type. A command that reads the state of one worktree to show it or change it (`wt mark`, `wt var`) SHALL fail on an unreadable record with exit code 1 and a message naming the record's path and the reason, and SHALL NOT change the file. A command that reads the state of many worktrees (`wt list`) or uses it in hook templates SHALL treat an unreadable record as no marker and no variables, and SHALL write a warning to stderr naming the worktree and the record's path, without changing the exit code.

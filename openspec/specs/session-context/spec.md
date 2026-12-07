@@ -6,7 +6,7 @@ Defines the working memory of a session: `context.md`, a Markdown file with fixe
 ## Requirements
 
 ### Requirement: Context file
-A session's context SHALL be the file `context.md` in the directory of its record, `<git-common-dir>/wt/sessions/<id>/context.md` (see the `branch-state` capability, "Worktree record"), encoded in UTF-8. A session without that file SHALL have no context; no command SHALL create it except `wt session edit`, and `wt create` SHALL NOT create it. The context template SHALL be exactly these lines, each followed by a line break:
+A session's context SHALL be the file `context.md` in the directory of its record, `<git-common-dir>/wt/sessions/<id>/context.md` (see the `branch-state` capability, "Worktree record"), encoded in UTF-8. A session without that file SHALL have no context; no command SHALL create it except `wt session edit` and the tool `update_session_context` of `wt mcp serve` (see the `mcp-server` capability, "Session memory tools"), and `wt create` SHALL NOT create it. The context template SHALL be exactly these lines, each followed by a line break:
 
 ```
 ## Goal
@@ -28,6 +28,10 @@ When a command writes `context.md`, it SHALL write the whole content to a new fi
 - **WHEN** the session `feat` has no context, `GIT_EDITOR` names a program that exits 0 without changing the file, and the user runs `wt session edit feat` in a terminal
 - **THEN** `<git-common-dir>/wt/sessions/feat/context.md` does not exist
 - **AND** the exit code is 0
+
+#### Scenario: Context written by an agent
+- **WHEN** the session `feat` has no context and a client of `wt mcp serve` calls `update_session_context` with the target `feat`, the section `goal` and the text `Fix it.`
+- **THEN** `<git-common-dir>/wt/sessions/feat/context.md` exists and holds `Fix it.` under `## Goal`
 
 ### Requirement: Next step of a context
 The next step of a session SHALL be the lines of its `context.md` after the first line that, ignoring letter case and trailing spaces, is `## Next step`, up to the next line that starts with `# ` or `## `, or to the end of the file, without leading and trailing blank lines. A session without context, or whose context has no such line or only blank lines in it, SHALL have no next step. The first line of the next step SHALL be its first line without leading spaces and without one leading list marker: `- `, `* `, `+ `, or digits followed by `. ` or `) `.

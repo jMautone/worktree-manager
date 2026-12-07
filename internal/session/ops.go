@@ -20,6 +20,9 @@ type MarkOp struct {
 	Read  bool   // print the marker
 	Clear bool   // remove it
 	Text  string // set it to Text, when neither Read nor Clear
+	// Source is the source of the marker it sets: SourceUser when "",
+	// as for wt mark; SourceMCP for the MCP server.
+	Source string
 }
 
 // ParseMark decides what "wt mark <target> [<text>] [--clear]" does.
@@ -61,7 +64,11 @@ func (op MarkOp) Apply(s State, now time.Time) State {
 	case op.Clear:
 		s.Marker = nil
 	default:
-		s.Marker = &Marker{Text: op.Text, Source: SourceUser, Time: now.UTC().Truncate(time.Second)}
+		source := op.Source
+		if source == "" {
+			source = SourceUser
+		}
+		s.Marker = &Marker{Text: op.Text, Source: source, Time: now.UTC().Truncate(time.Second)}
 	}
 	return s
 }

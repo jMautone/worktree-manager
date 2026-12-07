@@ -162,7 +162,14 @@ record ("wt mark", "wt var", its agent and times) moves to the repository's
 .git/wt/archive. To delete it instead, set in the user file:
 
   [session]
-  archive = false           # or WT_SESSION_ARCHIVE=false`,
+  archive = false           # or WT_SESSION_ARCHIVE=false
+
+"wt mcp serve" exposes the groups of tools in mcp.tools, both by default
+(see "wt mcp --help"). Only the user file sets it, or WT_MCP_TOOLS,
+separated by commas:
+
+  [mcp]
+  tools = ["read"]          # or WT_MCP_TOOLS=read: no tool that writes`,
 		Args: unknownSubcommand,
 		RunE: action(func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
@@ -180,6 +187,11 @@ func (a *app) repoRootForConfig(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return a.configRoot(ctx, dir)
+}
+
+// configRoot is repoRootForConfig for the directory dir.
+func (a *app) configRoot(ctx context.Context, dir string) (string, error) {
 	repo, err := a.optionalRepository(ctx, dir)
 	if err != nil {
 		return "", err
@@ -253,6 +265,58 @@ func existence(exists bool) string {
 }
 
 // configValueJSON is one key in wt.config.list.v1 and wt.config.get.v1.
+// configListJSON is the wt.config.list.v1 document.
+type configListJSON struct {
+	Schema string            `json:"schema"`
+	Keys   []configValueJSON `json:"keys"`
+}
+
+func configListDocument(values []config.Value) configListJSON {
+	keys := make([]configValueJSON, 0, len(values))
+	for _, v := range values {
+		keys = append(keys, configValueJSON{v.Key, v.Value, string(v.Source)})
+	}
+	return configListJSON{"wt.config.list.v1", keys}
+}
+
+// tableDefaults are the keys that name the entry of a named table used by
+// default, which configTableOp puts before the table's keys.
+var tableDefaults = map[string]string{"agents": "agent", "profiles": "default_profile"}
+
+// configTableValues are the values of the named table table, in their
+// order, after the key of its default entry, if it has one.
+func configTableValues(values []config.Value, table string) []config.Value {
+	var out []config.Value
+	if def, ok := tableDefaults[table]; ok {
+		for _, v := range values {
+			if v.Key == def {
+				out = append(out, v)
+			}
+		}
+	}
+	for _, v := range values {
+		if strings.HasPrefix(v.Key, table+".") {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// configTableOp is wt config list in dir with only the keys of the named
+// table table (agents, launchers or profiles), as list_agents,
+// list_launchers and list_profiles return it.
+func (a *app) configTableOp(ctx context.Context, dir, table string) (configListJSON, error) {
+	root, err := a.configRoot(ctx, dir)
+	if err != nil {
+		return configListJSON{}, err
+	}
+	cfg, err := a.loadConfig(root)
+	if err != nil {
+		return configListJSON{}, err
+	}
+	return configListDocument(configTableValues(cfg.Values, table)), nil
+}
+
 type configValueJSON struct {
 	Key    string `json:"key"`
 	Value  any    `json:"value"`
@@ -295,14 +359,7 @@ func (a *app) configListCommand() *cobra.Command {
 				return err
 			}
 			if a.json {
-				keys := make([]configValueJSON, 0, len(cfg.Values))
-				for _, v := range cfg.Values {
-					keys = append(keys, configValueJSON{v.Key, v.Value, string(v.Source)})
-				}
-				return a.writeJSON(struct {
-					Schema string            `json:"schema"`
-					Keys   []configValueJSON `json:"keys"`
-				}{"wt.config.list.v1", keys})
+				return a.writeJSON(configListDocument(cfg.Values))
 			}
 			rows := [][]cell{{
 				{text: "KEY", style: styleBold},
