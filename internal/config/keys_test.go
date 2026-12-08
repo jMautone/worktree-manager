@@ -50,10 +50,10 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 			t.Errorf("%s: its own default validates to %#v, %v", tc.name, v, err)
 		}
 	}
-	if len(reg) != 34 || len(reg.Names()) != 22 {
-		t.Errorf("registry has %d keys, %d of them not fields; want 34 and 22", len(reg), len(reg.Names()))
+	if len(reg) != 35 || len(reg.Names()) != 22 {
+		t.Errorf("registry has %d keys, %d of them not fields; want 35 and 22", len(reg), len(reg.Names()))
 	}
-	for _, f := range []string{"command", "resume", "env", "context", "detect"} {
+	for _, f := range []string{"command", "resume", "env", "context", "prompt", "detect"} {
 		if _, ok := reg.Field("agents", f); !ok {
 			t.Errorf("field agents.%s is not registered", f)
 		}
@@ -340,7 +340,7 @@ func TestGroupsValidation(t *testing.T) {
 	}{
 		{"both", []any{"read", "sessions"}, []string{"read", "sessions"}, ""},
 		{"none", []any{}, []string{}, ""},
-		{"unknown", []any{"read", "admin"}, nil, `"admin" is not a group of tools; the groups are read, sessions`},
+		{"unknown", []any{"read", "admin"}, nil, `"admin" is not a group of tools; the groups are read, sessions, orchestration`},
 		{"string", "read", nil, "got a string"},
 		{"number", []any{int64(1)}, nil, "element 1"},
 	} {

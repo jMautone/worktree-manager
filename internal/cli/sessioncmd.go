@@ -120,6 +120,7 @@ This is what a terminal that "wt create --in" or "wt resume --in" opens
 runs, as
 
   <path of git-wt> -C <worktree> session run @ --agent=<name> [--fresh]
+      [--prompt-file=<path>]
 
 and you can run it too. <target> is resolved as in "wt mark": @ is the
 current worktree.
@@ -130,6 +131,11 @@ session's agent; else none. It runs its resume command, or its command
 with --fresh or when it has no resume. Nothing is recorded, no hook runs
 and the shell integration is not needed.
 
+--prompt-file=<path> starts the agent with the task in that file, in a new
+conversation, as "wt create --prompt" does; wt reads the file and deletes
+it, so that the task runs once. It is how --prompt reaches the terminal of
+--in.
+
 When stdin and stdout are a terminal, once the agent exits, or right after
 the brief without an agent, wt session run opens your shell in the
 worktree, so that the window stays open: $SHELL -l on macOS and Linux
@@ -139,9 +145,12 @@ code. Without a terminal it opens no shell, and exits with the agent's
 exit code.`
 
 type sessionRunFlags struct {
-	agent   string // agentDefault for --agent without a name
-	fresh   bool
-	noAgent bool
+	agent      string // agentDefault for --agent without a name
+	fresh      bool
+	noAgent    bool
+	promptFile string
+
+	promptFileGiven bool // --prompt-file was given, whatever its value
 }
 
 // runShell runs the user's shell; tests replace it.
@@ -178,6 +187,7 @@ func (a *app) sessionRunCommand() *cobra.Command {
 	fs.Lookup("agent").NoOptDefVal = agentDefault
 	fs.BoolVar(&f.fresh, "fresh", false, "start the agent's command instead of its resume")
 	fs.BoolVar(&f.noAgent, "no-agent", false, "run no agent")
+	fs.StringVar(&f.promptFile, "prompt-file", "", "start the agent with the task in `path`, in a new conversation, and delete the file; write --prompt-file=<path>")
 	_ = cmd.RegisterFlagCompletionFunc("agent", a.completeAgents)
 	return cmd
 }
@@ -194,7 +204,12 @@ func (a *app) sessionRun(cmd *cobra.Command, f sessionRunFlags, args []string) (
 	if err := exactArgs("target")(cmd, args); err != nil {
 		return dir, err
 	}
+	f.promptFileGiven = cmd.Flags().Changed("prompt-file")
 	switch {
+	case f.noAgent && f.promptFileGiven:
+		return dir, usageError(cmd, "--no-agent cannot be used with --prompt-file: a task is for an agent")
+	case f.promptFileGiven && f.promptFile == "":
+		return dir, usageError(cmd, "--prompt-file needs the path of a file")
 	case f.noAgent && f.agent != "":
 		return dir, usageError(cmd, "--no-agent cannot be used with --agent")
 	case f.noAgent && f.fresh:
@@ -214,6 +229,13 @@ func (a *app) runSession(ctx context.Context, dir, target string, f sessionRunFl
 		return dir, err
 	}
 	dir = res.Worktree.Path
+	task := ""
+	if f.promptFileGiven {
+		// Read and deleted first: a task that fails runs never, not later.
+		if task, err = readTask(f.promptFile); err != nil {
+			return dir, err
+		}
+	}
 	v, err := a.readSession(ctx, cfg, res.Repo, res.GitDir, *res.Worktree, res.Other)
 	if err != nil {
 		return dir, err
@@ -232,11 +254,16 @@ func (a *app) runSession(ctx context.Context, dir, target string, f sessionRunFl
 		Name:    strings.TrimPrefix(f.agent, agentDefault),
 		Agent:   f.agent != "",
 		Bare:    f.agent == agentDefault,
-		Fresh:   f.fresh,
+		Fresh:   f.fresh || f.promptFileGiven,
 		NoAgent: f.noAgent,
 	}, v.record.Agent, profAgent, agent.FromConfig(cfg), configString(cfg, "agent"))
 	if err != nil {
 		return dir, resumeAgentError(err, v)
+	}
+	if f.promptFileGiven {
+		if err := checkTask(task, plan.Agent); err != nil {
+			return dir, err
+		}
 	}
 	if _, err := fmt.Fprint(a.env.Stdout, briefOf(v, a.now(), false).render()); err != nil {
 		return dir, err
@@ -244,7 +271,7 @@ func (a *app) runSession(ctx context.Context, dir, target string, f sessionRunFl
 	if plan.Agent == nil {
 		return dir, nil
 	}
-	argv, err := a.resumeArgv(plan, v)
+	argv, err := a.resumeArgv(plan, v, task)
 	if err != nil {
 		return dir, err
 	}

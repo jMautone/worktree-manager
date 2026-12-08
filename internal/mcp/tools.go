@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 )
 
 // Backend does what the tools, resources and prompt of the server do. A
@@ -20,6 +21,12 @@ type Backend interface {
 	AppendNote(ctx context.Context, args NoteArgs) (any, error)
 	SetStatus(ctx context.Context, args StatusArgs) (any, error)
 	UpdateContext(ctx context.Context, args ContextArgs) (any, error)
+	CreateWorktree(ctx context.Context, args CreateArgs) (any, error)
+	CreateSession(ctx context.Context, args SessionArgs) (any, error)
+	LaunchSession(ctx context.Context, args LaunchArgs) (any, error)
+	SyncWorktrees(ctx context.Context, args SyncArgs) (any, error)
+	// CloseSession removes when Remove is true, and otherwise plans only.
+	CloseSession(ctx context.Context, args CloseArgs, remove bool) (any, error)
 
 	// Resources are the files of the sessions of the repository of the
 	// server's directory that exist.
@@ -73,6 +80,55 @@ type ContextArgs struct {
 	Text    string `json:"text" jsonschema:"the new body of the section, in Markdown; empty to empty it"`
 }
 
+// CreateArgs are the arguments of create_worktree.
+type CreateArgs struct {
+	Name   string  `json:"name" jsonschema:"the worktree's name, or <repo>:<name> for one of another repository under repos_root, as wt create <name>"`
+	Branch *string `json:"branch,omitempty" jsonschema:"the branch to create, as given, instead of branch_prefix and the name, as wt create -b"`
+	Base   *string `json:"base,omitempty" jsonschema:"the revision the branch starts at, as wt create --base"`
+	DryRun *bool   `json:"dry_run,omitempty" jsonschema:"check everything and change nothing, as wt create --dry-run"`
+}
+
+// SessionArgs are the arguments of create_session.
+type SessionArgs struct {
+	Name     string  `json:"name" jsonschema:"the worktree's name, or <repo>:<name> for one of another repository under repos_root, as wt create <name>"`
+	Branch   *string `json:"branch,omitempty" jsonschema:"the branch to create, as given, instead of branch_prefix and the name, as wt create -b"`
+	Base     *string `json:"base,omitempty" jsonschema:"the revision the branch starts at, as wt create --base"`
+	DryRun   *bool   `json:"dry_run,omitempty" jsonschema:"check everything and change nothing, as wt create --dry-run"`
+	Agent    *string `json:"agent,omitempty" jsonschema:"the agent the new terminal runs, by name, as list_agents lists it; else the profile's, else none"`
+	Profile  *string `json:"profile,omitempty" jsonschema:"the profile of the session, by name, as list_profiles lists it"`
+	Launcher *string `json:"launcher,omitempty" jsonschema:"the terminal launcher, by name, as list_launchers lists it; else the profile's terminal"`
+	Prompt   *string `json:"prompt,omitempty" jsonschema:"the task the agent starts with, in a new conversation: up to 4000 bytes, not starting with -"`
+}
+
+// LaunchArgs are the arguments of launch_session.
+type LaunchArgs struct {
+	Target   string  `json:"target" jsonschema:"the session, as for get_session"`
+	Agent    *string `json:"agent,omitempty" jsonschema:"the agent the new terminal runs, by name, which the session records; else the session's, else its profile's"`
+	Fresh    *bool   `json:"fresh,omitempty" jsonschema:"start the agent's command instead of its resume, as wt resume --fresh"`
+	Prompt   *string `json:"prompt,omitempty" jsonschema:"the task the agent starts with, in a new conversation: up to 4000 bytes, not starting with -"`
+	Profile  *string `json:"profile,omitempty" jsonschema:"the profile of the session, by name, which the session records"`
+	Launcher *string `json:"launcher,omitempty" jsonschema:"the terminal launcher, by name; else the profile's terminal"`
+}
+
+// SyncArgs are the arguments of sync_worktrees.
+type SyncArgs struct {
+	Names  []string `json:"names,omitempty" jsonschema:"the worktrees to sync, as the names of wt sync; none for the worktree of the server's directory"`
+	All    *bool    `json:"all,omitempty" jsonschema:"sync every linked worktree of the repository, as wt sync --all"`
+	Base   *string  `json:"base,omitempty" jsonschema:"rebase onto this revision instead of each repository's base, as wt sync --base"`
+	DryRun *bool    `json:"dry_run,omitempty" jsonschema:"check everything and rebase nothing, as wt sync --dry-run"`
+}
+
+// CloseArgs are the arguments of close_session.
+type CloseArgs struct {
+	Target     string `json:"target" jsonschema:"the session, as for get_session; never the worktree of the server's directory"`
+	Confirm    *bool  `json:"confirm,omitempty" jsonschema:"true to remove the worktree; without it, close_session only tells what it would remove"`
+	DryRun     *bool  `json:"dry_run,omitempty" jsonschema:"true to only tell what it would remove, even with confirm"`
+	KeepBranch *bool  `json:"keep_branch,omitempty" jsonschema:"keep the branch even if it is merged, as wt remove --keep-branch"`
+}
+
+// Is is the value of an optional boolean argument: false when not given.
+func Is(b *bool) bool { return b != nil && *b }
+
 // tool is one tool of the server, with its group.
 type tool struct {
 	group       string
@@ -93,6 +149,12 @@ func reading[In any](name, desc string, f func(context.Context, In) (any, error)
 // writing is a tool of the group sessions.
 func writing[In any](name, desc string, idempotent bool, f func(context.Context, In) (any, error)) *tool {
 	return newTool(GroupSessions, name, desc, map[string]any{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": idempotent, "openWorldHint": false}, f)
+}
+
+// orchestrating is a tool of the group orchestration: it reaches outside
+// the server, opening terminals and running git and hooks.
+func orchestrating[In any](name, desc string, destructive bool, f func(context.Context, In) (any, error)) *tool {
+	return newTool(GroupOrchestration, name, desc, map[string]any{"readOnlyHint": false, "destructiveHint": destructive, "idempotentHint": false, "openWorldHint": true}, f)
 }
 
 func newTool[In any](group, name, desc string, ann map[string]any, f func(context.Context, In) (any, error)) *tool {
@@ -199,5 +261,29 @@ func tools(b Backend) []*tool {
 			}),
 		writing("update_session_context", "Replace one section of the context.md of a session (goal, decisions, next_step or links), keeping the others. Read the context resource first. Returns the session's wt.session.v1 document.", true,
 			func(ctx context.Context, a ContextArgs) (any, error) { return b.UpdateContext(ctx, a) }),
+		orchestrating("create_worktree", "Create a worktree on a new branch, as wt create <name> without moving, an agent or a launcher; hooks run, their output goes to the logs resource. Returns the wt.create.v1 document with dry_run.", false,
+			func(ctx context.Context, a CreateArgs) (any, error) { return b.CreateWorktree(ctx, a) }),
+		orchestrating("create_session", "Create a worktree and open its session in a new terminal, with an agent and a task (prompt), as wt create <name> --in=<launcher> --agent=<agent> --prompt=<task>. Launchers, agents and profiles are named as list_launchers, list_agents and list_profiles list them. Returns the wt.create.v1 document with launch and dry_run.", false,
+			func(ctx context.Context, a SessionArgs) (any, error) { return b.CreateSession(ctx, a) }),
+		orchestrating("launch_session", "Open an existing session in a new terminal, with its agent, as wt resume <target> --in=<launcher>; a prompt starts the agent with that task in a new conversation. Returns the session's wt.session.v1 document with launch.", false,
+			func(ctx context.Context, a LaunchArgs) (any, error) { return b.LaunchSession(ctx, a) }),
+		orchestrating("sync_worktrees", "Rebase worktrees onto their base, as wt sync: names, or all, or the worktree of the server's directory. Never stashes or pushes. Returns the wt.sync.v1 document with dry_run.", true,
+			func(ctx context.Context, a SyncArgs) (any, error) {
+				if Is(a.All) && len(a.Names) > 0 {
+					return nil, usage("all cannot be used with names")
+				}
+				if a.Base != nil && strings.TrimSpace(*a.Base) == "" {
+					return nil, usage("base cannot be empty")
+				}
+				return b.SyncWorktrees(ctx, a)
+			}),
+		orchestrating("close_session", "Remove a worktree, and its branch when it is merged, as wt remove <target>, never forcing. Without confirm: true it only tells what it would remove (dry_run true). Returns the wt.remove.v1 document with dry_run.", true,
+			func(ctx context.Context, a CloseArgs) (any, error) {
+				if a.DryRun != nil && !*a.DryRun && !Is(a.Confirm) {
+					return nil, &ToolError{Code: 2, Message: "close_session removes a worktree only with confirm: true",
+						Hints: []string{"to see what it would remove, leave out dry_run", "to remove it, add confirm: true"}}
+				}
+				return b.CloseSession(ctx, a, Is(a.Confirm) && !Is(a.DryRun))
+			}),
 	}
 }

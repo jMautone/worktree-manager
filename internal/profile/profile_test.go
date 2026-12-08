@@ -61,6 +61,7 @@ func TestLaunches(t *testing.T) {
 		{"flags replace", p, LaunchFlags{In: "rec", Editor: "ed"}, Choice{Name: "ed"}, Choice{Name: "rec"}},
 		{"no launch", p, LaunchFlags{NoLaunch: true}, Choice{}, Choice{}},
 		{"stay keeps the editor", p, LaunchFlags{Stay: true}, fromP("editor", "code"), Choice{}},
+		{"no editor keeps the terminal", p, LaunchFlags{NoEditor: true}, Choice{}, fromP("terminal", "warp")},
 		{"only a terminal", &Profile{Name: "p", Terminal: "warp"}, LaunchFlags{}, Choice{}, fromP("terminal", "warp")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

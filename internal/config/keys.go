@@ -352,6 +352,16 @@ func Keys(goos string) Registry {
 			Validate: validateArgv(true),
 			NoEnv:    true,
 		},
+		// prompt is added after command and context when the agent starts
+		// with a task; {prompt} is the task, and is valid only here.
+		Key{
+			Table:    "agents",
+			Name:     "prompt",
+			Type:     "argument list",
+			Default:  []string{},
+			Validate: validateArgv(true, session.PromptVar),
+			NoEnv:    true,
+		},
 		// detect is what wt doctor runs to tell whether the agent works on
 		// this machine. It runs outside any worktree, so it is not a
 		// template: its elements are used as written.
@@ -886,7 +896,7 @@ func validateCommands(e hook.Event) func(any) (any, error) {
 
 // MCPGroups are the groups of tools of the MCP server, the values of
 // mcp.tools. internal/mcp keeps the same list; a test compares them.
-var MCPGroups = []string{"read", "sessions"}
+var MCPGroups = []string{"read", "sessions", "orchestration"}
 
 // validateGroups accepts an array of names of groups of tools of the MCP
 // server. The value is a []string, never nil, so an empty list is [] in

@@ -20,7 +20,7 @@ type Resource struct {
 	Repo  string // the repository's name, as the repo of wt.session.v1
 	Name  string // the worktree's NAME
 	Kind  string // KindContext, KindJournal or KindLogs
-	Event string // for KindLogs: a background hook event, or launch
+	Event string // for KindLogs: a hook event, or launch
 }
 
 const scheme = "wt://session/"
@@ -130,7 +130,7 @@ func (s *Server) readResource(ctx context.Context, params json.RawMessage, moder
 var templateDescription = map[string]string{
 	KindContext: "The context.md of a session: its goal, decisions, next step and links. {repo} is the repository's name, as the repo of get_session.",
 	KindJournal: "The journal.md of a session: its dated notes, oldest first.",
-	KindLogs:    "The log of the last run of a background hook ({event}: post-cd, post-remove, post-merge, post-commit) or of the last launch ({event}: launch) of a session.",
+	KindLogs:    "The log of the last run of a hook ({event}: a hook event, as post-create or post-cd; a blocking one has a log only when it ran with --json or from a tool) or of the last launch ({event}: launch) of a session.",
 }
 
 // listed are the resources of resources/list for the files rs.

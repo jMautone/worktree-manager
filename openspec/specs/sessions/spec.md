@@ -45,7 +45,7 @@ Every worktree, the main one included, SHALL be a session, named and resolved as
 - **THEN** the worktree `feat` still has no record
 
 ### Requirement: Resume command line
-`wt resume` SHALL take at most one argument, `<target>`, and these flags: `--agent` (short form `-a`), which takes an optional value written `--agent=<name>` or `-a<name>`; `--fresh`; `--no-agent`; `--no-hooks`; `--all-repos`; `--in <launcher>`; `--editor`, which takes a value written `--editor=<launcher>` (see the `launchers` capability); `--profile <profile>` (see the `profiles` capability, "Selecting a profile"); and `--no-launch` (see the `profiles` capability, "Opening nothing"). These SHALL be usage errors (exit 2), detected before anything is read or changed: `--no-agent` with `--agent` or with `--fresh`; `--json` without `--no-agent`, with a hint naming `--no-agent` and `wt session show`; `--all-repos` with a `<target>`; `--no-launch` with `--in` or with `--editor`; an unknown `--profile`; a second argument; when `--agent` is given without a value and the second argument follows the rule of agent names (see the `agents` capability), that second argument, with a hint naming `--agent=<that argument>`; and the launcher errors of the `launchers` capability, "Terminals and editors".
+`wt resume` SHALL take at most one argument, `<target>`, and these flags: `--agent` (short form `-a`), which takes an optional value written `--agent=<name>` or `-a<name>`; `--fresh`; `--prompt`, which takes a value written `--prompt=<task>` (see the `agents` capability, "Task of an agent"); `--no-agent`; `--no-hooks`; `--all-repos`; `--in <launcher>`; `--editor`, which takes a value written `--editor=<launcher>` (see the `launchers` capability); `--profile <profile>` (see the `profiles` capability, "Selecting a profile"); and `--no-launch` (see the `profiles` capability, "Opening nothing"). These SHALL be usage errors (exit 2), detected before anything is read or changed: `--no-agent` with `--agent`, with `--fresh` or with `--prompt`; the task errors of the `agents` capability, "Task of an agent"; `--json` without `--no-agent`, with a hint naming `--no-agent` and `wt session show`; `--all-repos` with a `<target>`; `--no-launch` with `--in` or with `--editor`; an unknown `--profile`; a second argument; when `--agent` is given without a value and the second argument follows the rule of agent names (see the `agents` capability), that second argument, with a hint naming `--agent=<that argument>`; and the launcher errors of the `launchers` capability, "Terminals and editors".
 
 #### Scenario: Agent and no agent
 - **WHEN** the user runs `wt resume feat --agent --no-agent`
@@ -68,6 +68,11 @@ Every worktree, the main one included, SHALL be a session, named and resolved as
 - **THEN** stderr names `nope` as an unknown launcher
 - **AND** no hook runs
 - **AND** the exit code is 2
+
+#### Scenario: Task without an agent
+- **WHEN** the user runs `wt resume feat --no-agent --prompt=go`
+- **THEN** the exit code is 2
+- **AND** the shell's working directory does not change
 
 ### Requirement: Resume target
 `wt resume <target>` SHALL resolve `<target>` as `wt cd` does (see the `navigate` capability, "Targets" and "Resolving a name"), with the same errors and exit codes, ambiguity (exit 4) included, except that `-` SHALL be a usage error (exit 2). A target that resolves to a repository SHALL designate its main worktree. A target that designates no worktree, such as a bare repository, SHALL fail with exit code 3. A worktree whose directory no longer exists SHALL fail as `wt cd` does for a missing destination. `wt resume` SHALL require the shell integration, and fail without it, as the `navigate` capability specifies for `wt cd` ("Shell integration required"), except when the session opens in another terminal: with `--in`, or with the `terminal` of the session's profile and without `--no-launch` (see the `profiles` capability, "Opening a session from a profile"). When only the profile tells, the check SHALL happen once the session's record is read, and before any hook runs.
@@ -161,7 +166,7 @@ Every worktree, the main one included, SHALL be a session, named and resolved as
 - **AND** the exit code is 1
 
 ### Requirement: Agent of a resume
-The agent that `wt resume` runs SHALL be, in this order of precedence: none with `--no-agent`; the agent `--agent` selects, chosen as the `agents` capability specifies ("Selecting an agent"), with its usage errors (exit 2); the agent named by the record's `agent`; the agent of the session's profile, when the record names no agent and the profile declares `agent` (see the `profiles` capability, "Agent of a profile"), with the error that capability specifies when it is not defined; and none otherwise. An agent named by the record that is not a defined agent SHALL fail with exit code 1, before any hook runs, with a message naming the agent and the worktree, and hints naming `--agent=<name>` and `--no-agent` and listing the defined agents in alphabetical order. The command line SHALL be the agent's `resume`; its `command` when `--fresh` is given or its `resume` is empty. `--fresh` without an agent to run SHALL do nothing more. The agent SHALL run as the `agents` capability specifies ("Running an agent"), in the worktree's root, with the variables of the hooks of `cd` and the values of that worktree, and `wt resume` SHALL exit with the agent's exit code.
+The agent that `wt resume` runs SHALL be, in this order of precedence: none with `--no-agent`; the agent `--agent` selects, chosen as the `agents` capability specifies ("Selecting an agent"), with its usage errors (exit 2); the agent named by the record's `agent`; the agent of the session's profile, when the record names no agent and the profile declares `agent` (see the `profiles` capability, "Agent of a profile"), with the error that capability specifies when it is not defined; and none otherwise. An agent named by the record that is not a defined agent SHALL fail with exit code 1, before any hook runs, with a message naming the agent and the worktree, and hints naming `--agent=<name>` and `--no-agent` and listing the defined agents in alphabetical order. The command line SHALL be the agent's `resume`; its `command` when `--fresh` or `--prompt` is given or its `resume` is empty; and, with `--prompt`, its `command` with the task (see the `agents` capability, "Task of an agent"). With `--in`, the task SHALL reach the new terminal in a file, as the `create-worktree` capability specifies for `wt create --in` ("Launching the worktree"). `--fresh` without an agent to run SHALL do nothing more. The agent SHALL run as the `agents` capability specifies ("Running an agent"), in the worktree's root, with the variables of the hooks of `cd` and the values of that worktree, and `wt resume` SHALL exit with the agent's exit code.
 
 #### Scenario: Resume the session's agent
 - **WHEN** the user file contains `[agents.echo]` with `command = ["echo", "new"]` and `resume = ["echo", "again", "{name}"]`, the user ran `wt create feat --agent=echo`, and the user runs `wt resume feat` through the function
@@ -196,6 +201,11 @@ The agent that `wt resume` runs SHALL be, in this order of precedence: none with
 #### Scenario: Agent of the session's profile
 - **WHEN** the user file contains `[agents.echo]` with `command = ["echo", "new"]` and `resume = ["echo", "again"]` and `[profiles.p]` with `agent = "echo"`, the user ran `wt create feat --profile p --no-agent`, and runs `wt resume feat` through the function
 - **THEN** stdout ends with `again`
+
+#### Scenario: Resume in another terminal with a task
+- **WHEN** the session `feat` has the agent `claude`, the user file defines a terminal launcher `rec` that records its arguments, and the user runs `wt resume feat --in rec --prompt="add the test"` through the function
+- **THEN** `rec` recorded arguments that end with `--agent=claude`, `--fresh` and `--prompt-file=<path>`
+- **AND** the file at `<path>` contains `add the test`
 
 ### Requirement: Brief
 The brief of a session SHALL be one line naming the session, `<NAME>` or, for a worktree of another repository than the current one, `<repo>:<NAME>`, followed by one line per field, in this order, each with its label left-aligned in a column of 10 characters and then its value: `path`, the worktree's absolute path in the operating system's native form; `branch`, the branch, or `(detached)`; `changes`, `base`, `upstream`, `commit` and `state`, with the values of the `CHANGES`, `BASE`, `UPSTREAM`, `AGE` and `STATE` columns of `wt list` (see the `list-worktrees` capability), where `base` and `upstream` are preceded by the reference's name and `commit` is followed by the commit's subject; `marker`, the marker's text, followed, when the session's loose end is shown and has a text (see the `agent-integrations` capability, "Loose ends"), by a space and that text between double quotes; `next`, the first line of the session's next step (see the `session-context` capability, "Next step of a context"); `profile`, the session's profile (see the `profiles` capability, "Profile of a session"); and `agent`, the session's agent, the recorded one or its profile's (see "Agent of a resume"), or `none`. A line whose value is blank SHALL be left out, except `agent`; `changes` SHALL read `clean` for a worktree without changes. The brief SHALL be computed as `wt list` computes its state, without contacting any remote, and a part that cannot be read SHALL be left out with the warning that `wt list` writes. A `context.md` that cannot be read SHALL leave out `next` with a warning naming the file. It SHALL contain no color or terminal control sequence.
@@ -306,7 +316,7 @@ Completions SHALL offer, for the `<target>` of `wt resume`, what they offer for 
 - **THEN** `edit`, `note`, `run` and `show` are offered
 
 ### Requirement: Session run command line
-`wt session run <target>` SHALL take exactly one `<target>` and these flags: `--agent` (short form `-a`), which takes an optional value written `--agent=<name>` or `-a<name>`; `--fresh`; and `--no-agent`. These SHALL be usage errors (exit 2): a missing `<target>` or an extra argument; `--no-agent` with `--agent` or with `--fresh`; `--json`; and the agent errors of the `agents` capability, "Selecting an agent". `wt session run` is the command a launcher runs in a new terminal (see the `launchers` capability, "Session argv"), and the user can run it too.
+`wt session run <target>` SHALL take exactly one `<target>` and these flags: `--agent` (short form `-a`), which takes an optional value written `--agent=<name>` or `-a<name>`; `--fresh`; `--prompt-file`, which takes a value written `--prompt-file=<path>`; and `--no-agent`. These SHALL be usage errors (exit 2): a missing `<target>` or an extra argument; `--no-agent` with `--agent`, with `--fresh` or with `--prompt-file`; an empty `--prompt-file`; `--json`; and the agent errors of the `agents` capability, "Selecting an agent". `wt session run` is the command a launcher runs in a new terminal (see the `launchers` capability, "Session argv"), and the user can run it too.
 
 #### Scenario: Run without a target
 - **WHEN** the user runs `wt session run < /dev/null`
@@ -317,8 +327,13 @@ Completions SHALL offer, for the `<target>` of `wt resume`, what they offer for 
 - **WHEN** the user runs `wt session run feat --json < /dev/null`
 - **THEN** the exit code is 2
 
+#### Scenario: Run a task without an agent
+- **WHEN** the user runs `wt session run feat --no-agent --prompt-file=task.txt < /dev/null`
+- **THEN** the exit code is 2
+- **AND** `task.txt` still exists
+
 ### Requirement: Running a session
-`wt session run <target>` SHALL resolve `<target>` as for `wt mark` (see the `branch-state` capability, "Target of mark and var"), with the same errors and exit codes; a worktree whose directory no longer exists SHALL fail with exit code 3. It SHALL print the session's brief (see "Brief") to stdout, and SHALL then run the agent that "Agent of a resume" chooses, with the same precedence, errors and command line, in the worktree's root, in the foreground, as the `agents` capability specifies ("Running an agent"). It SHALL NOT run a hook, write the directive, change the record or need the shell integration. When it starts no shell (see "Shell after a session"), it SHALL exit with the agent's exit code, with 0 when there is no agent to run, and with the exit code of the failure otherwise.
+`wt session run <target>` SHALL resolve `<target>` as for `wt mark` (see the `branch-state` capability, "Target of mark and var"), with the same errors and exit codes; a worktree whose directory no longer exists SHALL fail with exit code 3. It SHALL print the session's brief (see "Brief") to stdout, and SHALL then run the agent that "Agent of a resume" chooses, with the same precedence, errors and command line, in the worktree's root, in the foreground, as the `agents` capability specifies ("Running an agent"). With `--prompt-file`, before it prints the brief, it SHALL read the file as the agent's task, as UTF-8 text without its trailing line breaks, and SHALL delete it, so that the task runs once; the agent SHALL then start with that task (see the `agents` capability, "Task of an agent"), as with `--fresh`. A file that cannot be read SHALL fail with exit code 1 and a message naming it; a task the `agents` capability does not accept SHALL fail as a usage error (exit 2), with the file deleted. It SHALL NOT run a hook, write the directive, change the record or need the shell integration. When it starts no shell (see "Shell after a session"), it SHALL exit with the agent's exit code, with 0 when there is no agent to run, and with the exit code of the failure otherwise.
 
 #### Scenario: Run the session's agent
 - **WHEN** the user file contains `[agents.echo]` with `command = ["echo", "new"]` and `resume = ["echo", "again", "{name}"]`, the session `feat` has the agent `echo`, and the user runs `git-wt -C <path of feat> session run @ < /dev/null`
@@ -339,6 +354,17 @@ Completions SHALL offer, for the `<target>` of `wt resume`, what they offer for 
 #### Scenario: Run in a missing worktree
 - **WHEN** the directory of the worktree `feat` was deleted and the user runs `wt session run feat < /dev/null`
 - **THEN** the exit code is 3
+
+#### Scenario: Run with a task
+- **WHEN** the user file contains `[agents.echo]` with `command = ["echo", "new"]`, `resume = ["echo", "again"]` and `prompt = ["{prompt}"]`, the file `task.txt` contains `fix it` and a line break, and the user runs `wt session run feat --agent=echo --prompt-file=task.txt < /dev/null`
+- **THEN** stdout ends with `new fix it`
+- **AND** `task.txt` no longer exists
+
+#### Scenario: Missing task file
+- **WHEN** the user runs `wt session run feat --agent=claude --prompt-file=nope.txt < /dev/null`
+- **THEN** stderr names `nope.txt`
+- **AND** no agent runs
+- **AND** the exit code is 1
 
 ### Requirement: Shell after a session
 When the standard input and the standard output of `wt session run` are both terminals, once the agent exits, or once the brief is printed when there is no agent to run, or once a failure after the flags were parsed is written to stderr, `wt session run` SHALL start the user's shell in the foreground, with the worktree's root as its working directory, or with its own working directory when the session could not be resolved: on macOS and Linux, the program named by `SHELL`, with the single argument `-l`, or `/bin/sh` when `SHELL` is unset or empty; on Windows, `pwsh` with the single argument `-NoLogo`. The shell SHALL receive `wt`'s environment without `WT_DIRECTIVE_CD_FILE` and `WT_PREVIOUS_DIR`, and `wt` SHALL exit with the shell's exit code. When the shell cannot be started, `wt` SHALL write a message naming it and exit 1. When the standard input or the standard output is not a terminal, no shell SHALL start.

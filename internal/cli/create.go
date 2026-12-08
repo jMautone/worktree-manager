@@ -111,7 +111,15 @@ type createFlags struct {
 	noCD    bool
 	noHooks bool
 	noAgent bool
+	prompt  string // the task of --prompt
 	launchFlags
+
+	// What cobra knows and an operation is told: whether -x, -b and
+	// --prompt were given, whatever their value.
+	execGiven, branchGiven, promptGiven bool
+	// agentsJSON is what the profile's agent is decided with: --json of
+	// the command, under which no agent runs in this terminal.
+	agentsJSON bool
 }
 
 // agentDefault is the value of --agent given without a name: it cannot be
@@ -167,9 +175,11 @@ func (a *app) createCommand() *cobra.Command {
 	fs.BoolVar(&f.noCD, "no-cd", false, "do not move the shell")
 	fs.BoolVar(&f.noHooks, "no-hooks", false, "run no hook")
 	fs.BoolVar(&f.noAgent, "no-agent", false, "run no agent, not even the profile's")
+	fs.StringVar(&f.prompt, "prompt", "", "start the agent with `task`, in a new conversation; write --prompt=<task>")
 	_ = cmd.RegisterFlagCompletionFunc("base", a.completeBases)
 	_ = cmd.RegisterFlagCompletionFunc("branch", cobra.NoFileCompletions)
 	_ = cmd.RegisterFlagCompletionFunc("-x", cobra.NoFileCompletions)
+	_ = cmd.RegisterFlagCompletionFunc("prompt", cobra.NoFileCompletions)
 	f.launchFlags.register(cmd, a)
 	_ = cmd.RegisterFlagCompletionFunc("agent", a.completeAgents)
 	return cmd
@@ -215,14 +225,8 @@ func (a *app) completeAgents(cmd *cobra.Command, args []string, toComplete strin
 // validate rejects the usage errors that need neither the repository nor
 // the configuration.
 func (f createFlags) validate(cmd *cobra.Command, name string, asJSON bool) error {
-	if repo, rest, qualified := workspace.SplitQualified(name); qualified {
-		if repo == "" {
-			return qualifiedUsage(name, repo, rest)
-		}
-		name = rest
-	}
-	if err := worktree.ValidateName(name); err != nil {
-		return &Error{Code: ExitUsage, Msg: err.Error()}
+	if err := validCreateName(name); err != nil {
+		return err
 	}
 	switch {
 	case f.cd && f.noCD:
@@ -245,8 +249,27 @@ func (f createFlags) validate(cmd *cobra.Command, name string, asJSON bool) erro
 		return usageError(cmd, "--in cannot be used with --cd: the shell stays where it is, and the new terminal opens in the worktree")
 	case f.in != "" && cmd.Flags().Changed("-x"):
 		return usageError(cmd, "--in cannot be used with -x: another terminal runs an agent, never a command")
+	case cmd.Flags().Changed("prompt") && cmd.Flags().Changed("-x"):
+		return usageError(cmd, "--prompt cannot be used with -x: a task is for an agent")
+	case cmd.Flags().Changed("prompt") && f.noAgent:
+		return usageError(cmd, "--prompt cannot be used with --no-agent: a task is for an agent")
 	}
 	return f.launchFlags.validate(cmd)
+}
+
+// validCreateName rejects a <name> of wt create that is not a name, or
+// <repo>:<name> with no <repo>.
+func validCreateName(name string) error {
+	if repo, rest, qualified := workspace.SplitQualified(name); qualified {
+		if repo == "" {
+			return qualifiedUsage(name, repo, rest)
+		}
+		name = rest
+	}
+	if err := worktree.ValidateName(name); err != nil {
+		return &Error{Code: ExitUsage, Msg: err.Error()}
+	}
+	return nil
 }
 
 // planCreate reads everything wt create needs and decides what it would
@@ -277,15 +300,26 @@ type createPlan struct {
 	elsewhere bool
 	plannedID string
 	repoName  string
+	// The task of --prompt, "" for none, and the file that carries it to
+	// the terminal of --in.
+	task, taskFile string
 }
 
 func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (createPlan, string, error) {
-	ctx := cmd.Context()
-	goos := a.env.GOOS
 	dir, err := a.workdir()
 	if err != nil {
 		return createPlan{}, "", err
 	}
+	fs := cmd.Flags()
+	f.execGiven, f.branchGiven, f.promptGiven = fs.Changed("-x"), fs.Changed("branch"), fs.Changed("prompt")
+	f.agentsJSON = a.json
+	return a.planCreateOf(cmd.Context(), dir, name, f)
+}
+
+// planCreateOf is planCreate from dir, with f as an operation receives it:
+// what cobra knows is in its fields.
+func (a *app) planCreateOf(ctx context.Context, dir, name string, f createFlags) (createPlan, string, error) {
+	goos := a.env.GOOS
 	repoSide, nameSide, qualified := workspace.SplitQualified(name)
 	repo, err := a.loadRepository(ctx, dir)
 	var notRepo *git.NotRepoError
@@ -338,7 +372,7 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (create
 	}
 	// The agent, before anything is fetched: --agent's, or the profile's.
 	var ag *agent.Agent
-	exec := cmd.Flags().Changed("-x")
+	exec := f.execGiven
 	if f.agentGiven() {
 		sel, err := agent.Select(agent.FromConfig(cfg), f.agent, f.agent == agentDefault, configString(cfg, "agent"))
 		var uerr *agent.UsageError
@@ -346,7 +380,7 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (create
 			return createPlan{}, "", &Error{Code: ExitUsage, Msg: uerr.Msg, Hints: []string{uerr.Hint}}
 		}
 		ag = &sel
-	} else if profile.StartsAgent(prof, profile.AgentFlags{Exec: exec, NoAgent: f.noAgent, JSON: a.json}) {
+	} else if profile.StartsAgent(prof, profile.AgentFlags{Exec: exec, NoAgent: f.noAgent, JSON: f.agentsJSON}) {
 		name, err := a.profileAgent(cfg, prof)
 		if err != nil {
 			return createPlan{}, "", err
@@ -355,6 +389,14 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (create
 			sel := agent.FromConfig(cfg)[name]
 			ag = &sel
 		}
+	}
+	// The task, before anything is fetched too.
+	task := ""
+	if f.promptGiven {
+		if err := checkTask(f.prompt, ag); err != nil {
+			return createPlan{}, "", err
+		}
+		task = f.prompt
 	}
 	// The launchers, before anything is fetched too.
 	launches, err := selectLaunches(cfg, prof, f.launchFlags, f.cd || exec)
@@ -378,7 +420,7 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (create
 	// The branch.
 	prefix := configString(cfg, "branch_prefix")
 	branch := worktree.BranchFor(name, f.branch, prefix)
-	explicit := cmd.Flags().Changed("branch")
+	explicit := f.branchGiven
 	if explicit {
 		branch = f.branch
 	}
@@ -416,8 +458,15 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (create
 	}
 	// What --editor and --in launch, checked before anything is fetched.
 	ag2 := launch.Agent{}
+	taskFile := ""
 	if ag != nil {
 		ag2 = launch.Agent{Name: ag.Name, Fresh: true}
+		if task != "" && elsewhere {
+			if taskFile, err = a.taskFile(ctx, dir); err != nil {
+				return createPlan{}, "", err
+			}
+			ag2.PromptFile = taskFile
+		}
 	}
 	launchValues := worktree.HookVars(main, worktree.Worktree{Path: path, Branch: branch}, "", goos)
 	if err := a.planLaunches(ctx, launches, launchValues, path, dir, ag2); err != nil {
@@ -512,6 +561,7 @@ func (a *app) planCreate(cmd *cobra.Command, name string, f createFlags) (create
 		CreatePlan: plan, launches: launches, cfg: cfg, recordProfile: f.profile,
 		hooks: hooks, values: values, agent: ag, elsewhere: elsewhere,
 		plannedID: filepath.Base(path), repoName: filepath.Base(main.Path),
+		task: task, taskFile: taskFile,
 	}
 	if err := cp.render(st, cp.plannedID, goos); err != nil {
 		return createPlan{}, "", err
@@ -532,9 +582,9 @@ func (cp *createPlan) render(st session.Store, id, goos string) error {
 		return err
 	}
 	if cp.agent != nil {
-		argv, err := agent.Argv(cp.agent.Command, cp.values)
+		argv, err := taskArgv(cp.agent.Command, *cp.agent, false, cp.task, cp.values, goos)
 		if err != nil {
-			return fmt.Errorf("agents.%s.command: %w", cp.agent.Name, err)
+			return fmt.Errorf("agents.%s: %w", cp.agent.Name, err)
 		}
 		cp.Exec = process.ArgvLine(goos, argv)
 		cp.Agent, cp.AgentEnv = cp.agent.Name, cp.agent.Env
@@ -630,12 +680,39 @@ func (a *app) previewCreate(plan createPlan) error {
 	return err
 }
 
-// create carries out the plan, with git running in dir: pre-create, the
-// branch, the worktree, post-create, the shell, and then the output, so
-// that stdout stays empty when a hook fails; -x last.
+// create carries out the plan, with git running in dir: the operation,
+// which reports the new worktree once it is ready, and then -x or the
+// agent.
 func (a *app) create(ctx context.Context, plan createPlan, dir string) error {
-	if err := a.runBlocking(plan.PreHook); err != nil {
+	launched := a.env.Stdout
+	if a.json {
+		launched = nil
+	}
+	report := func() error {
+		if a.json {
+			return a.writeJSON(createDocument(plan.CreatePlan))
+		}
+		_, err := fmt.Fprintf(a.env.Stdout, "created worktree %s on new branch %s from %s\n", plan.Path, plan.Branch, plan.Base)
 		return err
+	}
+	sess, err := a.createOp(ctx, plan, dir, report, launched)
+	if err != nil {
+		return err
+	}
+	if plan.Exec == "" {
+		return nil
+	}
+	return a.runExec(plan.Path, plan.Exec, sess, plan.AgentEnv, plan.Agent)
+}
+
+// createOp carries out the plan, with git running in dir: pre-create, the
+// branch, the worktree, post-create, the shell, then report, so that
+// nothing is reported when a hook fails, and the launches, which write
+// their lines to launched, nil for none. It returns the session
+// variables of the new worktree, for -x or the agent.
+func (a *app) createOp(ctx context.Context, plan createPlan, dir string, report func() error, launched io.Writer) (map[string]string, error) {
+	if err := a.runBlocking(plan.PreHook); err != nil {
+		return nil, err
 	}
 
 	// Two steps, not worktree add -b: git branch fails when the branch
@@ -643,19 +720,19 @@ func (a *app) create(ctx context.Context, plan createPlan, dir string) error {
 	// cannot be added. The branch starts at the resolved commit, which is
 	// what --dry-run and --json report.
 	if err := git.CreateBranch(ctx, a.git, dir, plan.Branch, plan.Head); err != nil {
-		return gitError(err)
+		return nil, gitError(err)
 	}
 	if err := git.AddWorktree(ctx, a.git, dir, plan.Path, plan.Branch); err != nil {
 		if derr := git.DeleteBranch(ctx, a.git, dir, plan.Branch); derr != nil {
 			a.warn(fmt.Sprintf("cannot delete the branch %s: %s", plan.Branch, firstGitLine(derr)))
 		}
-		return gitError(err)
+		return nil, gitError(err)
 	}
 	born := a.archiveLeftover(ctx, dir, plan.Path, plan.DiscardRecord)
 	a.writeBorn(born, plan.Name, plan.recordAgent, plan.recordProfile)
 	if born.w.ID != "" && born.w.ID != plan.plannedID {
 		if err := plan.render(born.store, born.w.ID, a.env.GOOS); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	sess := sessionEnv(plan.repoName, filepath.Base(plan.Path), born.store, born.w.ID)
@@ -666,30 +743,21 @@ func (a *app) create(ctx context.Context, plan createPlan, dir string) error {
 		if derr := a.moveIntoCreated(plan.CreatePlan); derr != nil {
 			a.warn(derr.Error())
 		}
-		return err
+		return nil, err
 	}
 	if err := a.moveIntoCreated(plan.CreatePlan); err != nil {
-		return err
+		return nil, err
 	}
-
-	var launched io.Writer = a.env.Stdout
-	if a.json {
-		launched = nil
-		if err := a.writeJSON(createDocument(plan.CreatePlan)); err != nil {
-			return err
+	if report != nil {
+		if err := report(); err != nil {
+			return nil, err
 		}
-	} else if _, err := fmt.Fprintf(a.env.Stdout, "created worktree %s on new branch %s from %s\n", plan.Path, plan.Branch, plan.Base); err != nil {
-		return err
 	}
 	session := func() (json.RawMessage, error) { return a.sessionJSON(ctx, plan.cfg, plan.Path) }
-	if err := a.runLaunches(plan.launches, plan.Path, session, launched); err != nil {
-		return err
+	if err := a.launchWithTask(plan.launches, plan.Path, session, launched, plan.task, plan.taskFile); err != nil {
+		return nil, err
 	}
-
-	if plan.Exec == "" {
-		return nil
-	}
-	return a.runExec(plan.Path, plan.Exec, sess, plan.AgentEnv, plan.Agent)
+	return sess, nil
 }
 
 // runExec runs line, the -x command or an agent's command line, in dir, in
