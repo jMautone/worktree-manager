@@ -37,7 +37,7 @@ func TestRevisions(t *testing.T) {
 					t.Errorf("discover %+v", d)
 				}
 			}
-			if got := toolNames(t, cs); len(got) != 10 {
+			if got := toolNames(t, cs); len(got) != 15 {
 				t.Errorf("tools %v", got)
 			}
 			res := callTool(t, cs, "get_session", map[string]any{"target": "feat"})

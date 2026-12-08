@@ -11,12 +11,14 @@ import (
 
 // Groups are the groups of tools, the values of mcp.tools: read, the tools
 // that only read, the resources and the prompt; sessions, the tools that
-// write in one session.
-var Groups = []string{GroupRead, GroupSessions}
+// write in one session; and orchestration, the tools that create, launch,
+// sync and close sessions.
+var Groups = []string{GroupRead, GroupSessions, GroupOrchestration}
 
 const (
-	GroupRead     = "read"
-	GroupSessions = "sessions"
+	GroupRead          = "read"
+	GroupSessions      = "sessions"
+	GroupOrchestration = "orchestration"
 )
 
 // Instructions are what the server tells a client about itself.
@@ -24,7 +26,10 @@ const Instructions = `wt manages git worktrees as sessions: a worktree plus its 
 	`variables, agent, last use) and its working memory (context.md, journal.md). ` +
 	`The read tools list repositories and sessions and return the same JSON documents as ` +
 	`wt's --json; the sessions tools write only in the memory of one session: a note in ` +
-	`its journal, its marker, or a section of its context. A target is resolved as wt ` +
+	`its journal, its marker, or a section of its context; the orchestration tools, when ` +
+	`the user turns them on, create worktrees, open sessions of other agents in a new ` +
+	`terminal with a task, sync worktrees and close them, as the wt commands they name ` +
+	`do: close_session removes only with confirm: true. A target is resolved as wt ` +
 	`resolves it in the server's directory: a worktree's name or branch, <repo>:<name>, ` +
 	`@ for the worktree of that directory and ^ for the main one. A failed tool returns ` +
 	`the wt.error.v1 document, whose code is wt's exit code.`

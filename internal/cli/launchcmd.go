@@ -32,6 +32,12 @@ type launchFlags struct {
 	editor   string
 	profile  string
 	noLaunch bool
+
+	// What a tool of the MCP server asks, never a flag: noEditor drops the
+	// profile's editor, and a non-empty terminalFor, the tool's name,
+	// requires a terminal.
+	noEditor    bool
+	terminalFor string
 }
 
 func (f *launchFlags) register(cmd *cobra.Command, a *app) {
@@ -75,12 +81,20 @@ type launchStep struct {
 
 // selectLaunches selects the launchers of f and of the profile p (nil for
 // none), editor first: a flag replaces the profile's, --no-launch drops
-// the profile's, and stay (-x or --cd of wt create) its terminal. A
+// the profile's, and stay (-x or --cd of wt create) its terminal; a
+// tool of the MCP server may drop the editor and require a terminal. A
 // launcher a flag names fails with the usage errors of launch.Select; one
 // the profile names, with exit 1 naming its field.
 func selectLaunches(cfg *config.Config, p *profile.Profile, f launchFlags, stay bool) ([]launchStep, error) {
 	ls := launch.FromConfig(cfg)
-	editor, term := profile.Launches(p, profile.LaunchFlags{In: f.in, Editor: f.editor, NoLaunch: f.noLaunch, Stay: stay})
+	editor, term := profile.Launches(p, profile.LaunchFlags{In: f.in, Editor: f.editor, NoLaunch: f.noLaunch, NoEditor: f.noEditor, Stay: stay})
+	if f.terminalFor != "" && term.Name == "" {
+		return nil, &Error{
+			Code:  ExitUsage,
+			Msg:   f.terminalFor + " needs a terminal: name a launcher or a profile with one",
+			Hints: []string{"the launchers: list_launchers; the profiles: list_profiles"},
+		}
+	}
 	var steps []launchStep
 	for _, s := range []struct {
 		choice profile.Choice

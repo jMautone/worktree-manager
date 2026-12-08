@@ -74,13 +74,16 @@ of the user file, with no environment variable:
   detect  = ["claude", "--version"]   # what "wt doctor" runs to check it
   context = ["--append-system-prompt-file", "{context_file}"]
                                       # added when the session has a context
+  prompt  = ["{prompt}"]              # added to start it with a task
 
-command is required; resume, env, detect and context are optional. Each
-element of command, resume and context is one argument, and a template
-with the variables of the hooks of create; detect is run as written, with
-no template. context is appended to command or resume only when the
-session has a context.md ("wt session edit"); only the claude preset sets
-it. An agent also gets WT_SESSION, WT_SESSION_DIR and WT_CONTEXT_FILE in
+command is required; resume, env, detect, context and prompt are optional.
+Each element of command, resume, context and prompt is one argument, and a
+template with the variables of the hooks of create; detect is run as
+written, with no template. context is appended to command or resume only
+when the session has a context.md ("wt session edit"); only the claude
+preset sets it. prompt is appended, after context, only to command, when
+"wt create --prompt" or "wt resume --prompt" gives a task, which is
+{prompt}, a variable of prompt only; every preset sets it. An agent also gets WT_SESSION, WT_SESSION_DIR and WT_CONTEXT_FILE in
 its environment. resume may also use {agent_state.resume_ref}, the id of
 the agent's conversation that its hooks recorded ("wt agent install"), as
 in resume = ["claude", "--resume", "{agent_state.resume_ref}"]; a session

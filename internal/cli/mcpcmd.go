@@ -38,9 +38,9 @@ install" included.
 
 Its tools return the same JSON documents as the commands with --json, and a
 tool that fails returns the wt.error.v1 document, whose code is the exit
-code of the command. They come in two groups, which the key mcp.tools of the
-user configuration (or WT_MCP_TOOLS, separated by commas) selects; both by
-default:
+code of the command. They come in three groups, which the key mcp.tools of
+the user configuration (or WT_MCP_TOOLS, separated by commas) selects; read
+and sessions by default:
 
   read      list_repos       wt repos
             list_sessions    wt list, with repo, all_repos and full
@@ -54,6 +54,26 @@ default:
             set_session_status      wt mark, with the source mcp
             update_session_context  replace one section of context.md:
                                     goal, decisions, next_step or links
+  orchestration
+            create_worktree  wt create <name> --no-cd --no-launch --no-agent
+            create_session   wt create <name> --no-cd --in=<launcher>, with
+                             agent, profile and prompt, the task the agent
+                             starts with
+            launch_session   wt resume <target> --in=<launcher>, with agent,
+                             profile, prompt and fresh
+            sync_worktrees   wt sync, with names, all and base
+            close_session    wt remove <target>, never forced: it removes
+                             only with confirm: true, and otherwise tells
+                             what it would remove
+
+The orchestration tools run hooks as the commands do with --json, with the
+output of each blocking hook in its log, and fail with code 8 on a hook of
+the repository not approved. create_session and launch_session open only a
+terminal, never an editor: the launcher argument's, else the profile's, and
+without either they fail with code 2. They take names from the
+configuration, never a command line. close_session never closes the
+worktree the server runs in. Turn the group on with care: it lets an agent
+open terminals and remove worktrees.
 
 With read, the server also offers the context, the journal and the hook
 logs of each session as the resources wt://session/{repo}/{name}/context,
@@ -61,7 +81,8 @@ logs of each session as the resources wt://session/{repo}/{name}/context,
 session over to an agent: its brief, its context and its last 20 notes.
 
 The server writes warnings to stderr, its log, and nothing to stdout that
-is not a protocol message. It runs no hook and needs no shell integration.`
+is not a protocol message. It needs no shell integration, and only the
+orchestration tools run hooks.`
 
 func (a *app) mcpCommand() *cobra.Command {
 	cmd := &cobra.Command{
@@ -115,6 +136,8 @@ func (a *app) mcpServe(ctx context.Context) error {
 	b := &mcpBackend{env: a.env, git: a.git, dir: dir}
 	b.env.Stderr = stderr
 	b.env.Stdout = refusingWriter{}
+	// Calls run at once, from dir: none may move the process.
+	b.env.Chdir = nil
 	srv, err := mcp.New(b, mcp.Options{Version: a.env.Version, Groups: groups, Documents: mcpDocuments})
 	if err != nil {
 		return err
@@ -144,6 +167,11 @@ var mcpDocuments = map[string]any{
 	"append_session_note":    sessionJSON{},
 	"set_session_status":     markJSON{},
 	"update_session_context": sessionJSON{},
+	"create_worktree":        createToolJSON{},
+	"create_session":         createSessionJSON{},
+	"launch_session":         launchSessionJSON{},
+	"sync_worktrees":         syncToolJSON{},
+	"close_session":          removeToolJSON{},
 }
 
 // listSessionsJSON is the schema of list_sessions: wt.list.v1 with or
@@ -321,14 +349,13 @@ func (b *mcpBackend) memoryDocument(ctx context.Context, a *app, t memoryTarget)
 	return sessionDocument(v), nil
 }
 
-// logEvents are the events whose log a resource reads: the background
-// hooks and the launch of a launcher.
+// logEvents are the events whose log a resource reads: every hook event,
+// whose blocking ones have a log when they ran with --json or from a tool,
+// and the launch of a launcher.
 func logEvents() []string {
-	var events []string
+	events := make([]string, 0, len(hook.Events)+1)
 	for _, e := range hook.Events {
-		if e.Background() {
-			events = append(events, string(e))
-		}
+		events = append(events, string(e))
 	}
 	return append(events, "launch")
 }

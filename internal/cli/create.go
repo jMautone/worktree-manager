@@ -225,14 +225,8 @@ func (a *app) completeAgents(cmd *cobra.Command, args []string, toComplete strin
 // validate rejects the usage errors that need neither the repository nor
 // the configuration.
 func (f createFlags) validate(cmd *cobra.Command, name string, asJSON bool) error {
-	if repo, rest, qualified := workspace.SplitQualified(name); qualified {
-		if repo == "" {
-			return qualifiedUsage(name, repo, rest)
-		}
-		name = rest
-	}
-	if err := worktree.ValidateName(name); err != nil {
-		return &Error{Code: ExitUsage, Msg: err.Error()}
+	if err := validCreateName(name); err != nil {
+		return err
 	}
 	switch {
 	case f.cd && f.noCD:
@@ -261,6 +255,21 @@ func (f createFlags) validate(cmd *cobra.Command, name string, asJSON bool) erro
 		return usageError(cmd, "--prompt cannot be used with --no-agent: a task is for an agent")
 	}
 	return f.launchFlags.validate(cmd)
+}
+
+// validCreateName rejects a <name> of wt create that is not a name, or
+// <repo>:<name> with no <repo>.
+func validCreateName(name string) error {
+	if repo, rest, qualified := workspace.SplitQualified(name); qualified {
+		if repo == "" {
+			return qualifiedUsage(name, repo, rest)
+		}
+		name = rest
+	}
+	if err := worktree.ValidateName(name); err != nil {
+		return &Error{Code: ExitUsage, Msg: err.Error()}
+	}
+	return nil
 }
 
 // planCreate reads everything wt create needs and decides what it would

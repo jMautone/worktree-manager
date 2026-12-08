@@ -340,7 +340,7 @@ func TestGroupsValidation(t *testing.T) {
 	}{
 		{"both", []any{"read", "sessions"}, []string{"read", "sessions"}, ""},
 		{"none", []any{}, []string{}, ""},
-		{"unknown", []any{"read", "admin"}, nil, `"admin" is not a group of tools; the groups are read, sessions`},
+		{"unknown", []any{"read", "admin"}, nil, `"admin" is not a group of tools; the groups are read, sessions, orchestration`},
 		{"string", "read", nil, "got a string"},
 		{"number", []any{int64(1)}, nil, "element 1"},
 	} {

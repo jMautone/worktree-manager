@@ -60,6 +60,21 @@ func (f *fake) SetStatus(_ context.Context, a StatusArgs) (any, error) {
 func (f *fake) UpdateContext(_ context.Context, a ContextArgs) (any, error) {
 	return f.call("UpdateContext", a)
 }
+func (f *fake) CreateWorktree(_ context.Context, a CreateArgs) (any, error) {
+	return f.call("CreateWorktree", a.Name)
+}
+func (f *fake) CreateSession(_ context.Context, a SessionArgs) (any, error) {
+	return f.call("CreateSession", a.Name)
+}
+func (f *fake) LaunchSession(_ context.Context, a LaunchArgs) (any, error) {
+	return f.call("LaunchSession", a.Target)
+}
+func (f *fake) SyncWorktrees(_ context.Context, a SyncArgs) (any, error) {
+	return f.call("SyncWorktrees", fmt.Sprintf("%q %v", a.Names, Is(a.All)))
+}
+func (f *fake) CloseSession(_ context.Context, a CloseArgs, remove bool) (any, error) {
+	return f.call("CloseSession", fmt.Sprintf("%s remove=%v", a.Target, remove))
+}
 
 func (f *fake) Resources(context.Context) ([]Resource, error) {
 	f.mu.Lock()
@@ -87,6 +102,7 @@ var allDocuments = map[string]any{
 	"list_repos": doc{}, "list_sessions": doc{}, "get_session": doc{}, "resume_session": doc{},
 	"list_profiles": doc{}, "list_agents": doc{}, "list_launchers": doc{},
 	"append_session_note": doc{}, "set_session_status": doc{}, "update_session_context": doc{},
+	"create_worktree": doc{}, "create_session": doc{}, "launch_session": doc{}, "sync_worktrees": doc{}, "close_session": doc{},
 }
 
 // connect serves b with groups over pipes, with Run, and returns a client
@@ -141,9 +157,11 @@ func toolNames(t *testing.T, cs *sdk.ClientSession) []string {
 
 var readTools = []string{"get_session", "list_agents", "list_launchers", "list_profiles", "list_repos", "list_sessions", "resume_session"}
 var sessionTools = []string{"append_session_note", "set_session_status", "update_session_context"}
+var orchestrationTools = []string{"close_session", "create_session", "create_worktree", "launch_session", "sync_worktrees"}
 
 func TestGroups(t *testing.T) {
-	all := slices.Sorted(slices.Values(append(slices.Clone(readTools), sessionTools...)))
+	all := slices.Sorted(slices.Values(append(append(slices.Clone(readTools), sessionTools...), orchestrationTools...)))
+	byDefault := slices.Sorted(slices.Values(append(slices.Clone(readTools), sessionTools...)))
 	for _, tc := range []struct {
 		groups     []string
 		tools      []string
@@ -151,6 +169,8 @@ func TestGroups(t *testing.T) {
 		promptsLen int
 	}{
 		{Groups, all, true, 1},
+		{[]string{GroupRead, GroupSessions}, byDefault, true, 1},
+		{[]string{GroupOrchestration}, orchestrationTools, false, 0},
 		{[]string{GroupRead}, readTools, true, 1},
 		{[]string{GroupSessions}, sessionTools, false, 0},
 		{nil, nil, false, 0},
@@ -237,10 +257,15 @@ func TestToolSchemasAndAnnotations(t *testing.T) {
 		if a.ReadOnlyHint != read {
 			t.Errorf("%s: readOnlyHint = %v", tool.Name, a.ReadOnlyHint)
 		}
-		if !read && (a.DestructiveHint == nil || *a.DestructiveHint) {
+		orchestration := slices.Contains(orchestrationTools, tool.Name)
+		destructive := tool.Name == "close_session" || tool.Name == "sync_worktrees"
+		if !read && (a.DestructiveHint == nil || *a.DestructiveHint != destructive) {
 			t.Errorf("%s: destructiveHint = %v", tool.Name, a.DestructiveHint)
 		}
-		idempotent := read || tool.Name != "append_session_note"
+		if a.OpenWorldHint == nil || *a.OpenWorldHint != orchestration {
+			t.Errorf("%s: openWorldHint = %v", tool.Name, a.OpenWorldHint)
+		}
+		idempotent := read || !orchestration && tool.Name != "append_session_note"
 		if a.IdempotentHint != idempotent {
 			t.Errorf("%s: idempotentHint = %v, want %v", tool.Name, a.IdempotentHint, idempotent)
 		}
@@ -250,6 +275,11 @@ func TestToolSchemasAndAnnotations(t *testing.T) {
 		"append_session_note":    {"target", "text"},
 		"update_session_context": {"section", "target", "text"},
 		"set_session_status":     {"target"},
+		"create_worktree":        {"name"},
+		"create_session":         {"name"},
+		"launch_session":         {"target"},
+		"sync_worktrees":         nil,
+		"close_session":          {"target"},
 	}
 	for _, tool := range res.Tools {
 		want, ok := required[tool.Name]
@@ -257,7 +287,8 @@ func TestToolSchemasAndAnnotations(t *testing.T) {
 			continue
 		}
 		var got []string
-		for _, r := range asSchema(t, tool.InputSchema)["required"].([]any) {
+		req, _ := asSchema(t, tool.InputSchema)["required"].([]any)
+		for _, r := range req {
 			got = append(got, r.(string))
 		}
 		slices.Sort(got)
@@ -402,6 +433,12 @@ func TestArgumentErrors(t *testing.T) {
 		{"repo with all_repos", "list_sessions", map[string]any{"repo": "api", "all_repos": true}, "all_repos", 2},
 		{"neither text nor clear", "set_session_status", map[string]any{"target": "feat"}, "clear", 2},
 		{"text and clear", "set_session_status", map[string]any{"target": "feat", "text": "x", "clear": true}, "clear", 2},
+		{"number in names", "sync_worktrees", map[string]any{"names": []any{"feat", 3}}, "names", 2},
+		{"names not an array", "sync_worktrees", map[string]any{"names": "feat"}, "names", 2},
+		{"all with names", "sync_worktrees", map[string]any{"names": []any{"feat"}, "all": true}, "all", 2},
+		{"empty base", "sync_worktrees", map[string]any{"base": " "}, "base", 2},
+		{"not a dry run without confirm", "close_session", map[string]any{"target": "feat", "dry_run": false}, "confirm", 2},
+		{"launcher not a string", "create_session", map[string]any{"name": "feat", "launcher": []any{"sh", "-c"}}, "launcher", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: tc.tool, Arguments: tc.args})
@@ -605,4 +642,45 @@ func (s *syncBuffer) String() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.b.String()
+}
+
+func TestCloseSessionModes(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"by default a dry run", map[string]any{"target": "feat"}, "remove=false"},
+		{"confirm", map[string]any{"target": "feat", "confirm": true}, "remove=true"},
+		{"confirm and dry_run false", map[string]any{"target": "feat", "confirm": true, "dry_run": false}, "remove=true"},
+		{"confirm and dry_run", map[string]any{"target": "feat", "confirm": true, "dry_run": true}, "remove=false"},
+		{"nulls", map[string]any{"target": "feat", "confirm": nil, "dry_run": nil}, "remove=false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fake{}
+			cs := connect(t, f, GroupOrchestration)
+			res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "close_session", Arguments: tc.args})
+			if err != nil || res.IsError {
+				t.Fatalf("close_session: %v, %v", res, err)
+			}
+			if len(f.calls) != 1 || !strings.HasSuffix(f.calls[0], tc.want) {
+				t.Errorf("calls = %v, want %s", f.calls, tc.want)
+			}
+		})
+	}
+}
+
+func TestSyncNames(t *testing.T) {
+	f := &fake{}
+	cs := connect(t, f, GroupOrchestration)
+	for _, args := range []map[string]any{{"names": []any{"feat", "fix"}}, {"names": nil}, {}} {
+		res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "sync_worktrees", Arguments: args})
+		if err != nil || res.IsError {
+			t.Fatalf("sync_worktrees %v: %v, %v", args, res, err)
+		}
+	}
+	want := []string{`SyncWorktrees ["feat" "fix"] false`, `SyncWorktrees [] false`, `SyncWorktrees [] false`}
+	if !slices.Equal(f.calls, want) {
+		t.Errorf("calls = %q, want %q", f.calls, want)
+	}
 }

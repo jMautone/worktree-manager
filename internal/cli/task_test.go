@@ -265,3 +265,22 @@ func TestLaunchEnvironment(t *testing.T) {
 		}
 	}
 }
+
+// --- The help of the task ---
+
+func TestTaskHelp(t *testing.T) {
+	h := newHarness(t)
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"create", "--help"}, []string{"--prompt"}},
+		{[]string{"resume", "--help"}, []string{"--prompt"}},
+		{[]string{"session", "run", "--help"}, []string{"--prompt-file"}},
+		{[]string{"config", "--help"}, []string{"prompt  = [\"{prompt}\"]", "wt create --prompt"}},
+	} {
+		r := h.run(tc.args...)
+		r.mustCode(t, 0)
+		mustContain(t, strings.Join(tc.args, " "), r.stdout, tc.want...)
+	}
+}

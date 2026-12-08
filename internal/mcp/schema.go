@@ -149,6 +149,7 @@ func nullable(s schema) schema {
 type argField struct {
 	name     string
 	kind     reflect.Kind // of the value, past a pointer
+	elem     reflect.Kind // of the elements, for a slice
 	pointer  bool
 	required bool
 }
@@ -168,6 +169,9 @@ func argFields(t reflect.Type) []argField {
 		a := argField{name: name, kind: f.Type.Kind(), required: !omit}
 		if a.kind == reflect.Pointer {
 			a.pointer, a.kind = true, f.Type.Elem().Kind()
+		}
+		if a.kind == reflect.Slice {
+			a.elem = f.Type.Elem().Kind()
 		}
 		out = append(out, a)
 	}
@@ -223,7 +227,7 @@ func hasKind(v json.RawMessage, f argField) bool {
 		return false
 	}
 	if string(v) == "null" {
-		return f.pointer
+		return f.pointer || f.kind == reflect.Slice
 	}
 	switch f.kind {
 	case reflect.String:
@@ -233,6 +237,17 @@ func hasKind(v json.RawMessage, f argField) bool {
 	case reflect.Int, reflect.Int64:
 		var n int64
 		return json.Unmarshal(v, &n) == nil
+	case reflect.Slice:
+		var elems []json.RawMessage
+		if v[0] != '[' || json.Unmarshal(v, &elems) != nil {
+			return false
+		}
+		for _, e := range elems {
+			if !hasKind(e, argField{kind: f.elem}) {
+				return false
+			}
+		}
+		return true
 	default:
 		return true
 	}
@@ -240,10 +255,16 @@ func hasKind(v json.RawMessage, f argField) bool {
 
 func kindName(f argField) string {
 	name := map[reflect.Kind]string{reflect.String: "a string", reflect.Bool: "a boolean", reflect.Int: "an integer", reflect.Int64: "an integer"}[f.kind]
+	if f.kind == reflect.Slice {
+		name = "an array"
+		if elem := map[reflect.Kind]string{reflect.String: "strings", reflect.Bool: "booleans"}[f.elem]; elem != "" {
+			name += " of " + elem
+		}
+	}
 	if name == "" {
 		name = "a value"
 	}
-	if f.pointer {
+	if f.pointer || f.kind == reflect.Slice {
 		name += " or null"
 	}
 	return name

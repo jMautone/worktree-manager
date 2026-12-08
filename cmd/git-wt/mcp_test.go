@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -127,5 +129,71 @@ func TestMCPServeStdout(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), `"protocolVersion":"2025-06-18"`) {
 		t.Errorf("revision 2025-06-18 not answered:\n%s", stdout.String())
+	}
+}
+
+// Scenarios "Create a session with a task" and "Close with confirm" of
+// mcp-server with the real binary: create_session opens a command launcher
+// that runs git-wt session run, which runs the agent with the task, and
+// close_session removes the worktree.
+func TestMCPOrchestrationProcess(t *testing.T) {
+	sb, repo, _ := hookRepo(t)
+	record := sb.Path("env.txt")
+	userConfig(t, sb, strings.Join([]string{
+		"fetch_before_create = false",
+		"[launchers.run]", `command = ["{argv}"]`,
+		"[agents.envtest]", "command = [" + strconv.Quote(recordEnv) + ", " + strconv.Quote(record) + "]",
+		`prompt = ["{prompt}"]`,
+	}, "\n")+"\n")
+	sb.Setenv("WT_MCP_TOOLS", "read,sessions,orchestration")
+	cmd := exec.Command(filepath.Join(binDir, exeName()), "mcp", "serve")
+	cmd.Dir = repo
+	cmd.Env = sb.Environ()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cs, err := sdk.NewClient(&sdk.Implementation{Name: "e2e", Version: "1"}, nil).
+		Connect(ctx, &sdk.CommandTransport{Command: cmd}, nil)
+	if err != nil {
+		t.Fatalf("connect: %v\nstderr:\n%s", err, stderr.String())
+	}
+	defer cs.Close()
+
+	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "create_session", Arguments: map[string]any{
+		"name": "new", "launcher": "run", "agent": "envtest", "prompt": "fix it",
+	}})
+	if err != nil || res.IsError {
+		t.Fatalf("create_session %v, %v\nstderr:\n%s", res, err, stderr.String())
+	}
+	waitFor(t, "the agent to record its environment", func() bool {
+		b, _ := os.ReadFile(record)
+		return strings.Contains(string(b), "\n--\n") || strings.Contains(string(b), "\r\n--\r\n")
+	})
+	b, _ := os.ReadFile(record)
+	if !strings.Contains(strings.ToUpper(string(b)), "WT_SESSION=REPO:NEW") {
+		t.Errorf("the agent's environment:\n%s", b)
+	}
+	entries, _ := os.ReadDir(sb.Path("repo", ".git", "wt", "prompts"))
+	if len(entries) != 0 {
+		t.Errorf("the task file was not deleted: %v", entries)
+	}
+
+	// On Windows, the launched terminal may still hold the directory for a
+	// moment after the agent ends.
+	var doc map[string]any
+	waitFor(t, "close_session to remove the worktree", func() bool {
+		res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "close_session", Arguments: map[string]any{"target": "new", "confirm": true}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, _ = res.StructuredContent.(map[string]any)
+		return !res.IsError
+	})
+	if doc["schema"] != "wt.remove.v1" || doc["dry_run"] != false || doc["branch_deleted"] != true {
+		t.Errorf("close_session %v", doc)
+	}
+	if fileExists(sb.Path("repo.worktrees", "new")) {
+		t.Error("the worktree new is still there")
 	}
 }

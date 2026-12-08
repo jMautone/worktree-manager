@@ -258,10 +258,10 @@ func TestMCPHelp(t *testing.T) {
 			"copilot mcp add wt -- git-wt mcp serve",
 			"gemini mcp add --scope user wt git-wt mcp serve",
 			"opencode mcp add wt --global -- git-wt mcp serve",
-			"mcp.tools", "WT_MCP_TOOLS", "read", "sessions",
+			"mcp.tools", "WT_MCP_TOOLS", "read", "sessions", "orchestration", "confirm",
 			"wt://session/{repo}/{name}/context", "handoff",
 		)
-		for _, tool := range []string{"list_repos", "list_sessions", "get_session", "resume_session", "list_profiles", "list_agents", "list_launchers", "append_session_note", "set_session_status", "update_session_context"} {
+		for _, tool := range []string{"list_repos", "list_sessions", "get_session", "resume_session", "list_profiles", "list_agents", "list_launchers", "append_session_note", "set_session_status", "update_session_context", "create_worktree", "create_session", "launch_session", "sync_worktrees", "close_session"} {
 			mustContain(t, "stdout", r.stdout, tool)
 		}
 	}
@@ -350,7 +350,7 @@ func TestMCPGroups(t *testing.T) {
 		p := h.userConfig("[mcp]\ntools = [\"read\", \"admin\"]\n")
 		r := h.run("config", "list")
 		r.mustCode(t, 1)
-		mustContain(t, "stderr", r.stderr, "mcp.tools", "admin", "read", "sessions")
+		mustContain(t, "stderr", r.stderr, "mcp.tools", "admin", "orchestration", "read", "sessions")
 		mustContainPath(t, "stderr", r.stderr, p)
 	})
 	t.Run("not in the repository file", func(t *testing.T) {
