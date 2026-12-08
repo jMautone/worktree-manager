@@ -85,10 +85,10 @@ func TestConfigAgentDefinitions(t *testing.T) {
 	})
 	t.Run("unknown field", func(t *testing.T) {
 		h := newHarness(t)
-		h.userConfig("[agents.aider]\ncommand = [\"aider\"]\nprompt = [\"aider\", \"--message\"]\n")
+		h.userConfig("[agents.aider]\ncommand = [\"aider\"]\nmessage = [\"--message\"]\n")
 		r := h.run("config", "list")
 		r.mustCode(t, 0)
-		mustContain(t, "stderr", r.stderr, "wt: warning: ", "agents.aider.prompt")
+		mustContain(t, "stderr", r.stderr, "wt: warning: ", "agents.aider.message")
 	})
 	t.Run("agents in the repository file", func(t *testing.T) {
 		h := newHarness(t)
@@ -119,7 +119,7 @@ func TestConfigAgentPresets(t *testing.T) {
 			t.Errorf("detect line = %q", line)
 		}
 		keys := strings.Join(listKeys(r.stdout), " ")
-		mustContain(t, "keys", keys, "agents.claude.env agents.claude.context agents.claude.detect")
+		mustContain(t, "keys", keys, "agents.claude.env agents.claude.context agents.claude.prompt agents.claude.detect")
 		if r := h.run("config", "get", "agents.claude.context"); r.stdout != "--append-system-prompt-file\n{context_file}\n" {
 			t.Errorf("context: %q", r.stdout)
 		}
@@ -204,7 +204,7 @@ func TestConfigNamedTables(t *testing.T) {
 		r := h.run("config", "list")
 		r.mustCode(t, 0)
 		keys := strings.Join(listKeys(r.stdout), " ")
-		mustContain(t, "keys", keys, "hooks.post-commit session.archive mcp.tools aliases agents.aider.command agents.aider.resume agents.aider.env agents.aider.context agents.aider.detect agents.claude.command")
+		mustContain(t, "keys", keys, "hooks.post-commit session.archive mcp.tools aliases agents.aider.command agents.aider.resume agents.aider.env agents.aider.context agents.aider.prompt agents.aider.detect agents.claude.command")
 		if line := configListLine(t, r.stdout, "agents.aider.command"); !strings.HasSuffix(line, " user") {
 			t.Errorf("line = %q", line)
 		}
@@ -222,9 +222,9 @@ func TestConfigNamedTables(t *testing.T) {
 		mustContain(t, "stderr", r.stderr, `"agents.aider.command"`, "claude, codex")
 	})
 	t.Run("field that does not exist", func(t *testing.T) {
-		r := newHarness(t).run("config", "get", "agents.claude.prompt")
+		r := newHarness(t).run("config", "get", "agents.claude.message")
 		r.mustCode(t, 2)
-		mustContain(t, "stderr", r.stderr, `"agents.claude.prompt"`)
+		mustContain(t, "stderr", r.stderr, `"agents.claude.message"`)
 	})
 	t.Run("environment of an agent", func(t *testing.T) {
 		h := newHarness(t)

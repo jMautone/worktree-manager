@@ -156,6 +156,10 @@ func DropLooseEnd(s State) State {
 // the agent's own id of its conversation.
 const ResumeRefVar = "agent_state.resume_ref"
 
+// PromptVar is the variable of an agent's prompt arguments: the task the
+// agent starts with (the agents capability, "Task of an agent").
+const PromptVar = "prompt"
+
 // ResumeRef is the id of the conversation of agent that the hooks
 // recorded, "" when the record holds none of that agent.
 func (s State) ResumeRef(agent string) string {

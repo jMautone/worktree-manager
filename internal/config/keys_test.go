@@ -50,10 +50,10 @@ func TestRegistryDeclaresTheKeysOfThisChange(t *testing.T) {
 			t.Errorf("%s: its own default validates to %#v, %v", tc.name, v, err)
 		}
 	}
-	if len(reg) != 34 || len(reg.Names()) != 22 {
-		t.Errorf("registry has %d keys, %d of them not fields; want 34 and 22", len(reg), len(reg.Names()))
+	if len(reg) != 35 || len(reg.Names()) != 22 {
+		t.Errorf("registry has %d keys, %d of them not fields; want 35 and 22", len(reg), len(reg.Names()))
 	}
-	for _, f := range []string{"command", "resume", "env", "context", "detect"} {
+	for _, f := range []string{"command", "resume", "env", "context", "prompt", "detect"} {
 		if _, ok := reg.Field("agents", f); !ok {
 			t.Errorf("field agents.%s is not registered", f)
 		}

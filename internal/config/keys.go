@@ -352,6 +352,16 @@ func Keys(goos string) Registry {
 			Validate: validateArgv(true),
 			NoEnv:    true,
 		},
+		// prompt is added after command and context when the agent starts
+		// with a task; {prompt} is the task, and is valid only here.
+		Key{
+			Table:    "agents",
+			Name:     "prompt",
+			Type:     "argument list",
+			Default:  []string{},
+			Validate: validateArgv(true, session.PromptVar),
+			NoEnv:    true,
+		},
 		// detect is what wt doctor runs to tell whether the agent works on
 		// this machine. It runs outside any worktree, so it is not a
 		// template: its elements are used as written.

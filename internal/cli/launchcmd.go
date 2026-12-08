@@ -18,7 +18,6 @@ import (
 	"github.com/jMautone/worktree-manager/internal/git"
 	"github.com/jMautone/worktree-manager/internal/launch"
 	"github.com/jMautone/worktree-manager/internal/profile"
-	"github.com/jMautone/worktree-manager/internal/shell"
 	"github.com/jMautone/worktree-manager/internal/template"
 )
 
@@ -175,7 +174,7 @@ func previewLaunches(w io.Writer, steps []launchStep) {
 // writes a launched line after each, unless out is nil. session gives the
 // wt.session.v1 document a plugin receives, read once it is needed.
 func (a *app) runLaunches(steps []launchStep, path string, session func() (json.RawMessage, error), out io.Writer) error {
-	environ := shell.ChildEnviron(a.env.Environ, a.env.GOOS)
+	environ := launchEnviron(a.env.Environ, a.env.GOOS)
 	for _, s := range steps {
 		action := s.action
 		if s.launcher.Plugin != "" {

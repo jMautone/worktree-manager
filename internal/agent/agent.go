@@ -22,6 +22,7 @@ type Agent struct {
 	Resume  []string // templates; empty when the agent cannot resume
 	Env     map[string]string
 	Context []string // templates added after Command or Resume when the session has a context
+	Prompt  []string // templates added after Command and Context when the agent starts with a task
 	Detect  []string // as written; empty when wt doctor only looks for the program
 }
 
@@ -42,6 +43,9 @@ func FromConfig(cfg *config.Config) map[string]Agent {
 		}
 		if v, ok := cfg.Get(Table + "." + name + ".context"); ok {
 			a.Context, _ = v.Value.([]string)
+		}
+		if v, ok := cfg.Get(Table + "." + name + ".prompt"); ok {
+			a.Prompt, _ = v.Value.([]string)
 		}
 		if v, ok := cfg.Get(Table + "." + name + ".detect"); ok {
 			a.Detect, _ = v.Value.([]string)
@@ -96,8 +100,13 @@ func WithContext(argv []string, a Agent, hasContext bool) []string {
 }
 
 // vars are the variables of an agent's arguments: those of the hooks of
-// create, and in resume also the id of the conversation.
-var vars = ResumeVars()
+// create, in resume also the id of the conversation, and in prompt the
+// task. The configuration checks that each field uses only its own.
+var vars = func() template.Vars {
+	v := ResumeVars()
+	v.Names = append(v.Names, session.PromptVar)
+	return v
+}()
 
 // ResumeVars are the variables of the elements of an agent's resume: those
 // of the hooks of create and session.ResumeRefVar.
