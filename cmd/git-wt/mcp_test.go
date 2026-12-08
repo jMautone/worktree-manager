@@ -144,6 +144,7 @@ func TestMCPOrchestrationProcess(t *testing.T) {
 		"[launchers.run]", `command = ["{argv}"]`,
 		"[agents.envtest]", "command = [" + strconv.Quote(recordEnv) + ", " + strconv.Quote(record) + "]",
 		`prompt = ["{prompt}"]`,
+		"[hooks]", `post-remove = ["echo bye"]`,
 	}, "\n")+"\n")
 	sb.Setenv("WT_MCP_TOOLS", "read,sessions,orchestration")
 	cmd := exec.Command(filepath.Join(binDir, exeName()), "mcp", "serve")
@@ -154,7 +155,7 @@ func TestMCPOrchestrationProcess(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cs, err := sdk.NewClient(&sdk.Implementation{Name: "e2e", Version: "1"}, nil).
-		Connect(ctx, &sdk.CommandTransport{Command: cmd}, nil)
+		Connect(ctx, &sdk.CommandTransport{Command: cmd}, &sdk.ClientSessionOptions{ProtocolVersion: "2025-11-25"})
 	if err != nil {
 		t.Fatalf("connect: %v\nstderr:\n%s", err, stderr.String())
 	}
@@ -196,4 +197,10 @@ func TestMCPOrchestrationProcess(t *testing.T) {
 	if fileExists(sb.Path("repo.worktrees", "new")) {
 		t.Error("the worktree new is still there")
 	}
+	// post-remove runs in the background, with its output in its log.
+	log := sb.Path("repo", ".git", "wt", "logs", "new", "post-remove.log")
+	waitFor(t, "the post-remove log", func() bool {
+		b, _ := os.ReadFile(log)
+		return strings.Contains(string(b), "bye")
+	})
 }

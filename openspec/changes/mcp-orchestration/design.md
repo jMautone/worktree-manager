@@ -23,6 +23,11 @@ Lo verificado el 2026-12-07, en la documentación de cada agente:
 - **`copilot -i, --interactive <prompt>`**: arranca el modo interactivo y ejecuta el prompt. La página de referencia estaba cortada en la copia leída, así que el apply lo vuelve a verificar.
 - **`codex [PROMPT]`**: el TUI toma un prompt posicional opcional. La referencia nueva (`learn.chatgpt.com`) no lo muestra, así que el apply lo vuelve a verificar.
 
+Vuelto a verificar en el apply, el 2026-12-08 (tarea 1.1):
+
+- **`codex`**: el [README del repositorio](https://raw.githubusercontent.com/openai/codex/ed5e848f3e5fffeaba7c0e4046e08928da50849c/README.md) tiene, en su tabla de la CLI, `codex "..."` como "Initial prompt for interactive REPL" (`codex "fix lint errors"`). La referencia nueva sigue sin mostrar el posicional del comando sin subcomando. El preset queda `["{prompt}"]`.
+- **`copilot`**: la [referencia programática](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) dice, en la fila de `--fleet`, "`-p` for non-interactive automation, `-i` for an interactive session". La tabla de opciones de la [referencia de comandos](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) sigue cortada en la copia leída. El preset queda `["--interactive", "{prompt}"]`, y la prueba manual 4.4 lo confirma con el agente real.
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -176,3 +181,12 @@ Ver D3. "El worktree del servidor" es el `Path` del worktree que contiene `b.dir
 - **[Archivos de tarea huérfanos]** → Si la terminal nunca corre `wt session run` (se cerró antes de arrancar), el archivo queda en `<common>/wt/prompts/`. Es texto chico. `wt prune` podría limpiarlo; queda para después.
 - **[La extracción de `create` es grande]** → `planCreate` tiene ~250 líneas atadas a cobra. Se separa en pasos, sin cambiar el comportamiento, con los tests de `internal/cli` como red, antes de sumar las herramientas.
 - **[`sync_worktrees` reescribe la rama de otra sesión mientras su agente trabaja]** → Igual que `wt sync --all` hoy. `wt sync` saltea un worktree con cambios sin commitear, así que no pisa trabajo en curso.
+
+## Al aplicar
+
+- **Sin `launchOp` aparte.** `launch_session` usa `planResumeRun` y `resumeRun`, las dos mitades de `wt resume` que ya no leen cobra; `wt resume` las usa igual. `createOp` recibe el plan de `planCreateOf`, y `createInput` es `createFlags` con los campos que cobra sabía (`execGiven`, `branchGiven`, `promptGiven`, `agentsJSON`).
+- **La terminal obligatoria vive en `selectLaunches`.** `launchFlags` suma `noEditor` (saca solo el editor del perfil, vía `profile.LaunchFlags.NoEditor`) y `terminalFor` (el nombre de la herramienta): sin terminal, código 2 con "<herramienta> needs a terminal: name a launcher or a profile with one", antes de cualquier fetch.
+- **`agents.<n>.prompt` como argumento de MCP.** Un `agent`, `profile`, `launcher`, `branch` o `base` vacío es código 2 ("argument … is empty"); un `agent` que no es un nombre válido (`(default)` incluido) también.
+- **`close_session`** resuelve el target antes de planificar y compara con el worktree del servidor con `filepath.EvalSymlinks`; usa `removeFlags.stay` para no mover ninguna shell. El servidor pone `Env.Chdir` en nil: ninguna llamada mueve el proceso.
+- **Los hooks en segundo plano** (`post-remove`) no corren in-process en los tests de `internal/cli` (re-ejecutan el binario), así que su log se prueba de punta a punta en `cmd/git-wt`.
+

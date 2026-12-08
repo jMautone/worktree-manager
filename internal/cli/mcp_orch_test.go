@@ -133,6 +133,15 @@ func TestMCPCreateWorktree(t *testing.T) {
 			t.Error("the branch was not created")
 		}
 	})
+	t.Run("another repository", func(t *testing.T) {
+		h := newHarness(t)
+		_, api, web := createWorkspace(h)
+		h.cwd = web
+		got := h.orchestrate().doc("create_worktree", map[string]any{"name": "api:feat"})
+		if got["name"] != "feat" || h.worktreeCount(api) != 2 || h.branchHead(api, "feat") == "" || h.worktreeCount(web) != 1 {
+			t.Errorf("document %v; the worktree is not api's", got)
+		}
+	})
 	t.Run("hook not approved", func(t *testing.T) {
 		h := newHarness(t)
 		repo, _ := cloneRepo(h)
@@ -508,16 +517,18 @@ func TestMCPCloseSession(t *testing.T) {
 	})
 	t.Run("the server's own worktree", func(t *testing.T) {
 		h := newHarness(t)
-		repo, feat := removeRepo(h)
+		repo, _ := removeRepo(h)
+		lead := h.sb.Path("repo.worktrees", "lead")
+		h.sb.AddWorktree(repo, lead, "topic/lead")
 		ran := h.sb.Path("ran.txt")
 		h.userConfig("[hooks]\npre-remove = [\"touch '" + ran + "'\"]\n")
-		h.cwd = feat
+		h.cwd = lead
 		s := h.orchestrate()
-		for _, target := range []string{"@", "feat"} {
+		for _, target := range []string{"@", "lead", "topic/lead"} {
 			doc := s.fails(2, "close_session", map[string]any{"target": target, "confirm": true})
 			mustContain(t, target, doc["message"].(string), "MCP server")
 		}
-		h.mustBeIntact(repo, feat, "feat")
+		h.mustBeIntact(repo, lead, "topic/lead")
 		if exists(ran) {
 			t.Error("a hook ran")
 		}

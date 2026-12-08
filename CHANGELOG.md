@@ -94,12 +94,41 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   replaces one section (`goal`, `decisions`, `next_step`, `links`) of a
   session's `context.md`.
 - With `read`, the resources `wt://session/{repo}/{name}/context`,
-  `.../journal` and `.../logs/{event}` (background hooks and `launch`), and
+  `.../journal` and `.../logs/{event}` (hooks and `launch`; a blocking hook
+  has a log when it ran with `--json` or from a tool), and
   the prompt `handoff`: a session's brief, its context and its last 20
   notes.
 - The key `mcp.tools` (user file only, or `WT_MCP_TOOLS` separated by
   commas): the groups of tools the server exposes, `["read", "sessions"]` by
   default.
+- `prompt` in `[agents.<name>]`: arguments appended after `command` and
+  `context` to start the agent with a task, with the template variable
+  `{prompt}`, valid only there. Every preset sets it: `claude` and `codex`
+  `["{prompt}"]`, `copilot` `["--interactive", "{prompt}"]`, `gemini`
+  `["--prompt-interactive", "{prompt}"]`, `opencode` `["--prompt",
+  "{prompt}"]`.
+- `wt create --prompt=<task>` and `wt resume --prompt=<task>` start the
+  agent with a task, in a new conversation (`--prompt` implies `--fresh`).
+  A task is up to 4000 bytes, not empty, without control characters but
+  line breaks and tabs, and does not start with `-`; on Windows, its line
+  breaks become spaces. With `--in`, the task goes to the new terminal in a
+  file under `.git/wt/prompts/`, which `wt session run --prompt-file=<path>`
+  reads and deletes.
+- The group of MCP tools `orchestration`, off by default:
+  `create_worktree`, `create_session` (a worktree and a new terminal with
+  an agent and its task), `launch_session` (an existing session in a new
+  terminal), `sync_worktrees` and `close_session`. Each does what its
+  command does with `--json`, hooks and approvals included; they take
+  agents, profiles and launchers by name only, open a terminal and never an
+  editor, and `close_session` removes a worktree only with `confirm: true`,
+  never forced, and never the worktree the server runs in. Their documents
+  add `dry_run`, and `launch` for the two that launch.
+
+### Changed
+
+- A launch no longer passes `WT_SESSION`, `WT_SESSION_DIR` and
+  `WT_CONTEXT_FILE` to the launcher: the launched session gets its own from
+  `wt session run`.
 
 ## [1.0.0] — 2026-12-05
 

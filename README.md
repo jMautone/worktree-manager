@@ -230,7 +230,7 @@ gemini mcp add --scope user wt git-wt mcp serve
 opencode mcp add wt --global -- git-wt mcp serve
 ```
 
-The tools come in two groups. `read` has `list_repos`, `list_sessions`,
+The tools come in three groups. `read` has `list_repos`, `list_sessions`,
 `get_session`, `resume_session` (the brief and the command lines that
 resume a session, without moving anything), `list_profiles`, `list_agents`
 and `list_launchers`. `sessions` writes only in one session's memory:
@@ -239,16 +239,24 @@ and `list_launchers`. `sessions` writes only in one session's memory:
 (one section of `context.md`). With `read`, each session's context, journal
 and hook logs are resources at `wt://session/{repo}/{name}/...`, and the
 prompt `handoff` hands a session to the agent: its brief, its context and
-its last 20 notes. Both groups are on by default; keep only the reading
-ones with:
+its last 20 notes. `read` and `sessions` are on by default; keep only the
+reading ones with `tools = ["read"]`.
+
+`orchestration` is off until you turn it on. It lets a lead agent spread
+work across sessions: `create_worktree`, `create_session` (a worktree and a
+new terminal with an agent and its task), `launch_session` (an existing
+session, in a new terminal), `sync_worktrees` and `close_session`. Each does
+what its command does with `--json`, hooks and their approvals included;
+they take names from your config, never a command line, open a terminal and
+never an editor, and `close_session` removes only with `confirm: true`,
+never forced, and never the worktree the server runs in.
 
 ```toml
 [mcp]
-tools = ["read"]   # or WT_MCP_TOOLS=read
+tools = ["read", "sessions", "orchestration"]   # or WT_MCP_TOOLS=read,sessions,orchestration
 ```
 
-wt never edits an agent's configuration to register the server, and the
-server runs no hook.
+wt never edits an agent's configuration to register the server.
 
 ### Open a session elsewhere
 
@@ -260,7 +268,12 @@ your editor:
 ```sh
 wt create feat --in warp --agent=claude   # a new Warp tab, with Claude Code in it
 wt resume feat --editor=code              # resume here, and open VS Code too
+wt create feat --in warp --agent=claude --prompt="add the 429 test"
 ```
+
+`--prompt=<task>` starts the agent with a task, in a new conversation, here
+or in the other terminal; each agent's `prompt` arguments say how it takes
+one, and every preset sets them.
 
 wt ships the terminals `terminal` (macOS), `warp` (macOS, Windows) and
 `pwsh` (Windows). Anything else is a line of your config: a program with
@@ -377,15 +390,15 @@ on every OS.
 
 | Command | What it does |
 |---|---|
-| `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>\|--agent[=<name>]\|--no-agent] [--in <launcher>] [--editor=<launcher>] [--profile <name>] [--no-launch]` | Create a worktree on a new branch and move into it; optionally start an agent there, or in another terminal |
+| `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>\|--agent[=<name>]\|--no-agent] [--prompt=<task>] [--in <launcher>] [--editor=<launcher>] [--profile <name>] [--no-launch]` | Create a worktree on a new branch and move into it; optionally start an agent there, or in another terminal |
 | `wt cd [<name>\|<repo>\|<repo>:<name>\|-\|^\|@] [--all-repos]` | Move the shell to a worktree or a repository; without a target, pick one |
-| `wt resume [<target>] [--agent[=<name>]] [--fresh] [--no-agent] [--in <launcher>] [--editor=<launcher>] [--profile <name>] [--no-launch]` | Move the shell to a session, print its brief and resume its agent; without a target, pick one |
+| `wt resume [<target>] [--agent[=<name>]] [--fresh] [--no-agent] [--prompt=<task>] [--in <launcher>] [--editor=<launcher>] [--profile <name>] [--no-launch]` | Move the shell to a session, print its brief and resume its agent; without a target, pick one |
 | `wt session show <target> [--json]` | Print a session's record: its profile, its agent, last use, variables and state |
-| `wt session run <target> [--agent[=<name>]] [--fresh] [--no-agent]` | Run a session in this terminal: its brief, its agent and then your shell, as `--in` does |
+| `wt session run <target> [--agent[=<name>]] [--fresh] [--no-agent] [--prompt-file=<path>]` | Run a session in this terminal: its brief, its agent and then your shell, as `--in` does |
 | `wt session edit <target>` | Edit a session's `context.md` (goal, decisions, next step, links) in git's editor |
 | `wt session note <target> [<text>]` | Add a dated line to a session's `journal.md`, or print it |
 | `wt agent install\|uninstall <agent>...` | Add or remove the hooks that show whether `claude`, `codex`, `copilot`, `gemini` or `opencode` works (🤖) or waits (💬) |
-| `wt mcp serve` | Serve the sessions to an agent over MCP: tools to read them and to keep their notes, marker and context |
+| `wt mcp serve` | Serve the sessions to an agent over MCP: tools to read them, keep their notes, marker and context, and, when turned on, create, launch, sync and close them |
 | `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
 | `wt repos` | List the repositories under your roots |
 | `wt each [--all-repos] <cmd>...` | Run a command in every worktree |
@@ -487,6 +500,7 @@ command = ["claude", "--model", "opus"]
 [agents.aider]                         # or define your own
 command = ["aider", "--no-auto-commits"]
 resume  = ["aider", "--restore-chat-history"]
+prompt  = ["--message", "{prompt}"]    # how it starts with a task (--prompt)
 
 [hooks]
 post-create = ['cp "{repo_path}/.env" .env', "npm ci"]
