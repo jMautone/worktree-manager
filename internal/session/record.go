@@ -42,6 +42,10 @@ type State struct {
 	// AgentState is what the hooks of an agent wrote (see AgentEvent), nil
 	// when no hook ran.
 	AgentState *AgentState
+	// Run is the session's run file as it was read, with whether its
+	// process is alive, nil when it has none or it was not read. It is not
+	// part of the record: writing a State never writes it.
+	Run *RunState
 }
 
 // AgentState is the table agent_state of a record: the agent whose hooks
@@ -65,7 +69,7 @@ const (
 
 // Clone returns a copy of s that shares nothing with it.
 func (s State) Clone() State {
-	c := State{Vars: maps.Clone(s.Vars), Agent: s.Agent, Profile: s.Profile, Created: s.Created, LastUsed: s.LastUsed}
+	c := State{Vars: maps.Clone(s.Vars), Agent: s.Agent, Profile: s.Profile, Created: s.Created, LastUsed: s.LastUsed, Run: s.Run}
 	if c.Vars == nil {
 		c.Vars = map[string]string{}
 	}

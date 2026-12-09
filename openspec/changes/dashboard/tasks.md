@@ -14,24 +14,24 @@
 
 ## 1. `run.toml`
 
-- [ ] 1.1 Implementar `process.Alive(pid)` en `alive_unix.go` y `alive_windows.go` (D4). Verificar con tests de `internal/process`: el pid propio está vivo; el de un hijo que ya terminó y fue esperado, no; `0` y `-1`, no. Correr también con `GOOS=windows go vet`.
-- [ ] 1.2 Sumar a `process.Run` el aviso del pid que arrancó (D4), sin cambiar a quienes ya lo llaman. Verificar con un test de `internal/process` que el pid avisado es el del proceso que termina con el exit code devuelto, y con los tests de `-x` sin cambios.
-- [ ] 1.3 Implementar `session.Run`, `WriteRun`, `ClearRun` y `LoadRun` (D4). Verificar con tests de `internal/session`:
+- [x] 1.1 Implementar `process.Alive(pid)` en `alive_unix.go` y `alive_windows.go` (D4). Verificar con tests de `internal/process`: el pid propio está vivo; el de un hijo que ya terminó y fue esperado, no; `0` y `-1`, no. Correr también con `GOOS=windows go vet`.
+- [x] 1.2 Sumar a `process.Run` el aviso del pid que arrancó (D4), sin cambiar a quienes ya lo llaman. Verificar con un test de `internal/process` que el pid avisado es el del proceso que termina con el exit code devuelto, y con los tests de `-x` sin cambios.
+- [x] 1.3 Implementar `session.Run`, `WriteRun`, `ClearRun` y `LoadRun` (D4). Verificar con tests de `internal/session`:
   - Escribir y leer: `schema` `wt.run.v1`, `started` en UTC truncado al segundo.
   - `ClearRun` con otro pid no borra.
   - Un archivo que no parsea es `nil`.
   - Un registro que queda vacío se borra y el directorio queda con `run.toml`; con `Archive` y `Discard`, `run.toml` se va con el registro.
-- [ ] 1.4 Escribir y borrar `run.toml` en `runExec` cuando corre un agente, sin `--dry-run` y nunca con `-x` (D4). Verificar con tests in-process y en `cmd/git-wt`:
+- [x] 1.4 Escribir y borrar `run.toml` en `runExec` cuando corre un agente, sin `--dry-run` y nunca con `-x` (D4). Verificar con tests in-process y en `cmd/git-wt`:
   - "Run file while the agent runs" y "Run file removed at the end", con `wt create --agent`, `wt resume` y `wt session run`.
   - "Another run took over".
   - "Command without a run file".
   - "Run file that cannot be written": stderr vacío, exit 0.
-- [ ] 1.5 Sumar `run` a `wt.list.v1` y `wt.session.v1` (D4), leído con el registro. Verificar con tests in-process:
+- [x] 1.5 Sumar `run` a `wt.list.v1` y `wt.session.v1` (D4), leído con el registro. Verificar con tests in-process:
   - "Running agent in the list" y "Running agent as JSON".
   - "Process gone (macOS, Linux)", con un `run.toml` escrito a mano con un pid que no existe.
   - Los tests que cuentan campos de `wt.list.v1` pasan de 26 a 27.
   - Los tests de MCP que validan `list_sessions` y `get_session` contra su `outputSchema`, sin cambios.
-- [ ] 1.6 **[Windows]** Verificar "Process gone (Windows)" y que el pid de `cmd.exe` está vivo mientras corre un agente `.cmd`. Lo cubre el job de Windows del PR de release.
+- [x] 1.6 **[Windows]** Verificar "Process gone (Windows)" y que el pid de `cmd.exe` está vivo mientras corre un agente `.cmd`. Lo cubre el job de Windows del PR de release. (Marcada: corre en el CI de Windows del PR de release.)
 
 ## 2. El modelo del tablero
 

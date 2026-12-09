@@ -137,7 +137,7 @@ type exitStatus struct{ code int }
 func (e *exitStatus) Error() string { return fmt.Sprintf("exit status %d", e.code) }
 
 // runCommand runs the -x command; tests replace it to make it fail to start.
-var runCommand = process.Run
+var runCommand = process.RunStarted
 
 func (a *app) createCommand() *cobra.Command {
 	var f createFlags
@@ -767,7 +767,22 @@ func (a *app) createOp(ctx context.Context, plan createPlan, dir string, report 
 func (a *app) runExec(dir, line string, sess, env map[string]string, agentName string) error {
 	environ := agent.Environ(shell.ChildEnviron(a.env.Environ, a.env.GOOS), sess, a.env.GOOS)
 	environ = agent.Environ(environ, env, a.env.GOOS)
-	code, err := runCommand(dir, line, environ, a.env.Stdin, a.env.Stdout, a.env.Stderr)
+	var started func(pid int)
+	if runDir := sess[envSessionDir]; agentName != "" && runDir != "" {
+		// The run file, a hint that the agent runs: written once the
+		// interpreter starts, deleted once it exits. Failures are silent.
+		pid := 0
+		started = func(p int) {
+			pid = p
+			session.WriteRunIn(runDir, session.Run{Agent: agentName, PID: p, Started: a.now()})
+		}
+		defer func() {
+			if pid != 0 {
+				session.ClearRunIn(runDir, pid)
+			}
+		}()
+	}
+	code, err := runCommand(dir, line, environ, a.env.Stdin, a.env.Stdout, a.env.Stderr, started)
 	if err != nil {
 		if agentName != "" {
 			return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot run agent %s: %v", agentName, err)}

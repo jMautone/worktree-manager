@@ -346,7 +346,7 @@ func (a *app) runEditor(dir, editor, file string) error {
 	var code int
 	var err error
 	if a.env.GOOS == "windows" {
-		code, err = runCommand(dir, editor+` "`+file+`"`, env, a.env.Stdin, a.env.Stdout, a.env.Stderr)
+		code, err = runCommand(dir, editor+` "`+file+`"`, env, a.env.Stdin, a.env.Stdout, a.env.Stderr, nil)
 	} else {
 		code, err = runEditorArgv(dir, []string{"/bin/sh", "-c", editor + ` "$@"`, editor, file}, env, a.env.Stdin, a.env.Stdout, a.env.Stderr)
 	}

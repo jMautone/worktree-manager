@@ -81,6 +81,7 @@ func (a *app) readSession(ctx context.Context, cfg *config.Config, repo *reposit
 	if err != nil {
 		return sessionView{}, stateError(err)
 	}
+	withRun(st, w, &rec)
 	v := sessionView{
 		title:    w.Name,
 		repoName: filepath.Base(main.Path),

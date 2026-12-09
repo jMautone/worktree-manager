@@ -526,6 +526,16 @@ type sessionFields struct {
 	// AgentState is what the hooks of an agent recorded (see the
 	// agent-integrations capability), with words, never the markers.
 	AgentState *agentStateJSON `json:"agent_state"`
+	// Run is the session's run file, a hint that an agent wt started runs
+	// there (see the sessions capability, "Run file").
+	Run *runJSON `json:"run"`
+}
+
+type runJSON struct {
+	Agent   string `json:"agent"`
+	PID     int    `json:"pid"`
+	Started string `json:"started"`
+	Alive   bool   `json:"alive"`
 }
 
 type agentStateJSON struct {
@@ -550,6 +560,9 @@ func toSessionFields(s session.State) sessionFields {
 		if l := a.LooseEnd; l != nil {
 			f.AgentState.LooseEnd = &looseEndJSON{Kind: l.Kind, Text: nullable(l.Text), Time: jsonTime(l.Time)}
 		}
+	}
+	if r := s.Run; r != nil {
+		f.Run = &runJSON{Agent: r.Agent, PID: r.PID, Started: r.Started.UTC().Format(time.RFC3339), Alive: r.Alive}
 	}
 	return f
 }
