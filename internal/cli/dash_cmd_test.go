@@ -197,3 +197,23 @@ func TestDashOutsideRepo(t *testing.T) {
 var _ = cli.SetDashIntervals
 var _ = filepath.Join
 var _ = testutil.Comparable
+
+// The help of wt dash names its keys and the run file; wt list and wt
+// session show name run.
+func TestDashHelp(t *testing.T) {
+	h := newHarness(t)
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"dash", "--help"}, []string{"enter", "launch", "note", "remove", "filter", "--all-repos", "--no-hooks", "running", "stopped", "run file", "wt list --json"}},
+		{[]string{"list", "--help"}, []string{"run:", "run file", "wt dash --help"}},
+		{[]string{"session", "show", "--help"}, []string{"next_step, run,", "still alive"}},
+	} {
+		r := h.run(tc.args...)
+		r.mustCode(t, 0)
+		mustContain(t, strings.Join(tc.args, " "), r.stdout, tc.want...)
+	}
+	r := h.run("--help")
+	mustContain(t, "wt --help", r.stdout, "dash")
+}

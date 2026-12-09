@@ -123,6 +123,22 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
   editor, and `close_session` removes a worktree only with `confirm: true`,
   never forced, and never the worktree the server runs in. Their documents
   add `dry_run`, and `launch` for the two that launch.
+- `wt dash [--all-repos] [--no-hooks]`: a board of the sessions of the
+  current repository, or of every repository under the roots, most recently
+  used first, with what each agent does, its marker and loose end, its next
+  step, its last use and the state of `wt list`. It reads the records every
+  2 seconds and git every 10, never the remote. `Enter` resumes the
+  highlighted session as `wt resume`, `l` launches it in a terminal chosen
+  from a list (the profile's first, never its editor), `n` adds a note to
+  its journal, `x` removes its worktree as `wt remove` after `y` (never
+  forced, never the worktree `wt dash` runs in), `/` filters, `r` reads
+  again and `q` leaves. The hooks of `l` and `x` write to their logs. It
+  needs a terminal and has no `--json`.
+- `run.toml`, next to a session's record while an agent that wt started
+  runs there: the agent, the pid of the shell that runs it and when it
+  started. It is a hint: wt deletes it when the agent ends, and a stale one
+  only reads as stopped. `wt.list.v1` and `wt.session.v1` gain `run`
+  (`agent`, `pid`, `started`, `alive`), null when no agent runs.
 
 ### Changed
 

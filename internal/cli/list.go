@@ -41,7 +41,9 @@ wt list never fetches.
 base, and SUBJECT, the subject of the HEAD commit, and puts after a
 marker of ⏸️, 💬 or ✂️ left by an agent the phrase it found, cut to 40
 columns (see "wt agent --help"). The variables of "wt var" are in --json
-only.
+only, and so is run: the agent that wt started there, from the run file
+kept next to the record, with its pid, when it started and whether that
+process is still alive (see "wt dash --help").
 
 --all-repos lists, from anywhere, the worktrees of every repository under
 the roots in repos_root (as in "wt repos"), with the REPO column naming

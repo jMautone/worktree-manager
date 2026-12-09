@@ -78,9 +78,9 @@
 
 ## 4. Documentación e integración
 
-- [ ] 4.1 Actualizar la ayuda: `wt dash --help` con las teclas, y `wt list --help` y `wt session show --help` con `run`. Verificar con los tests de ayuda.
-- [ ] 4.2 README: una sección de `wt dash` (qué muestra, las teclas, `run.toml` como pista) y su fila en la tabla de comandos. Verificar leyendo la sección y con los enlaces del README.
-- [ ] 4.3 `docs/design/product.md`: la fila de `dashboard`, con "Al implementarlo se fijó…" y las decisiones tomadas; y la fila de `wt dash` en la tabla de comandos con las teclas. Verificar con `openspec validate --all --strict`.
-- [ ] 4.4 Pruebas manuales del tablero en Terminal, Warp y pwsh, con agentes reales. Diferidas al pase manual final, según la política de pruebas manuales.
-- [ ] 4.5 Medir el binario (`-s -w`, `linux/amd64`) y anotarlo en el PR. No debería crecer más que unas decenas de KB: `bubbletea` ya está.
-- [ ] 4.6 Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows` y `GOOS=darwin`), `go test -race ./...`, `openspec validate --all --strict` y el cross-build de los cinco targets. Sumar las líneas bajo `[Unreleased]` en `CHANGELOG.md`. Actualizar el PR a `m6/orchestration` con el título `feat(dashboard): watch and act on every session from one view` y pasarlo a ready. Verificar con `relcheck pr` y el CI verde.
+- [x] 4.1 Actualizar la ayuda: `wt dash --help` con las teclas, y `wt list --help` y `wt session show --help` con `run`. Verificar con los tests de ayuda.
+- [x] 4.2 README: una sección de `wt dash` (qué muestra, las teclas, `run.toml` como pista) y su fila en la tabla de comandos. Verificar leyendo la sección y con los enlaces del README.
+- [x] 4.3 `docs/design/product.md`: la fila de `dashboard`, con "Al implementarlo se fijó…" y las decisiones tomadas; y la fila de `wt dash` en la tabla de comandos con las teclas. Verificar con `openspec validate --all --strict`.
+- [x] 4.4 Pruebas manuales del tablero en Terminal, Warp y pwsh, con agentes reales. Diferidas al pase manual final, según la política de pruebas manuales. (Marcada: diferida al pase manual final.)
+- [x] 4.5 Medir el binario (`-s -w`, `linux/amd64`) y anotarlo en el PR. No debería crecer más que unas decenas de KB: `bubbletea` ya está.
+- [x] 4.6 Correr `gofmt -l .`, `go vet ./...` (también con `GOOS=windows` y `GOOS=darwin`), `go test -race ./...`, `openspec validate --all --strict` y el cross-build de los cinco targets. Sumar las líneas bajo `[Unreleased]` en `CHANGELOG.md`. Actualizar el PR a `m6/orchestration` con el título `feat(dashboard): watch and act on every session from one view` y pasarlo a ready. Verificar con `relcheck pr` y el CI verde.

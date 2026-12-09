@@ -62,6 +62,10 @@ That is the workflow `wt` is built for.
   worktree, prints what state it was left in (changes, base, last commit,
   marker) and resumes its agent's conversation. `wt resume` alone picks among
   the sessions you used most recently.
+- 📟 **One board for every session.** `wt dash` shows each session with
+  what its agent is doing, its loose end and its next step, refreshes on its
+  own, and lets you resume, launch, note or close the highlighted one with a
+  key.
 - 🎛️ **Profiles.** `wt create fix-login --profile bugfix` opens the session
   in the terminal, editor and agent the profile names, and `wt resume`
   opens it there again. Without a flag or a profile, nothing opens outside
@@ -215,6 +219,48 @@ NAME   BRANCH  MARK                                          CHANGES  ...
 auth   auth    ⏸️ "Queda pendiente el test de expiración d…"  ~1
 notes  notes   💬 "¿Borro las notas viejas o las archivo?"
 ```
+
+### Watch every session from one board
+
+`wt dash` fills the terminal with one row per session of the current
+repository (`--all-repos`: of every repository under your roots), most
+recently used first: what its agent is doing, its marker and loose end, the
+first line of its next step, its last use, and the changes, base and state
+of `wt list`. It reads the records again every 2 seconds and git every 10,
+never the remote; `r` reads everything now.
+
+```console
+$ wt dash
+wt dash                                                               3
+     NAME   AGENT            MARK                        NEXT                   USED  CHANGES  BASE
+>    auth   claude waiting   ⏸️ "Queda pendiente el te…"  Write the expiry test  3m    ~1       ↑2
+     notes  codex working    🤖                                                 12m            ↑1
+  ^  api                                                                        2d             =
+enter resume  l launch  n note  x close  / filter  r refresh  q quit
+```
+
+| Key | Does |
+|---|---|
+| `Enter` | Close the board and do what `wt resume <session>` does |
+| `l` | Pick a terminal (the profile's comes first) and launch the session there, as `--in`; the board stays open and the profile's editor does not open |
+| `n` | Add a line to the session's journal, as `wt session note` |
+| `x` | Remove the worktree, as `wt remove`, after `y`: never forced, and never the worktree `wt dash` runs in |
+| `/` | Filter the rows, as the picker of `wt cd` does |
+| `r` | Read everything again now |
+| `q`, `Esc` | Leave; `Ctrl-C` leaves with exit code 130 |
+
+The AGENT column says `working` or `waiting` from the hooks of
+`wt agent install`, `running` while an agent that wt started runs there
+without them, and `stopped` when that process is gone, as when its terminal
+was closed. wt knows the last two from `run.toml`, a file it keeps next to
+the session's record while the agent runs: the agent, the pid of the shell
+that runs it and when it started. It is a hint, not a lock: nothing waits
+on it, and a stale one only reads `stopped`. `wt list --json` and
+`wt session show --json` carry it as `run`.
+
+The hooks of `l` and `x` write their output to their logs, as with
+`--json`, so the board stays clean; a hook that fails names its log in the
+status line. With `--dry-run`, every action says what it would do.
 
 ### Let an agent read and note its sessions (MCP)
 
@@ -397,6 +443,7 @@ on every OS.
 | `wt session run <target> [--agent[=<name>]] [--fresh] [--no-agent] [--prompt-file=<path>]` | Run a session in this terminal: its brief, its agent and then your shell, as `--in` does |
 | `wt session edit <target>` | Edit a session's `context.md` (goal, decisions, next step, links) in git's editor |
 | `wt session note <target> [<text>]` | Add a dated line to a session's `journal.md`, or print it |
+| `wt dash [--all-repos] [--no-hooks]` | Watch every session on one board and resume, launch, note or close the highlighted one |
 | `wt agent install\|uninstall <agent>...` | Add or remove the hooks that show whether `claude`, `codex`, `copilot`, `gemini` or `opencode` works (🤖) or waits (💬) |
 | `wt mcp serve` | Serve the sessions to an agent over MCP: tools to read them, keep their notes, marker and context, and, when turned on, create, launch, sync and close them |
 | `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
