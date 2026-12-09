@@ -35,19 +35,19 @@
 
 ## 2. El modelo del tablero
 
-- [ ] 2.1 Exportar de `internal/picker` la regla del filtro (`Matches`) y el recorte de una línea al ancho (D6). Verificar con los tests del picker sin cambios.
-- [ ] 2.2 Crear `internal/dash` con `Model`, `Row`, `Snapshot` y el modo `normal`: dibujo (título con el conteo, encabezado, filas, línea de estado y línea de teclas), movimiento (`↑`/`↓`/`j`/`k`/`Ctrl-N`/`Ctrl-P`/`PgUp`/`PgDn`/`Home`/`End`), scroll, color, y aplicar un `Snapshot` conservando el cursor por clave (D1, D5). Verificar con tests de tabla:
+- [x] 2.1 Exportar de `internal/picker` la regla del filtro (`Matches`) y el recorte de una línea al ancho (D6). Verificar con los tests del picker sin cambios.
+- [x] 2.2 Crear `internal/dash` con `Model`, `Row`, `Snapshot` y el modo `normal`: dibujo (título con el conteo, encabezado, filas, línea de estado y línea de teclas), movimiento (`↑`/`↓`/`j`/`k`/`Ctrl-N`/`Ctrl-P`/`PgUp`/`PgDn`/`Home`/`End`), scroll, color, y aplicar un `Snapshot` conservando el cursor por clave (D1, D5). Verificar con tests de tabla:
   - "Header", "Header of every repository", "Narrow terminal", "More rows than fit", "Down and up" y "Dashboard without color".
   - "Cursor follows its session", y la fila del cursor que desaparece: el cursor queda en su posición o en la última.
   - Menos de 6 líneas de alto.
-- [ ] 2.3 Implementar `dash.Activity` y la columna `AGENT`, con sus colores (D4). Verificar con una tabla de todas las combinaciones de `agent_state` (nulo, `working`, `waiting`, cerrado), `run` (nulo, vivo, muerto) y el agente de la sesión, incluidos "Agent waiting", "Agent running without hooks", "Terminal closed while working" y "Agent at rest".
-- [ ] 2.4 Implementar los modos `filter`, `choose`, `note`, `confirm` y `busy` del `Model` (D1), con la interfaz `Actions` y un falso. Verificar con tests de tabla:
+- [x] 2.3 Implementar `dash.Activity` y la columna `AGENT`, con sus colores (D4). Verificar con una tabla de todas las combinaciones de `agent_state` (nulo, `working`, `waiting`, cerrado), `run` (nulo, vivo, muerto) y el agente de la sesión, incluidos "Agent waiting", "Agent running without hooks", "Terminal closed while working" y "Agent at rest".
+- [x] 2.4 Implementar los modos `filter`, `choose`, `note`, `confirm` y `busy` del `Model` (D1), con la interfaz `Actions` y un falso. Verificar con tests de tabla:
   - "Filter by agent", "Letters in the filter" y "Escape clears".
   - En `note`, un carácter de control no entra; `Enter` vacío no llama a `Note`.
   - En `confirm`, solo `y` llama a `Close`.
   - En `busy`, las teclas de acción se ignoran y `Ctrl-C` sale con `Interrupted` después del resultado.
   - El mensaje de una acción queda hasta la próxima tecla.
-- [ ] 2.5 Implementar `dash.Run` sobre `bubbletea` con pantalla alternativa, el canal de `Snapshot` y las acciones en `tea.Cmd` (D6). Verificar con tests como los de `picker.Run`: teclas por `In`, `q` da `Quit`, `Esc` sin filtro da `Quit`, `Ctrl-C` da `Interrupted`, `Enter` da `Resume` con la clave, y un `Snapshot` enviado se dibuja.
+- [x] 2.5 Implementar `dash.Run` sobre `bubbletea` con pantalla alternativa, el canal de `Snapshot` y las acciones en `tea.Cmd` (D6). Verificar con tests como los de `picker.Run`: teclas por `In`, `q` da `Quit`, `Esc` sin filtro da `Quit`, `Ctrl-C` da `Interrupted`, `Enter` da `Resume` con la clave, y un `Snapshot` enviado se dibuja.
 
 ## 3. El comando
 
