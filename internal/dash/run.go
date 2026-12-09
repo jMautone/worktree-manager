@@ -19,6 +19,9 @@ type Options struct {
 	// Width and Height are the size of an output that is not a terminal,
 	// 80x24 when zero. A terminal reports its own size.
 	Width, Height int
+	// Frame, when not nil, gets every frame as it is drawn, without
+	// control sequences: what the terminal shows. Tests read it.
+	Frame func(string)
 }
 
 // Program is a running dashboard, to which the caller sends what it reads
@@ -48,6 +51,7 @@ func Run(ctx context.Context, opts Options, m Model, start func(Program)) (Resul
 	}
 	popts = append(popts, tea.WithWindowSize(w, h))
 	m.resize(w, h)
+	m.frame = opts.Frame
 	p := tea.NewProgram(m, popts...)
 	if start != nil {
 		start(Program{p})

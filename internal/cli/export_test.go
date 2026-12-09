@@ -153,3 +153,19 @@ func HideApplications(root string) (restore func()) {
 	}
 	return func() { appDirExists = saved }
 }
+
+// SetDashIntervals makes wt dash read again every light and heavy, until
+// restore is called.
+func SetDashIntervals(light, heavy time.Duration) (restore func()) {
+	l, h := dashLight, dashHeavy
+	dashLight, dashHeavy = light, heavy
+	return func() { dashLight, dashHeavy = l, h }
+}
+
+// WatchDash gives every frame wt dash draws to frame, until restore is
+// called.
+func WatchDash(frame func(string)) (restore func()) {
+	saved, w, h := dashFrame, dashWidth, dashHeight
+	dashFrame, dashWidth, dashHeight = frame, 200, 30
+	return func() { dashFrame, dashWidth, dashHeight = saved, w, h }
+}

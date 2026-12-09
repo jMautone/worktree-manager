@@ -150,6 +150,8 @@ type Model struct {
 	width, height int
 
 	result Result
+
+	frame func(string) // see Options.Frame
 }
 
 // New is a dashboard over rows, with header as the header line, the cursor
@@ -534,7 +536,11 @@ func (m *Model) measure() {
 
 // View implements tea.Model: the dashboard on the alternate screen.
 func (m Model) View() tea.View {
-	v := tea.NewView(m.Render())
+	r := m.Render()
+	if m.frame != nil {
+		m.frame(r)
+	}
+	v := tea.NewView(r)
 	v.AltScreen = true
 	return v
 }

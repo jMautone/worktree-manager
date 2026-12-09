@@ -51,30 +51,30 @@
 
 ## 3. El comando
 
-- [ ] 3.1 Sumar `wt dash` con `--all-repos` y `--no-hooks`, sus errores de uso y las filas de `pickSet` ordenadas con `orderByUse` (D5, D8). Verificar con tests in-process:
+- [x] 3.1 Sumar `wt dash` con `--all-repos` y `--no-hooks`, sus errores de uso y las filas de `pickSet` ordenadas con `orderByUse` (D5, D8). Verificar con tests in-process:
   - "Not a terminal", "Output to a pipe", "JSON", "An argument" y "Without the function".
   - "Most recent first", "Every repository from outside" y "Outside a repository without roots".
   - "Next step and last use" y "Loose end in the row".
-- [ ] 3.2 Implementar el refresco de D5: liviano cada 2 s, pesado cada 10 s, `r` y la relectura después de una acción, sin pisar una lectura pesada en curso, y los warnings al salir, una vez cada uno. Verificar con tests in-process con intervalos cortos:
+- [x] 3.2 Implementar el refresco de D5: liviano cada 2 s, pesado cada 10 s, `r` y la relectura después de una acción, sin pisar una lectura pesada en curso, y los warnings al salir, una vez cada uno. Verificar con tests in-process con intervalos cortos:
   - "Marker appears", "New worktree" y "Refresh at once".
   - "Warning after closing": el warning sale una sola vez aunque el registro se lea muchas veces.
   - Ningún archivo cambia por refrescar (`mtime` de los registros).
-- [ ] 3.3 Implementar retomar: `CanResume` antes de cerrar y, al salir con `Resume`, el camino de `wt resume` con el `cdTarget` de la fila y `--no-hooks` (D6). Verificar con tests in-process:
+- [x] 3.3 Implementar retomar: `CanResume` antes de cerrar y, al salir con `Resume`, el camino de `wt resume` con el `cdTarget` de la fila y `--no-hooks` (D6). Verificar con tests in-process:
   - "Resume a session", "Exit code of the agent" y "Resume without the function".
   - Con `--dry-run`, la salida de `wt resume --dry-run`.
-- [ ] 3.4 Implementar lanzar sobre `planResumeRun`/`resumeRun` con `a.json`, `noEditor` y el launcher elegido, y la lista de terminales con el del perfil primero (D2). Verificar con tests in-process:
+- [x] 3.4 Implementar lanzar sobre `planResumeRun`/`resumeRun` con `a.json`, `noEditor` y el launcher elegido, y la lista de terminales con el del perfil primero (D2). Verificar con tests in-process:
   - "Launch a session", "Terminal of the profile first", "No editor from the dashboard" y "Launch fails".
   - Sin terminales definidas (con `GOOS` falso sin presets): el mensaje con `[launchers]`.
   - "Hook output in its log".
   - Con `--dry-run`: `would launch …`, y `rec` no corre.
-- [ ] 3.5 Implementar anotar sobre `noteOp` (D6). Verificar con tests in-process: "Note a session", "Cancel a note" y, con `--dry-run`, `would note feat` sin diario.
-- [ ] 3.6 Implementar cerrar sobre `removeOp` con `stay`, la pregunta del plan, el aviso de `run` vivo y el rechazo del propio worktree (D3, D7). Verificar con tests in-process:
+- [x] 3.5 Implementar anotar sobre `noteOp` (D6). Verificar con tests in-process: "Note a session", "Cancel a note" y, con `--dry-run`, `would note feat` sin diario.
+- [x] 3.6 Implementar cerrar sobre `removeOp` con `stay`, la pregunta del plan, el aviso de `run` vivo y el rechazo del propio worktree (D3, D7). Verificar con tests in-process:
   - "Close a merged session", "Cancel the close", "Close with changes", "Agent running" y "Own worktree" (también con `-C`).
   - El principal: el mensaje de `wt remove`, sin preguntar.
   - "Hook fails during a close" y un hook del repo sin aprobar (mensaje con `wt hook approve`).
   - "Preview a close".
-- [ ] 3.7 Implementar salir: "Quit" y "Ctrl-C", y que una acción en curso termina antes de salir. Verificar con tests in-process.
-- [ ] 3.8 Probar de punta a punta en `cmd/git-wt`: `wt dash` con stdin y stdout que no son terminal sale con 2; y `run.toml` con el binario y un agente que espera un archivo, visto por `wt list --json`.
+- [x] 3.7 Implementar salir: "Quit" y "Ctrl-C", y que una acción en curso termina antes de salir. Verificar con tests in-process.
+- [x] 3.8 Probar de punta a punta en `cmd/git-wt`: `wt dash` con stdin y stdout que no son terminal sale con 2; y `run.toml` con el binario y un agente que espera un archivo, visto por `wt list --json`.
 
 ## 4. Documentación e integración
 
