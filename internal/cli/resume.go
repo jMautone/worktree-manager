@@ -210,7 +210,13 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 	} else if t, err = a.cdDestination(ctx, dir, args[0]); err != nil {
 		return err
 	}
+	return a.resumeAt(ctx, t, f)
+}
 
+// resumeAt resumes the session of t as wt resume does once it knows it:
+// with --dry-run it prints what it would do; otherwise it runs the hooks,
+// moves the shell or launches, prints the brief and runs the agent.
+func (a *app) resumeAt(ctx context.Context, t cdTarget, f resumeFlags) error {
 	run, err := a.planResumeRun(ctx, t, f)
 	if err != nil {
 		return err

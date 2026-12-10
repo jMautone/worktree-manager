@@ -41,7 +41,9 @@ wt list never fetches.
 base, and SUBJECT, the subject of the HEAD commit, and puts after a
 marker of ⏸️, 💬 or ✂️ left by an agent the phrase it found, cut to 40
 columns (see "wt agent --help"). The variables of "wt var" are in --json
-only.
+only, and so is run: the agent that wt started there, from the run file
+kept next to the record, with its pid, when it started and whether that
+process is still alive (see "wt dash --help").
 
 --all-repos lists, from anywhere, the worktrees of every repository under
 the roots in repos_root (as in "wt repos"), with the REPO column naming
@@ -526,6 +528,16 @@ type sessionFields struct {
 	// AgentState is what the hooks of an agent recorded (see the
 	// agent-integrations capability), with words, never the markers.
 	AgentState *agentStateJSON `json:"agent_state"`
+	// Run is the session's run file, a hint that an agent wt started runs
+	// there (see the sessions capability, "Run file").
+	Run *runJSON `json:"run"`
+}
+
+type runJSON struct {
+	Agent   string `json:"agent"`
+	PID     int    `json:"pid"`
+	Started string `json:"started"`
+	Alive   bool   `json:"alive"`
 }
 
 type agentStateJSON struct {
@@ -550,6 +562,9 @@ func toSessionFields(s session.State) sessionFields {
 		if l := a.LooseEnd; l != nil {
 			f.AgentState.LooseEnd = &looseEndJSON{Kind: l.Kind, Text: nullable(l.Text), Time: jsonTime(l.Time)}
 		}
+	}
+	if r := s.Run; r != nil {
+		f.Run = &runJSON{Agent: r.Agent, PID: r.PID, Started: r.Started.UTC().Format(time.RFC3339), Alive: r.Alive}
 	}
 	return f
 }

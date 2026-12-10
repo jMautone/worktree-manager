@@ -58,8 +58,10 @@ A field without a value is left out, except agent. "wt session show" adds
 the paths of the session's context and journal, when it has them. With
 --json, print the wt.session.v1 document instead: repo, repo_path, name,
 path, branch, main, record, agent, profile, created, last_used, marker,
-vars, context_file, journal_file, next_step, and the state fields of "wt
-list --json".`
+vars, context_file, journal_file, next_step, run, and the state fields
+of "wt list --json". run is the agent that wt started in the session,
+with its pid, when it started and whether that process is still alive;
+it is null when wt runs no agent there.`
 
 func (a *app) sessionCommand() *cobra.Command {
 	cmd := &cobra.Command{
