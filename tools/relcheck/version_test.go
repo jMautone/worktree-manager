@@ -63,6 +63,8 @@ func TestOpenMinor(t *testing.T) {
 		{[]string{"v0.1.0", "v0.1.0-alpha.1"}, Minor{0, 2}}, // order of input does not matter
 		{[]string{"v0.4.0-alpha.3", "v0.4.0"}, Minor{1, 0}}, // M5 ships 1.0
 		{[]string{"v1.0.0"}, Minor{1, 1}},
+		{[]string{"v1.0.0", "v1.1.0"}, Minor{1, 2}}, // M7 follows M6
+		{[]string{"v1.2.0-alpha.1"}, Minor{1, 2}},
 	}
 	for _, c := range cases {
 		got, err := OpenMinor(mustVersions(t, c.published...))
@@ -73,7 +75,7 @@ func TestOpenMinor(t *testing.T) {
 }
 
 func TestOpenMinorErrors(t *testing.T) {
-	for _, published := range [][]string{{"v1.1.0"}, {"v0.5.0"}} {
+	for _, published := range [][]string{{"v1.2.0"}, {"v0.5.0"}} {
 		if _, err := OpenMinor(mustVersions(t, published...)); err == nil {
 			t.Errorf("OpenMinor(%v) succeeded, want error", published)
 		}
