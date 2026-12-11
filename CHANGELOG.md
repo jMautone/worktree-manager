@@ -7,6 +7,8 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-10
+
 ### Added
 
 - A session's context: `context.md`, next to its record under

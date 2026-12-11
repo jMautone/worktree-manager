@@ -606,7 +606,7 @@ milestone are on [Releases](https://github.com/jMautone/worktree-manager/release
 | ✅ | **Closing the loop**: hooks, project hooks, sync, merge | `0.3.0` | released |
 | ✅ | **Richness**: one rich list view, branch state, picker, statusline | `0.4.0` | released |
 | ✅ | **Extension and sessions**: agents, sessions, resume, launchers, profiles, doctor, aliases and plugins | `1.0.0` | released |
-| ⏳ | **Orchestration**: session context, agent integrations, MCP server, dashboard | `1.1.0` | |
+| ✅ | **Orchestration**: session context, agent integrations, MCP server, dashboard | `1.1.0` | released |
 | ⏳ | **Product**: distribution, docs generation, forge, LLM commits | `1.2.0` | |
 
 The full design is in [docs/design/product.md](docs/design/product.md)
