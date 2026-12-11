@@ -199,7 +199,7 @@ func (a *app) runAlias(ctx context.Context, res extend.Resolution, args []string
 		_, err := fmt.Fprintf(a.env.Stdout, "would run %s in %s\n", line, dir)
 		return err
 	}
-	code, err := runCommand(dir, line, a.extensionEnviron(), a.env.Stdin, a.env.Stdout, a.env.Stderr)
+	code, err := runCommand(dir, line, a.extensionEnviron(), a.env.Stdin, a.env.Stdout, a.env.Stderr, nil)
 	if err != nil {
 		return &Error{Code: ExitError, Msg: fmt.Sprintf("cannot run alias %s: %v", res.Name, err)}
 	}
@@ -248,16 +248,12 @@ func (a *app) addState(ctx context.Context, dir string, w worktree.Worktree, val
 	if err := a.assignIDs(st, ws); err != nil {
 		return err
 	}
+	addContextFile(values, st, ws[0].ID)
 	s, err := loadState(st, ws[0])
 	if err != nil {
 		return err
 	}
-	if s.Marker != nil {
-		values["marker"] = s.Marker.Text
-	}
-	for k, v := range s.Vars {
-		values["var."+k] = v
-	}
+	addStateValues(values, s)
 	return nil
 }
 
@@ -274,7 +270,7 @@ func (a *app) runExternal(res extend.Resolution, args []string, dir string) erro
 	var code int
 	var err error
 	if a.env.GOOS == "windows" {
-		code, err = runCommand(dir, process.ArgvLine("windows", argv), env, a.env.Stdin, a.env.Stdout, a.env.Stderr)
+		code, err = runCommand(dir, process.ArgvLine("windows", argv), env, a.env.Stdin, a.env.Stdout, a.env.Stderr, nil)
 	} else {
 		code, err = runArgv(dir, argv, env, a.env.Stdin, a.env.Stdout, a.env.Stderr)
 	}

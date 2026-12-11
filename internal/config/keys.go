@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/jMautone/worktree-manager/internal/hook"
+	"github.com/jMautone/worktree-manager/internal/session"
 	"github.com/jMautone/worktree-manager/internal/template"
 )
 
@@ -297,6 +298,16 @@ func Keys(goos string) Registry {
 			FromEnv:  parseBoolEnv,
 		},
 		Key{
+			// Which tools the MCP server exposes is the user's choice: a
+			// repository must not open a tool an agent could misuse.
+			Name:     "mcp.tools",
+			Type:     "group list",
+			Default:  []string{"read", "sessions"},
+			InRepo:   false,
+			Validate: validateGroups,
+			FromEnv:  splitCommaList,
+		},
+		Key{
 			// Each alias names a command line of the user's (the
 			// aliases-plugins capability). A repository may not declare
 			// one: it would be code that runs without approval.
@@ -320,7 +331,7 @@ func Keys(goos string) Registry {
 			Name:     "resume",
 			Type:     "argument list",
 			Default:  []string{},
-			Validate: validateArgv(true),
+			Validate: validateArgv(true, session.ResumeRefVar),
 			NoEnv:    true,
 		},
 		Key{
@@ -329,6 +340,26 @@ func Keys(goos string) Registry {
 			Type:     "string table",
 			Default:  map[string]string{},
 			Validate: validateStringTable,
+			NoEnv:    true,
+		},
+		// context is added after command or resume when the session has a
+		// context.md (the session-context capability).
+		Key{
+			Table:    "agents",
+			Name:     "context",
+			Type:     "argument list",
+			Default:  []string{},
+			Validate: validateArgv(true),
+			NoEnv:    true,
+		},
+		// prompt is added after command and context when the agent starts
+		// with a task; {prompt} is the task, and is valid only here.
+		Key{
+			Table:    "agents",
+			Name:     "prompt",
+			Type:     "argument list",
+			Default:  []string{},
+			Validate: validateArgv(true, session.PromptVar),
 			NoEnv:    true,
 		},
 		// detect is what wt doctor runs to tell whether the agent works on
@@ -640,8 +671,9 @@ func checkEntry(table, what string) func(any, *Config) error {
 // none of them blank, each a template with the variables of the hooks of
 // create. Elements are kept as written: the command that runs them renders
 // them. The value is a []string, never nil.
-func validateArgv(allowEmpty bool) func(any) (any, error) {
+func validateArgv(allowEmpty bool, extra ...string) func(any) (any, error) {
 	vars := hook.TemplateVars(hook.PostCreate)
+	vars.Names = append(slices.Clone(vars.Names), extra...)
 	return func(v any) (any, error) {
 		elems, err := stringElems(v)
 		if err != nil {
@@ -860,6 +892,54 @@ func validateCommands(e hook.Event) func(any) (any, error) {
 		}
 		return commands, nil
 	}
+}
+
+// MCPGroups are the groups of tools of the MCP server, the values of
+// mcp.tools. internal/mcp keeps the same list; a test compares them.
+var MCPGroups = []string{"read", "sessions", "orchestration"}
+
+// validateGroups accepts an array of names of groups of tools of the MCP
+// server. The value is a []string, never nil, so an empty list is [] in
+// JSON.
+func validateGroups(v any) (any, error) {
+	var elems []any
+	switch v := v.(type) {
+	case []any:
+		elems = v
+	case []string:
+		for _, s := range v {
+			elems = append(elems, s)
+		}
+	case string:
+		return nil, fmt.Errorf("expected an array of strings, got a string; write it as [%q]", v)
+	default:
+		return nil, fmt.Errorf("expected an array of strings, got %s", describe(v))
+	}
+	groups := make([]string, 0, len(elems))
+	for i, e := range elems {
+		s, ok := e.(string)
+		if !ok {
+			return nil, fmt.Errorf("expected an array of strings, element %d is %s", i+1, describe(e))
+		}
+		if !slices.Contains(MCPGroups, s) {
+			return nil, fmt.Errorf("%q is not a group of tools; the groups are %s", s, strings.Join(MCPGroups, ", "))
+		}
+		groups = append(groups, s)
+	}
+	return groups, nil
+}
+
+// splitCommaList reads a list of names from the environment, split at ,
+// with the spaces around each element removed. Empty elements are
+// dropped.
+func splitCommaList(s string) (any, error) {
+	elems := []any{}
+	for _, e := range strings.Split(s, ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			elems = append(elems, e)
+		}
+	}
+	return elems, nil
 }
 
 // hasTilde reports whether s is ~ or starts with ~/ (or ~\ on windows).

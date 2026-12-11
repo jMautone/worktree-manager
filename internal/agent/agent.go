@@ -8,6 +8,7 @@ import (
 
 	"github.com/jMautone/worktree-manager/internal/config"
 	"github.com/jMautone/worktree-manager/internal/hook"
+	"github.com/jMautone/worktree-manager/internal/session"
 	"github.com/jMautone/worktree-manager/internal/template"
 )
 
@@ -20,6 +21,8 @@ type Agent struct {
 	Command []string // templates, as written
 	Resume  []string // templates; empty when the agent cannot resume
 	Env     map[string]string
+	Context []string // templates added after Command or Resume when the session has a context
+	Prompt  []string // templates added after Command and Context when the agent starts with a task
 	Detect  []string // as written; empty when wt doctor only looks for the program
 }
 
@@ -37,6 +40,12 @@ func FromConfig(cfg *config.Config) map[string]Agent {
 		}
 		if v, ok := cfg.Get(Table + "." + name + ".resume"); ok {
 			a.Resume, _ = v.Value.([]string)
+		}
+		if v, ok := cfg.Get(Table + "." + name + ".context"); ok {
+			a.Context, _ = v.Value.([]string)
+		}
+		if v, ok := cfg.Get(Table + "." + name + ".prompt"); ok {
+			a.Prompt, _ = v.Value.([]string)
 		}
 		if v, ok := cfg.Get(Table + "." + name + ".detect"); ok {
 			a.Detect, _ = v.Value.([]string)
@@ -81,9 +90,42 @@ func Select(agents map[string]Agent, name string, bare bool, def string) (Agent,
 	}
 }
 
+// WithContext is argv, an agent's command or resume, followed by its
+// context arguments when the session has a context (hasContext).
+func WithContext(argv []string, a Agent, hasContext bool) []string {
+	if !hasContext || len(a.Context) == 0 {
+		return argv
+	}
+	return append(append([]string(nil), argv...), a.Context...)
+}
+
 // vars are the variables of an agent's arguments: those of the hooks of
-// create.
-var vars = hook.TemplateVars(hook.PostCreate)
+// create, in resume also the id of the conversation, and in prompt the
+// task. The configuration checks that each field uses only its own.
+var vars = func() template.Vars {
+	v := ResumeVars()
+	v.Names = append(v.Names, session.PromptVar)
+	return v
+}()
+
+// ResumeVars are the variables of the elements of an agent's resume: those
+// of the hooks of create and session.ResumeRefVar.
+func ResumeVars() template.Vars {
+	v := hook.TemplateVars(hook.PostCreate)
+	v.Names = append(slices.Clone(v.Names), session.ResumeRefVar)
+	return v
+}
+
+// UsesResumeRef reports whether an element of argv uses the id of the
+// conversation.
+func UsesResumeRef(argv []string) bool {
+	for _, src := range argv {
+		if t, err := template.ParseVars(src, vars); err == nil && t.Uses(session.ResumeRefVar) {
+			return true
+		}
+	}
+	return false
+}
 
 // Argv renders each element of argv with values. The configuration already
 // validated the templates; an error is returned rather than trusted away.

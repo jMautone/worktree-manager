@@ -45,8 +45,11 @@ post-commit run in the background, with their output in a log.
 
 A command is a template, like worktree_path, with {repo}, {repo_parent},
 {repo_path}, {name} (the worktree's NAME, as in "wt list"), {branch},
-{path}, {base} in the events of create, and {target} in those of merge. Values are inserted as they
-are: write the quotes a path with spaces needs. {{ and }} write a literal
+{path}, {base} in the events of create, {target} in those of merge, and
+{context_file} (the path of the session's context.md, which may not exist
+yet) in every event but pre-create, and the worktree's state: {marker},
+{loose_end} (the phrase of what an agent's session left open, see "wt
+agent --help") and {var.<key>}. Values are inserted as they are: write the quotes a path with spaces needs. {{ and }} write a literal
 { and }, as in awk '{{print $1}}'.
 
 Every template takes the filters sanitize (a valid directory name),
@@ -69,11 +72,23 @@ of the user file, with no environment variable:
   resume  = ["claude", "--continue"]  # how it resumes its last conversation
   env     = { EDITOR = "code --wait" }  # variables added to its environment
   detect  = ["claude", "--version"]   # what "wt doctor" runs to check it
+  context = ["--append-system-prompt-file", "{context_file}"]
+                                      # added when the session has a context
+  prompt  = ["{prompt}"]              # added to start it with a task
 
-command is required; resume, env and detect are optional. Each element of
-command and resume is one argument, and a template with the variables of
-the hooks of create; detect is run as written, with no template. A <name> is lowercase letters, digits and -, starting with a
-letter. wt defines claude, codex, copilot, gemini and opencode as presets:
+command is required; resume, env, detect, context and prompt are optional.
+Each element of command, resume, context and prompt is one argument, and a
+template with the variables of the hooks of create; detect is run as
+written, with no template. context is appended to command or resume only
+when the session has a context.md ("wt session edit"); only the claude
+preset sets it. prompt is appended, after context, only to command, when
+"wt create --prompt" or "wt resume --prompt" gives a task, which is
+{prompt}, a variable of prompt only; every preset sets it. An agent also gets WT_SESSION, WT_SESSION_DIR and WT_CONTEXT_FILE in
+its environment. resume may also use {agent_state.resume_ref}, the id of
+the agent's conversation that its hooks recorded ("wt agent install"), as
+in resume = ["claude", "--resume", "{agent_state.resume_ref}"]; a session
+without one starts a new conversation with command. A <name> is lowercase
+letters, digits and -, starting with a letter. wt defines claude, codex, copilot, gemini and opencode as presets:
 a table [agents.claude] replaces only the fields it sets. A repository's
 .wt.toml may set neither agent nor agents.
 
@@ -138,7 +153,8 @@ the table [aliases] of the user file, with no environment variable:
 An alias is a command line, run like -x by sh -c on macOS and Linux and
 by cmd.exe on Windows, in the current directory, and wt exits with its
 exit code. It is a template with the variables of the hooks of every
-event ({repo}, {name}, {branch}, {path}, {marker}, {var.<key>}, ...) of
+event ({repo}, {name}, {branch}, {path}, {marker}, {loose_end},
+{var.<key>}, ...) of
 the worktree you are in, and {args}: the arguments after its name, each
 quoted as one argument. Without {args}, they are appended. A name is
 lowercase letters, digits and -; one that is a command of wt never runs.
@@ -149,7 +165,14 @@ record ("wt mark", "wt var", its agent and times) moves to the repository's
 .git/wt/archive. To delete it instead, set in the user file:
 
   [session]
-  archive = false           # or WT_SESSION_ARCHIVE=false`,
+  archive = false           # or WT_SESSION_ARCHIVE=false
+
+"wt mcp serve" exposes the groups of tools in mcp.tools, both by default
+(see "wt mcp --help"). Only the user file sets it, or WT_MCP_TOOLS,
+separated by commas:
+
+  [mcp]
+  tools = ["read"]          # or WT_MCP_TOOLS=read: no tool that writes`,
 		Args: unknownSubcommand,
 		RunE: action(func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
@@ -167,6 +190,11 @@ func (a *app) repoRootForConfig(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return a.configRoot(ctx, dir)
+}
+
+// configRoot is repoRootForConfig for the directory dir.
+func (a *app) configRoot(ctx context.Context, dir string) (string, error) {
 	repo, err := a.optionalRepository(ctx, dir)
 	if err != nil {
 		return "", err
@@ -240,6 +268,58 @@ func existence(exists bool) string {
 }
 
 // configValueJSON is one key in wt.config.list.v1 and wt.config.get.v1.
+// configListJSON is the wt.config.list.v1 document.
+type configListJSON struct {
+	Schema string            `json:"schema"`
+	Keys   []configValueJSON `json:"keys"`
+}
+
+func configListDocument(values []config.Value) configListJSON {
+	keys := make([]configValueJSON, 0, len(values))
+	for _, v := range values {
+		keys = append(keys, configValueJSON{v.Key, v.Value, string(v.Source)})
+	}
+	return configListJSON{"wt.config.list.v1", keys}
+}
+
+// tableDefaults are the keys that name the entry of a named table used by
+// default, which configTableOp puts before the table's keys.
+var tableDefaults = map[string]string{"agents": "agent", "profiles": "default_profile"}
+
+// configTableValues are the values of the named table table, in their
+// order, after the key of its default entry, if it has one.
+func configTableValues(values []config.Value, table string) []config.Value {
+	var out []config.Value
+	if def, ok := tableDefaults[table]; ok {
+		for _, v := range values {
+			if v.Key == def {
+				out = append(out, v)
+			}
+		}
+	}
+	for _, v := range values {
+		if strings.HasPrefix(v.Key, table+".") {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// configTableOp is wt config list in dir with only the keys of the named
+// table table (agents, launchers or profiles), as list_agents,
+// list_launchers and list_profiles return it.
+func (a *app) configTableOp(ctx context.Context, dir, table string) (configListJSON, error) {
+	root, err := a.configRoot(ctx, dir)
+	if err != nil {
+		return configListJSON{}, err
+	}
+	cfg, err := a.loadConfig(root)
+	if err != nil {
+		return configListJSON{}, err
+	}
+	return configListDocument(configTableValues(cfg.Values, table)), nil
+}
+
 type configValueJSON struct {
 	Key    string `json:"key"`
 	Value  any    `json:"value"`
@@ -282,14 +362,7 @@ func (a *app) configListCommand() *cobra.Command {
 				return err
 			}
 			if a.json {
-				keys := make([]configValueJSON, 0, len(cfg.Values))
-				for _, v := range cfg.Values {
-					keys = append(keys, configValueJSON{v.Key, v.Value, string(v.Source)})
-				}
-				return a.writeJSON(struct {
-					Schema string            `json:"schema"`
-					Keys   []configValueJSON `json:"keys"`
-				}{"wt.config.list.v1", keys})
+				return a.writeJSON(configListDocument(cfg.Values))
 			}
 			rows := [][]cell{{
 				{text: "KEY", style: styleBold},

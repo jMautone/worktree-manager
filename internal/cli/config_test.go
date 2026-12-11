@@ -139,7 +139,7 @@ func TestConfigListSources(t *testing.T) {
 	keys, _ := doc["keys"].([]any)
 	// Three keys for each launcher preset of this OS: none on Linux.
 	presets, _ := launch.Presets(runtime.GOOS)[launch.Table].(map[string]any)
-	if doc["schema"] != "wt.config.list.v1" || len(keys) != 41+3*len(presets) {
+	if doc["schema"] != "wt.config.list.v1" || len(keys) != 52+3*len(presets) {
 		t.Fatalf("document = %v", doc)
 	}
 	first, _ := keys[0].(map[string]any)

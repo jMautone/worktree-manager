@@ -124,36 +124,69 @@ type syncResult struct {
 	head    string // HEAD afterwards
 }
 
-// sync runs wt sync in three phases, so that nothing is rebased until every
-// check passed: the targets, then each repository's base (fetched and
-// resolved), then the worktrees one at a time.
+// sync runs wt sync, writing a line for each worktree, or the JSON
+// document once every worktree is synced.
 func (a *app) sync(ctx context.Context, names []string, f syncFlags, interrupts <-chan os.Signal) error {
 	dir, err := a.workdir()
 	if err != nil {
 		return err
 	}
-	targets, repos, err := a.syncTargets(ctx, dir, names, f.all)
+	var fetched func([]string) error
+	var line func(syncResult) error
+	if !a.json {
+		fetched = func(remotes []string) error {
+			if !a.dryRun {
+				return nil
+			}
+			for _, remote := range remotes {
+				if _, err := fmt.Fprintf(a.env.Stdout, "would fetch %s\n", remote); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		line = func(r syncResult) error {
+			t := r.target
+			_, err := fmt.Fprintln(a.env.Stdout, worktree.SyncLine(t.label, t.repo.base, r.outcome, r.detail, a.dryRun))
+			return err
+		}
+	}
+	results, err := a.syncOp(ctx, dir, names, f, interrupts, fetched, line)
 	if err != nil {
 		return err
 	}
-	var fetched []string
+	if a.json {
+		return a.writeJSON(syncDocument(results, a.dryRun))
+	}
+	return nil
+}
+
+// syncOp syncs from dir in three phases, so that nothing is rebased until
+// every check passed: the targets, then each repository's base (fetched
+// and resolved), then the worktrees one at a time. fetched receives the
+// remotes fetched once every base is resolved, and line each worktree's
+// result as it ends; either may be nil. It fails with the summary of
+// syncReport when a worktree is not synced.
+func (a *app) syncOp(ctx context.Context, dir string, names []string, f syncFlags, interrupts <-chan os.Signal, fetched func([]string) error, line func(syncResult) error) ([]syncResult, error) {
+	targets, repos, err := a.syncTargets(ctx, dir, names, f.all)
+	if err != nil {
+		return nil, err
+	}
+	var remotes []string
 	for _, r := range repos {
 		if pending(interrupts) {
-			return &Error{Code: ExitInterrupted, Msg: fmt.Sprintf("interrupted: %d of %d worktrees not synced", len(targets), len(targets))}
+			return nil, &Error{Code: ExitInterrupted, Msg: fmt.Sprintf("interrupted: %d of %d worktrees not synced", len(targets), len(targets))}
 		}
 		if err := a.syncBase(ctx, r, f); err != nil {
-			return err
+			return nil, err
 		}
 		if r.fetch != "" {
-			fetched = append(fetched, r.fetch)
+			remotes = append(remotes, r.fetch)
 		}
 	}
-
-	if a.dryRun && !a.json {
-		for _, remote := range fetched {
-			if _, err := fmt.Fprintf(a.env.Stdout, "would fetch %s\n", remote); err != nil {
-				return err
-			}
+	if fetched != nil {
+		if err := fetched(remotes); err != nil {
+			return nil, err
 		}
 	}
 	results := make([]syncResult, 0, len(targets))
@@ -164,20 +197,17 @@ func (a *app) sync(ctx context.Context, names []string, f syncFlags, interrupts 
 		}
 		r := a.syncOne(ctx, t)
 		results = append(results, r)
-		if !a.json {
-			if _, err := fmt.Fprintln(a.env.Stdout, worktree.SyncLine(t.label, t.repo.base, r.outcome, r.detail, a.dryRun)); err != nil {
-				return err
+		if line != nil {
+			if err := line(r); err != nil {
+				return nil, err
 			}
 		}
 	}
 	interrupted = interrupted || pending(interrupts)
 	if err := syncReport(results, len(targets), interrupted); err != nil {
-		return err
+		return nil, err
 	}
-	if a.json {
-		return a.writeJSON(syncDocument(results, a.dryRun))
-	}
-	return nil
+	return results, nil
 }
 
 // syncTargets resolves what wt sync syncs: the current worktree, the

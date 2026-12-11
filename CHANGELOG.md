@@ -7,6 +7,147 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-10
+
+### Added
+
+- A session's context: `context.md`, next to its record under
+  `.git/wt/sessions/<id>/`, with the headings `## Goal`, `## Decisions`,
+  `## Next step` and `## Links`. A session has none until one is written;
+  saving it empty, or unchanged from the template, deletes it. It is
+  archived, or deleted, with the record.
+- `wt session edit <target>` opens the context in git's editor
+  (`git var GIT_EDITOR`), in this terminal, on a copy: `context.md` changes
+  only when the editor exits with 0. Without a terminal it is a usage error.
+- A session's journal: `wt session note <target> <text>` adds a line
+  `- <local time with offset> <text>` to `journal.md`, and
+  `wt session note <target>` prints it.
+- The brief of `wt resume`, `wt session show` and `wt session run` shows
+  `next`, the first line of the context's next step; `wt session show` adds
+  the paths of the context and the journal. `wt.session.v1` gains
+  `context_file`, `journal_file` and `next_step`, with no new version.
+- The agent that wt starts, and the command of `-x`, get `WT_SESSION`
+  (`<repo>:<name>`), `WT_SESSION_DIR` and `WT_CONTEXT_FILE` in their
+  environment. Hooks do not.
+- The template variable `{context_file}`, in every hook event but
+  `pre-create`, and so in the `command` and `resume` of agents and in
+  aliases.
+- `context` in `[agents.<name>]`: arguments appended to `command` or
+  `resume` only when the session has a context. The `claude` preset sets
+  `["--append-system-prompt-file", "{context_file}"]`, so Claude Code gets
+  the context in its system prompt; the other presets set none.
+- `wt agent install <agent>` and `wt agent uninstall <agent>` for `claude`,
+  `codex`, `copilot`, `gemini` and `opencode`: they add, or remove, the
+  hooks that tell wt what the agent does, in the agent's own config
+  (`~/.claude/settings.json`, `$CODEX_HOME/hooks.json`,
+  `~/.copilot/hooks/wt.json`, `~/.gemini/settings.json`, an OpenCode plugin
+  `wt.js`). They keep every other key and hook, `--dry-run` shows what
+  would change, and `--json` prints `wt.integration.v1`. Codex asks to
+  trust new hooks with `/hooks`.
+- With an integration installed, a worktree's marker shows 🤖 while its
+  agent works and 💬 when it waits for you, in `wt list`, `statusline` and
+  the brief. A marker set with `wt mark`, or by another agent, is never
+  changed. When the agent's session ends its marker is cleared (OpenCode
+  tells no end, so its 💬 stays until the next prompt or
+  `wt mark <target> --clear`). The hook
+  never fails the agent's session and prints nothing.
+- `[agent_state]` in a session's record: the agent, its state (`working`,
+  `waiting`), the time, and `resume_ref`, the id of its conversation.
+  `wt.session.v1` and `wt.list.v1` gain `agent_state`, with no new version.
+- The template variable `{agent_state.resume_ref}` in an agent's `resume`,
+  as in `["claude", "--resume", "{agent_state.resume_ref}"]`. A session
+  with no id yet starts a new conversation with `command`, with a warning.
+  The presets keep their `resume`.
+- An `integrations` section in `wt doctor`: whether each agent in use has
+  its integration installed and current, and whether the hooks can find
+  `git-wt` in the `PATH`.
+- Loose ends of Claude Code sessions: when a session closes with something
+  left open, its worktree keeps a marker. ⏸️ means the last message promised
+  more ("queda pendiente…", "next step would be…", `TODO`), 💬 that it asked
+  a question, and ✂️ that the turn was cut. A cut turn is an API error,
+  marked at once through `StopFailure`, or a session closed in the middle of
+  a turn. The detection reads only the last 500 characters of the last
+  message, without code, with a fixed table of Spanish and English phrases;
+  nothing leaves the machine. The other agents are unchanged.
+- `wt agent install claude` adds the `StopFailure` hook. An integration
+  installed before shows as outdated in `wt doctor` until it is installed
+  again.
+- `[agent_state.loose_end]` in a session's record, with `kind` (`pending`,
+  `question`, `interrupted`), `text` and `time`. `wt.list.v1` and
+  `wt.session.v1` gain `agent_state.loose_end`, with no new version.
+- `wt list --full` and the brief show the phrase after the marker; the
+  template variable `{loose_end}` holds it in `wt statusline --format`, the
+  hooks, aliases, launchers and agents.
+- `wt mark` over a marker that an agent set, to replace or clear it, also
+  drops that agent's loose end.
+- `wt mcp serve`, an MCP server over stdin and stdout, for the protocol
+  revisions `2025-06-18`, `2025-11-25` and `2026-07-28`. It has no new
+  dependency: the binary grows by about 0.2 MB. Its tools
+  return the same documents as `--json`, and a failed tool the
+  `wt.error.v1` document with the command's exit code. `wt mcp --help`
+  shows how to register it in each agent; wt never writes that
+  registration.
+- Ten tools in two groups. `read`: `list_repos`, `list_sessions`,
+  `get_session`, `resume_session` (the session, its brief, and the command
+  lines that resume it, without moving, recording or running anything),
+  `list_profiles`, `list_agents` and `list_launchers`. `sessions`:
+  `append_session_note`, `set_session_status` (a marker with the source
+  `mcp`, which the agent hooks keep) and `update_session_context`, which
+  replaces one section (`goal`, `decisions`, `next_step`, `links`) of a
+  session's `context.md`.
+- With `read`, the resources `wt://session/{repo}/{name}/context`,
+  `.../journal` and `.../logs/{event}` (hooks and `launch`; a blocking hook
+  has a log when it ran with `--json` or from a tool), and
+  the prompt `handoff`: a session's brief, its context and its last 20
+  notes.
+- The key `mcp.tools` (user file only, or `WT_MCP_TOOLS` separated by
+  commas): the groups of tools the server exposes, `["read", "sessions"]` by
+  default.
+- `prompt` in `[agents.<name>]`: arguments appended after `command` and
+  `context` to start the agent with a task, with the template variable
+  `{prompt}`, valid only there. Every preset sets it: `claude` and `codex`
+  `["{prompt}"]`, `copilot` `["--interactive", "{prompt}"]`, `gemini`
+  `["--prompt-interactive", "{prompt}"]`, `opencode` `["--prompt",
+  "{prompt}"]`.
+- `wt create --prompt=<task>` and `wt resume --prompt=<task>` start the
+  agent with a task, in a new conversation (`--prompt` implies `--fresh`).
+  A task is up to 4000 bytes, not empty, without control characters but
+  line breaks and tabs, and does not start with `-`; on Windows, its line
+  breaks become spaces. With `--in`, the task goes to the new terminal in a
+  file under `.git/wt/prompts/`, which `wt session run --prompt-file=<path>`
+  reads and deletes.
+- The group of MCP tools `orchestration`, off by default:
+  `create_worktree`, `create_session` (a worktree and a new terminal with
+  an agent and its task), `launch_session` (an existing session in a new
+  terminal), `sync_worktrees` and `close_session`. Each does what its
+  command does with `--json`, hooks and approvals included; they take
+  agents, profiles and launchers by name only, open a terminal and never an
+  editor, and `close_session` removes a worktree only with `confirm: true`,
+  never forced, and never the worktree the server runs in. Their documents
+  add `dry_run`, and `launch` for the two that launch.
+- `wt dash [--all-repos] [--no-hooks]`: a board of the sessions of the
+  current repository, or of every repository under the roots, most recently
+  used first, with what each agent does, its marker and loose end, its next
+  step, its last use and the state of `wt list`. It reads the records every
+  2 seconds and git every 10, never the remote. `Enter` resumes the
+  highlighted session as `wt resume`, `l` launches it in a terminal chosen
+  from a list (the profile's first, never its editor), `n` adds a note to
+  its journal, `x` removes its worktree as `wt remove` after `y` (never
+  forced, never the worktree `wt dash` runs in), `/` filters, `r` reads
+  again and `q` leaves. The hooks of `l` and `x` write to their logs. It
+  needs a terminal and has no `--json`.
+- `run.toml`, next to a session's record while an agent that wt started
+  runs there: the agent, the pid of the shell that runs it and when it
+  started. It is a hint: wt deletes it when the agent ends, and a stale one
+  only reads as stopped. `wt.list.v1` and `wt.session.v1` gain `run`
+  (`agent`, `pid`, `started`, `alive`), null when no agent runs.
+
+### Changed
+
+- A launch no longer passes `WT_SESSION`, `WT_SESSION_DIR` and
+  `WT_CONTEXT_FILE` to the launcher: the launched session gets its own from
+  `wt session run`.
+
 ## [1.0.0] — 2026-12-05
 
 ### Added

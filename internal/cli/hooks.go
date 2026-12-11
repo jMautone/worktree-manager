@@ -355,8 +355,8 @@ func previewHook(b io.Writer, r hook.Run) {
 	}
 }
 
-// withState adds to values the variables of w's state, {marker} and
-// {var.<key>}, as its record says now, when one of events has commands to
+// withState adds to values the variables of w's state, {marker},
+// {loose_end} and {var.<key>}, as its record says now, when one of events has commands to
 // render: the values are read once, when the command starts, so that an
 // event after the record is archived (post-remove) sees them too. An
 // unreadable record warns and leaves them empty, and the hooks run.
@@ -378,16 +378,27 @@ func (p *hookPlanner) withState(w worktree.Worktree, values map[string]string, e
 		p.a.warn(recordWarning(w, err))
 		return values
 	}
+	addContextFile(values, st, ws[0].ID)
 	s, err := loadState(st, ws[0])
 	if err != nil {
 		p.a.warn(recordWarning(w, err))
 		return values
 	}
+	addStateValues(values, s)
+	return values
+}
+
+// addStateValues adds to values the variables of a worktree's state (the
+// hooks capability, "Variables of the worktree's state"): {marker}, the
+// text of its shown loose end as {loose_end}, and {var.<key>}.
+func addStateValues(values map[string]string, s session.State) {
 	if s.Marker != nil {
 		values["marker"] = s.Marker.Text
+	}
+	if l, ok := s.ShownLooseEnd(); ok {
+		values["loose_end"] = l.Text
 	}
 	for k, v := range s.Vars {
 		values[hook.VarPrefix+k] = v
 	}
-	return values
 }

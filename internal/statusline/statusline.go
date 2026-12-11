@@ -26,6 +26,7 @@ type Parts struct {
 	Head           string // the first 7 characters of HEAD
 	Path           string
 	Marker         string
+	LooseEnd       string // the text of the shown loose end
 	Vars           map[string]string
 	Changes        string // CHANGES
 	Base           string // the base's name
@@ -66,7 +67,7 @@ func uneven(counts string) string {
 
 // names are the variables of --format other than {var.<key>}, in the
 // order the help lists them.
-var names = []string{"repo", "name", "branch", "head", "path", "marker", "changes", "base", "base_counts", "upstream", "upstream_counts", "age", "state", "subject"}
+var names = []string{"repo", "name", "branch", "head", "path", "marker", "loose_end", "changes", "base", "base_counts", "upstream", "upstream_counts", "age", "state", "subject"}
 
 // Vars are the variables --format may use.
 var Vars = template.Vars{
@@ -83,6 +84,7 @@ func Values(p Parts) map[string]string {
 		"head":            p.Head,
 		"path":            p.Path,
 		"marker":          p.Marker,
+		"loose_end":       p.LooseEnd,
 		"changes":         p.Changes,
 		"base":            p.Base,
 		"base_counts":     p.BaseCounts,

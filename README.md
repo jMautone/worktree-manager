@@ -62,6 +62,10 @@ That is the workflow `wt` is built for.
   worktree, prints what state it was left in (changes, base, last commit,
   marker) and resumes its agent's conversation. `wt resume` alone picks among
   the sessions you used most recently.
+- 📟 **One board for every session.** `wt dash` shows each session with
+  what its agent is doing, its loose end and its next step, refreshes on its
+  own, and lets you resume, launch, note or close the highlighted one with a
+  key.
 - 🎛️ **Profiles.** `wt create fix-login --profile bugfix` opens the session
   in the terminal, editor and agent the profile names, and `wt resume`
   opens it there again. Without a flag or a profile, nothing opens outside
@@ -156,6 +160,7 @@ changes   ~2 ?1
 base      main ↑3
 commit    15h add the rate limiter
 marker    tests for the 429 path
+next      cover the Retry-After header
 agent     claude
 ```
 
@@ -165,6 +170,139 @@ first. `--agent[=<name>]` gives a session an agent, or another one, `--fresh`
 starts a new conversation and `--no-agent` only jumps and prints the brief.
 `wt session show feat` prints the whole record, and `--json` the
 `wt.session.v1` document.
+
+A session can also keep what it is for. `wt session edit feat` opens its
+`context.md` in git's editor, with four headings: `## Goal`,
+`## Decisions`, `## Next step` and `## Links`; the first line of the next
+step is the brief's `next`. `wt session note feat "429 test written"` adds a
+line to its `journal.md`, and `wt session note feat` prints it. Both live
+with the record and are archived with it. The agent finds them too:
+`WT_SESSION`, `WT_SESSION_DIR` and `WT_CONTEXT_FILE` are in its environment,
+`{context_file}` is a template variable, and the `claude` preset adds the
+context to Claude Code's system prompt when the session has one.
+
+### See which agent waits for you
+
+`wt agent install claude` (or `codex`, `copilot`, `gemini`, `opencode`) adds
+hooks to the agent's own user configuration, so that the marker of its
+session says what it is doing: 🤖 while it works, 💬 once it finishes its
+turn and waits for you, and nothing after it closes. `wt list`,
+`wt statusline` and the brief show it, and `--json` adds `agent_state` with
+words (`working`, `waiting`):
+
+```console
+$ wt list
+NAME        BRANCH      MARK  CHANGES  BASE  ...
+feat        feat        💬    ~2       ↑3
+rate-limit  rate-limit  🤖    +1       ↑1
+```
+
+The hooks run `git-wt agent hook`, by name, so `git-wt` has to be on the
+agent's `PATH`; `wt doctor` checks it. A marker you set with `wt mark` is
+never touched. Codex runs new hooks only after you approve them with
+`/hooks`. `wt agent uninstall claude` removes wt's entries and leaves the
+rest of the file as it was.
+
+With Claude Code, closing a session leaves a mark when something stays
+open: ⏸️ when its last message promised more ("queda pendiente…", "next
+step would be…", a `TODO`), 💬 when it asked you something, and ✂️ when the
+turn was cut by an API error or by closing it halfway. `wt list --full` and
+the brief show the phrase, `{loose_end}` holds it for `wt statusline
+--format` and the hooks, and `--json` adds `agent_state.loose_end`
+(`pending`, `question`, `interrupted`). Only the end of the last message is
+read, code left out; nothing leaves your machine. The mark goes when the
+agent works again in that worktree, or with `wt mark`.
+
+```console
+$ wt list --full
+NAME   BRANCH  MARK                                          CHANGES  ...
+auth   auth    ⏸️ "Queda pendiente el test de expiración d…"  ~1
+notes  notes   💬 "¿Borro las notas viejas o las archivo?"
+```
+
+### Watch every session from one board
+
+`wt dash` fills the terminal with one row per session of the current
+repository (`--all-repos`: of every repository under your roots), most
+recently used first: what its agent is doing, its marker and loose end, the
+first line of its next step, its last use, and the changes, base and state
+of `wt list`. It reads the records again every 2 seconds and git every 10,
+never the remote; `r` reads everything now.
+
+```console
+$ wt dash
+wt dash                                                               3
+     NAME   AGENT            MARK                        NEXT                   USED  CHANGES  BASE
+>    auth   claude waiting   ⏸️ "Queda pendiente el te…"  Write the expiry test  3m    ~1       ↑2
+     notes  codex working    🤖                                                 12m            ↑1
+  ^  api                                                                        2d             =
+enter resume  l launch  n note  x close  / filter  r refresh  q quit
+```
+
+| Key | Does |
+|---|---|
+| `Enter` | Close the board and do what `wt resume <session>` does |
+| `l` | Pick a terminal (the profile's comes first) and launch the session there, as `--in`; the board stays open and the profile's editor does not open |
+| `n` | Add a line to the session's journal, as `wt session note` |
+| `x` | Remove the worktree, as `wt remove`, after `y`: never forced, and never the worktree `wt dash` runs in |
+| `/` | Filter the rows, as the picker of `wt cd` does |
+| `r` | Read everything again now |
+| `q`, `Esc` | Leave; `Ctrl-C` leaves with exit code 130 |
+
+The AGENT column says `working` or `waiting` from the hooks of
+`wt agent install`, `running` while an agent that wt started runs there
+without them, and `stopped` when that process is gone, as when its terminal
+was closed. wt knows the last two from `run.toml`, a file it keeps next to
+the session's record while the agent runs: the agent, the pid of the shell
+that runs it and when it started. It is a hint, not a lock: nothing waits
+on it, and a stale one only reads `stopped`. `wt list --json` and
+`wt session show --json` carry it as `run`.
+
+The hooks of `l` and `x` write their output to their logs, as with
+`--json`, so the board stays clean; a hook that fails names its log in the
+status line. With `--dry-run`, every action says what it would do.
+
+### Let an agent read and note its sessions (MCP)
+
+`wt mcp serve` is an MCP server over stdin and stdout. An agent that
+registers it can see your sessions and keep their memory itself, with the
+same JSON documents as `--json`. Register it once, for every project:
+
+```sh
+claude mcp add --scope user wt -- git-wt mcp serve
+codex mcp add wt -- git-wt mcp serve
+copilot mcp add wt -- git-wt mcp serve
+gemini mcp add --scope user wt git-wt mcp serve
+opencode mcp add wt --global -- git-wt mcp serve
+```
+
+The tools come in three groups. `read` has `list_repos`, `list_sessions`,
+`get_session`, `resume_session` (the brief and the command lines that
+resume a session, without moving anything), `list_profiles`, `list_agents`
+and `list_launchers`. `sessions` writes only in one session's memory:
+`append_session_note`, `set_session_status` (a marker whose source is
+`mcp`, which the agent's hooks leave alone) and `update_session_context`
+(one section of `context.md`). With `read`, each session's context, journal
+and hook logs are resources at `wt://session/{repo}/{name}/...`, and the
+prompt `handoff` hands a session to the agent: its brief, its context and
+its last 20 notes. `read` and `sessions` are on by default; keep only the
+reading ones with `tools = ["read"]`.
+
+`orchestration` is off until you turn it on. It lets a lead agent spread
+work across sessions: `create_worktree`, `create_session` (a worktree and a
+new terminal with an agent and its task), `launch_session` (an existing
+session, in a new terminal), `sync_worktrees` and `close_session`. Each does
+what its command does with `--json`, hooks and their approvals included;
+they take names from your config, never a command line, open a terminal and
+never an editor, and `close_session` removes only with `confirm: true`,
+never forced, and never the worktree the server runs in.
+
+```toml
+[mcp]
+tools = ["read", "sessions", "orchestration"]   # or WT_MCP_TOOLS=read,sessions,orchestration
+```
+
+wt never edits an agent's configuration to register the server.
 
 ### Open a session elsewhere
 
@@ -176,7 +314,12 @@ your editor:
 ```sh
 wt create feat --in warp --agent=claude   # a new Warp tab, with Claude Code in it
 wt resume feat --editor=code              # resume here, and open VS Code too
+wt create feat --in warp --agent=claude --prompt="add the 429 test"
 ```
+
+`--prompt=<task>` starts the agent with a task, in a new conversation, here
+or in the other terminal; each agent's `prompt` arguments say how it takes
+one, and every preset sets them.
 
 wt ships the terminals `terminal` (macOS), `warp` (macOS, Windows) and
 `pwsh` (Windows). Anything else is a line of your config: a program with
@@ -293,11 +436,16 @@ on every OS.
 
 | Command | What it does |
 |---|---|
-| `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>\|--agent[=<name>]\|--no-agent] [--in <launcher>] [--editor=<launcher>] [--profile <name>] [--no-launch]` | Create a worktree on a new branch and move into it; optionally start an agent there, or in another terminal |
+| `wt create <name> [-b <branch>] [--base <ref>] [-x <cmd>\|--agent[=<name>]\|--no-agent] [--prompt=<task>] [--in <launcher>] [--editor=<launcher>] [--profile <name>] [--no-launch]` | Create a worktree on a new branch and move into it; optionally start an agent there, or in another terminal |
 | `wt cd [<name>\|<repo>\|<repo>:<name>\|-\|^\|@] [--all-repos]` | Move the shell to a worktree or a repository; without a target, pick one |
-| `wt resume [<target>] [--agent[=<name>]] [--fresh] [--no-agent] [--in <launcher>] [--editor=<launcher>] [--profile <name>] [--no-launch]` | Move the shell to a session, print its brief and resume its agent; without a target, pick one |
+| `wt resume [<target>] [--agent[=<name>]] [--fresh] [--no-agent] [--prompt=<task>] [--in <launcher>] [--editor=<launcher>] [--profile <name>] [--no-launch]` | Move the shell to a session, print its brief and resume its agent; without a target, pick one |
 | `wt session show <target> [--json]` | Print a session's record: its profile, its agent, last use, variables and state |
-| `wt session run <target> [--agent[=<name>]] [--fresh] [--no-agent]` | Run a session in this terminal: its brief, its agent and then your shell, as `--in` does |
+| `wt session run <target> [--agent[=<name>]] [--fresh] [--no-agent] [--prompt-file=<path>]` | Run a session in this terminal: its brief, its agent and then your shell, as `--in` does |
+| `wt session edit <target>` | Edit a session's `context.md` (goal, decisions, next step, links) in git's editor |
+| `wt session note <target> [<text>]` | Add a dated line to a session's `journal.md`, or print it |
+| `wt dash [--all-repos] [--no-hooks]` | Watch every session on one board and resume, launch, note or close the highlighted one |
+| `wt agent install\|uninstall <agent>...` | Add or remove the hooks that show whether `claude`, `codex`, `copilot`, `gemini` or `opencode` works (🤖) or waits (💬) |
+| `wt mcp serve` | Serve the sessions to an agent over MCP: tools to read them, keep their notes, marker and context, and, when turned on, create, launch, sync and close them |
 | `wt list [--full] [--all-repos]` | List worktrees and their state, of this repository or of all of them |
 | `wt repos` | List the repositories under your roots |
 | `wt each [--all-repos] <cmd>...` | Run a command in every worktree |
@@ -399,6 +547,7 @@ command = ["claude", "--model", "opus"]
 [agents.aider]                         # or define your own
 command = ["aider", "--no-auto-commits"]
 resume  = ["aider", "--restore-chat-history"]
+prompt  = ["--message", "{prompt}"]    # how it starts with a task (--prompt)
 
 [hooks]
 post-create = ['cp "{repo_path}/.env" .env', "npm ci"]
@@ -417,8 +566,12 @@ write a log. `--no-hooks` skips them for one run.
 
 An agent's `command` and `resume` are argument lists, one element per
 argument, so there is no quoting to get right; `env` adds variables to its
-environment. A repository's `.wt.toml` cannot define agents, launchers,
-profiles or aliases.
+environment, and `context` is appended only when the session has a
+`context.md`. With `wt agent install`, `resume` may also use
+`{agent_state.resume_ref}`, the id of the agent's conversation, as in
+`resume = ["claude", "--resume", "{agent_state.resume_ref}"]`; a session with
+no id yet starts a new conversation with `command`, and `wt` says so. A
+repository's `.wt.toml` cannot define agents, launchers, profiles or aliases.
 
 A repository can share its hooks in a `[hooks]` table of its `.wt.toml`. They
 run after yours, and only once you approve them: `wt hook list` shows what
@@ -453,7 +606,7 @@ milestone are on [Releases](https://github.com/jMautone/worktree-manager/release
 | ✅ | **Closing the loop**: hooks, project hooks, sync, merge | `0.3.0` | released |
 | ✅ | **Richness**: one rich list view, branch state, picker, statusline | `0.4.0` | released |
 | ✅ | **Extension and sessions**: agents, sessions, resume, launchers, profiles, doctor, aliases and plugins | `1.0.0` | released |
-| ⏳ | **Orchestration**: session context, agent integrations, MCP server, dashboard | `1.1.0` | |
+| ✅ | **Orchestration**: session context, agent integrations, MCP server, dashboard | `1.1.0` | released |
 | ⏳ | **Product**: distribution, docs generation, forge, LLM commits | `1.2.0` | |
 
 The full design is in [docs/design/product.md](docs/design/product.md)

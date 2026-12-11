@@ -50,7 +50,7 @@ func TestResolveDefaults(t *testing.T) {
 	assertValue(t, cfg, "branch_prefix", "", SourceDefault)
 	assertValue(t, cfg, "fetch_before_create", true, SourceDefault)
 	assertValue(t, cfg, "create_cd", true, SourceDefault)
-	if len(cfg.Values) != 22 || cfg.Values[0].Key != "default_base" || cfg.Values[21].Key != "secret_cmd" {
+	if len(cfg.Values) != 23 || cfg.Values[0].Key != "default_base" || cfg.Values[22].Key != "secret_cmd" {
 		t.Errorf("values not in registry order: %+v", cfg.Values)
 	}
 	if len(cfg.Warnings) != 0 {
@@ -93,6 +93,22 @@ func TestResolvePrecedence(t *testing.T) {
 			t.Errorf("unrelated WT_ vars had an effect: %+v", cfg)
 		}
 	})
+}
+
+// The session variables wt gives an agent are not configuration: no key
+// reads them, whatever the OS.
+func TestSessionVariablesAreNotKeys(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		reg := Keys(goos)
+		e := EnvLayer(reg, env(map[string]string{
+			"WT_SESSION":      "repo:feat",
+			"WT_SESSION_DIR":  "/r/.git/wt/sessions/feat",
+			"WT_CONTEXT_FILE": "/r/.git/wt/sessions/feat/context.md",
+		}))
+		if len(e.Values) != 0 {
+			t.Errorf("%s: session variables resolved to keys: %v", goos, e.Values)
+		}
+	}
 }
 
 func TestResolveUnknownKeyWarns(t *testing.T) {

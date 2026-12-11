@@ -33,6 +33,7 @@ Defines where `wt` reads its configuration from on each operating system, how va
 | `agents.<name>.command` | list of arguments (see the `agents` capability) | the preset's, for a preset (see "Named tables") | no |
 | `agents.<name>.resume` | list of arguments | the preset's, for a preset; otherwise `[]` | no |
 | `agents.<name>.env` | table of strings (see "Table values") | `{}` | no |
+| `agents.<name>.context` | list of arguments (see the `agents` capability, "Agent definitions") | the preset's, for a preset; otherwise `[]` | no |
 | `agents.<name>.detect` | list of arguments (see the `agents` capability, "Agent definitions") | the preset's, for a preset; otherwise `[]` | no |
 | `launchers.<name>.preset` | string: the name of a preset (see the `launchers` capability) | the preset's name, for a default entry; otherwise `""` | no |
 | `launchers.<name>.command` | list of arguments (see the `launchers` capability) | `[]` | no |
@@ -43,8 +44,13 @@ Defines where `wt` reads its configuration from on each operating system, how va
 | `profiles.<name>.hooks` | table of command lists, by hook event (see "Table values") | `{}` | no |
 | `session.archive` | boolean: whether a session's record is archived, rather than deleted, when its worktree stops existing (see the `branch-state` capability, "Archiving a record") | `true` | no |
 | `aliases` | table of strings (see "Table values"): the name and command line of each alias (see the `aliases-plugins` capability, "Alias definitions") | `{}` | no |
+| `mcp.tools` | list of the groups of tools of the MCP server (see the `mcp-server` capability, "Tool groups") | `["read", "sessions"]` | no |
 
 Keys added by later changes SHALL declare the same four properties. The keys `agents.<name>.<field>` exist for each agent `<name>` that a preset or the user file defines, the keys `launchers.<name>.<field>` for each launcher `<name>` that a default entry of the operating system or the user file defines, and the keys `profiles.<name>.<field>` for each profile `<name>` that the user file defines (see "Named tables"). A key whose name contains a `.` SHALL be written in a configuration file as a key of the TOML table named by the part before the `.`: `hooks.post-create` is the key `post-create` of the table `[hooks]`. In a configuration file, a value SHALL have the TOML type of its key: a boolean key takes `true` or `false`, not a string; a list key takes an array of strings, not a single string; an integer key takes an integer, not a string or a float.
+
+#### Scenario: Groups of the MCP server
+- **WHEN** no configuration sets `mcp.tools` and the user runs `wt config get mcp.tools`
+- **THEN** stdout is `read` and `sessions`, each on its own line
 
 #### Scenario: Defaults with no configuration files
 - **WHEN** no user or repository configuration file exists and no `WT_*` variable is set

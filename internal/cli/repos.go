@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 
 	"github.com/spf13/cobra"
 
@@ -34,32 +35,48 @@ func (a *app) reposCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// wt repos needs no repository: outside one, or when git fails,
-			// it only loses the @ marker.
-			repo, _ := a.loadRepository(cmd.Context(), dir)
-			cfg, err := a.loadConfig(repo.root())
+			res, err := a.reposOp(cmd.Context(), dir)
 			if err != nil {
 				return err
 			}
-			if len(reposRoot(cfg)) == 0 {
-				return a.noRootsError()
-			}
-			repos := a.discoverRepos(cfg, a.warn)
-			current := currentRepo(repo, repos)
 			if a.json {
-				return a.writeJSON(reposDocument(repos, current))
+				return a.writeJSON(res.document())
 			}
-			if len(repos) == 0 {
+			if len(res.repos) == 0 {
 				return nil
 			}
 			var buf bytes.Buffer
-			if err := renderTable(&buf, reposRows(repos, current), a.color()); err != nil {
+			if err := renderTable(&buf, reposRows(res.repos, res.current), a.color()); err != nil {
 				return err
 			}
 			_, err = a.env.Stdout.Write(buf.Bytes())
 			return err
 		}),
 	}
+}
+
+// reposResult is what wt repos found: the repositories under the roots,
+// and the index of the one of the directory it ran in, or -1.
+type reposResult struct {
+	repos   []workspace.Repo
+	current int
+}
+
+func (r reposResult) document() reposJSON { return reposDocument(r.repos, r.current) }
+
+// reposOp finds the repositories under the roots. It needs no repository:
+// outside one, or when git fails, only the current one is unknown.
+func (a *app) reposOp(ctx context.Context, dir string) (reposResult, error) {
+	repo, _ := a.loadRepository(ctx, dir)
+	cfg, err := a.loadConfig(repo.root())
+	if err != nil {
+		return reposResult{}, err
+	}
+	if len(reposRoot(cfg)) == 0 {
+		return reposResult{}, a.noRootsError()
+	}
+	repos := a.discoverRepos(cfg, a.warn)
+	return reposResult{repos: repos, current: currentRepo(repo, repos)}, nil
 }
 
 // reposRoot is the effective repos_root.
