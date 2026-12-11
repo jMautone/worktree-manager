@@ -11,6 +11,7 @@ func TestParseTarget(t *testing.T) {
 		"m1/walking-skeleton": {Milestone: 1, Slug: "walking-skeleton"},
 		"m4/session-state":    {Milestone: 4, Slug: "session-state"},
 		"m6/orchestration":    {Milestone: 6, Slug: "orchestration"},
+		"m7/product":          {Milestone: 7, Slug: "product"},
 	}
 	for in, want := range cases {
 		got, err := ParseTarget(in)
@@ -20,6 +21,9 @@ func TestParseTarget(t *testing.T) {
 	}
 	if got := (Target{Milestone: 5, Slug: "sessions"}).Minor(); got != (Minor{1, 0}) {
 		t.Errorf("m5 ships %s, want 1.0", got)
+	}
+	if got := (Target{Milestone: 7, Slug: "product"}).Minor(); got != (Minor{1, 2}) {
+		t.Errorf("m7 ships %s, want 1.2", got)
 	}
 }
 
@@ -32,6 +36,7 @@ func TestParseTargetErrors(t *testing.T) {
 		"m4/Session":        "merges into main or a milestone branch mN/<slug>",
 		"m4/a/b":            "merges into main or a milestone branch mN/<slug>",
 		"v0.4/branch-state": "merges into main or a milestone branch mN/<slug>",
+		"m8/later":          "M8 is not in the milestone table",
 		"m9/later":          "M9 is not in the milestone table",
 	}
 	for in, want := range cases {
@@ -68,6 +73,8 @@ func TestDefaultTarget(t *testing.T) {
 	}{
 		{"v0.9/old", branches, "0.9 is not the minor of a milestone"},
 		{"v1.1/mcp", branches, "no milestone branch m6/<slug> exists for v1.1/"},
+		{"v1.2/forge", branches, "no milestone branch m7/<slug> exists for v1.2/"},
+		{"v1.3/later", branches, "1.3 is not the minor of a milestone"},
 		{"v0.4/picker", []string{"m4/session-state", "m4/other"}, "2 milestone branches m4/<slug> exist; pass --into"},
 	}
 	for _, c := range errCases {

@@ -74,9 +74,9 @@ type Minor struct{ Major, Minor int }
 
 func (m Minor) String() string { return fmt.Sprintf("%d.%d", m.Major, m.Minor) }
 
-// Milestones maps M1..M6 to their minor, in order. M5 ships 1.0.0.
+// Milestones maps M1..M7 to their minor, in order. M5 ships 1.0.0.
 // Keep it in sync with the table in docs/decisions/0002-versionado-y-releases.md.
-var Milestones = []Minor{{0, 1}, {0, 2}, {0, 3}, {0, 4}, {1, 0}, {1, 1}}
+var Milestones = []Minor{{0, 1}, {0, 2}, {0, 3}, {0, 4}, {1, 0}, {1, 1}, {1, 2}}
 
 // OpenMinor returns the minor that merges to main publish into: the minor of
 // the latest published alpha, or the milestone after the latest final.
