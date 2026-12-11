@@ -34,7 +34,7 @@ func TestSessionNote(t *testing.T) {
 		repo, feat := markRepo(h)
 		r := h.run("session", "note", "feat", "token test written")
 		r.mustCode(t, 0)
-		if want := "noted worktree " + testutil.Comparable(t, feat) + "\n"; testutil.Comparable(t, r.stdout) != want && r.stdout != "noted worktree "+feat+"\n" {
+		if r.stdout != "noted worktree "+feat+"\n" && r.stdout != "noted worktree "+testutil.Comparable(t, feat)+"\n" {
 			t.Errorf("stdout %q", r.stdout)
 		}
 		r = h.run("session", "note", "feat")
@@ -121,7 +121,7 @@ func TestSessionNote(t *testing.T) {
 		repo, feat := markRepo(h)
 		r := h.run("session", "note", "feat", "later", "--dry-run")
 		r.mustCode(t, 0)
-		if r.stdout != "would note worktree "+feat+"\n" && testutil.Comparable(t, r.stdout) != "would note worktree "+testutil.Comparable(t, feat)+"\n" {
+		if r.stdout != "would note worktree "+feat+"\n" && r.stdout != "would note worktree "+testutil.Comparable(t, feat)+"\n" {
 			t.Errorf("stdout %q", r.stdout)
 		}
 		if fileExists(journalPath(repo, "feat")) {

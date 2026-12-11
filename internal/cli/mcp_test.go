@@ -14,6 +14,8 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/jMautone/worktree-manager/internal/testutil"
 )
 
 // Scenarios of the mcp-server capability, served in process.
@@ -169,6 +171,20 @@ func (h *harness) jsonOf(args ...string) map[string]any {
 	r := h.run(append(args, "--json")...)
 	r.mustCode(h.t, 0)
 	return decodeOne(h.t, r.stdout)
+}
+
+// comparablePaths resolves the files of the session documents docs, which
+// can name the same file through different links (on macOS, /var and
+// /private/var), depending on the directory git ran in.
+func comparablePaths(t *testing.T, docs ...map[string]any) {
+	t.Helper()
+	for _, doc := range docs {
+		for _, k := range []string{"path", "repo_path", "record", "context_file", "journal_file"} {
+			if p, ok := doc[k].(string); ok {
+				doc[k] = testutil.Comparable(t, p)
+			}
+		}
+	}
 }
 
 func mustEqualDoc(t *testing.T, what string, got, want map[string]any) {
@@ -504,6 +520,7 @@ func TestMCPResumeSession(t *testing.T) {
 	session := h.jsonOf("session", "show", "feat")
 	delete(got, "brief")
 	delete(got, "resume")
+	comparablePaths(t, got, session)
 	mustEqualDoc(t, "resume_session without brief and resume", got, session)
 	if after := fileText(t, recordPath(repo, "feat")); after != before {
 		t.Errorf("record changed:\n%s\nwas\n%s", after, before)

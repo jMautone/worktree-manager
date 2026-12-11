@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jMautone/worktree-manager/internal/testutil"
 )
 
 // onFeat opens the filter, keeps only feat and closes the filter, so that
@@ -423,8 +425,16 @@ func TestDashCloseHooks(t *testing.T) {
 		status = statusOf(sc.String())
 		io.WriteString(w, "q")
 	}).mustCode(t, 0)
-	if !strings.Contains(status, "pre-remove.log") {
-		t.Errorf("status %q, want the log of pre-remove", status)
+	// The status names the log, cut at the board's width when the path is
+	// long (macOS temporary directories are).
+	log := filepath.Join(repo, ".git", "wt", "logs", "feat", "pre-remove.log")
+	const in = "the output of the hook is in "
+	named := ""
+	if i := strings.Index(status, in); i >= 0 {
+		named = strings.TrimSuffix(status[i+len(in):], "…")
+	}
+	if named == "" || !strings.HasPrefix(log, named) && !strings.HasPrefix(testutil.Comparable(t, log), named) {
+		t.Errorf("status %q, want the log of pre-remove %s", status, log)
 	}
 	h.mustBeIntact(repo, feat, "feat")
 
