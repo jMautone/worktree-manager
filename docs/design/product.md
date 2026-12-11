@@ -399,7 +399,7 @@ Cuatro reglas del corte:
 - **Sin daemon ni red.** El estado en vivo es lo que escriben los hooks y `run.toml`, leído de disco cada vez; `dash` refresca releyendo. Nada sale de la máquina y no se guarda ninguna transcripción.
 - **`.wt.toml` no aprende nada en M6.** `[mcp]` y las integraciones son solo del usuario, como los agentes, launchers y perfiles.
 
-Fuera de los changes, y antes del PR `release/v1.1.0`: `tools/relcheck` (`Milestones`) y la tabla de [`0002`](../decisions/0002-versionado-y-releases.md) suman M7 (`1.2.0`), en un PR `ci/` a `main`. Sin eso, el primer PR después de publicar `v1.1.0` falla en `relcheck` (consecuencia de `0003`). Hecho el 2026-12-11, en `ci/relcheck-m7`.
+Fuera de los changes, y antes del PR `release/v1.1.0`: `tools/relcheck` (`Milestones`) y la tabla de [`0002`](../decisions/0002-versionado-y-releases.md) suman M7 (`1.2.0`), en un PR `ci/` a `main`. Sin eso, el primer PR después de publicar `v1.1.0` falla en `relcheck` (consecuencia de `0003`). Hecho el 2026-12-11, en el PR #63.
 
 #### `agent-loose-ends`, punto de partida
 
