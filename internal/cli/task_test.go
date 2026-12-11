@@ -13,6 +13,20 @@ import (
 
 // echoTaskAgent is the agent echo, whose command prints new and whose
 // prompt adds the task.
+// echoLine is the line echo prints for args. On Windows, echo is cmd.exe's,
+// which prints the quotes Go's argv puts around an argument with spaces.
+func echoLine(args ...string) string {
+	words := slices.Clone(args)
+	if runtime.GOOS == "windows" {
+		for i, w := range words {
+			if strings.ContainsAny(w, " \t") {
+				words[i] = `"` + w + `"`
+			}
+		}
+	}
+	return strings.Join(words, " ")
+}
+
 const echoTaskAgent = "[agents.echo]\ncommand = [\"echo\", \"new\"]\nresume = [\"echo\", \"again\"]\nprompt = [\"{prompt}\"]\n"
 
 // argsRecorder writes an executable sh script at <sandbox>/bin/<name> that
@@ -82,7 +96,7 @@ func TestTaskInThisTerminal(t *testing.T) {
 		h.userConfig("fetch_before_create = false\n[agents.echo]\ncommand = [\"echo\", \"start\"]\nprompt = [\"{prompt}\"]\n")
 		r := h.run("create", "feat", "--agent=echo", "--prompt=fix it")
 		r.mustCode(t, 0)
-		if got := lastLine(r.stdout); got != "start fix it" {
+		if got := lastLine(r.stdout); got != echoLine("start", "fix it") {
 			t.Errorf("last line %q", got)
 		}
 	})
@@ -106,7 +120,7 @@ func TestTaskInThisTerminal(t *testing.T) {
 		h.sb.WriteFile(contextPath(repo, "feat"), "## Goal\nFix it.\n")
 		r := h.run("resume", "feat", "--agent=echo", "--prompt=fix it")
 		r.mustCode(t, 0)
-		if got := lastLine(r.stdout); got != "start with ctx do fix it" {
+		if got := lastLine(r.stdout); got != echoLine("start", "with", "ctx", "do", "fix it") {
 			t.Errorf("last line %q", got)
 		}
 	})
@@ -208,7 +222,7 @@ func TestSessionRunWithATask(t *testing.T) {
 	h.sb.WriteFile(task, "fix it\n")
 	r := h.run("session", "run", "feat", "--agent=echo", "--prompt-file="+task)
 	r.mustCode(t, 0)
-	if got := lastLine(r.stdout); got != "new fix it" {
+	if got := lastLine(r.stdout); got != echoLine("new", "fix it") {
 		t.Errorf("last line %q", got)
 	}
 	if fileExists(task) {

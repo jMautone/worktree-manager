@@ -17,7 +17,9 @@ import (
 func snapAgent(out string) string {
 	argv := shellArgv(
 		`cp "$WT_SESSION_DIR/run.toml" '`+out+`'; exit 3`,
-		`copy /y "%WT_SESSION_DIR%\run.toml" "`+out+`" >nul & exit /b 3`)
+		// cmd.exe does not read the escaped quotes of Go's argv: no quotes,
+		// as temporary paths have no spaces.
+		`copy /y %WT_SESSION_DIR%\run.toml `+out+` >nul & exit /b 3`)
 	return "[agents.snap]\ncommand = " + tomlArray(argv...) + "\n"
 }
 
@@ -83,7 +85,7 @@ func TestRunFileOfAnotherRun(t *testing.T) {
 	if err := os.WriteFile(src, []byte(other), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	argv := shellArgv(`cp '`+src+`' "$WT_SESSION_DIR/run.toml"`, `copy /y "`+src+`" "%WT_SESSION_DIR%\run.toml" >nul`)
+	argv := shellArgv(`cp '`+src+`' "$WT_SESSION_DIR/run.toml"`, `copy /y `+src+` %WT_SESSION_DIR%\run.toml >nul`)
 	h.userConfig("[agents.take]\ncommand = " + tomlArray(argv...) + "\n")
 	h.run("session", "run", "feat", "--agent=take").mustCode(t, 0)
 	data, err := os.ReadFile(filepath.Join(repo, ".git", "wt", "sessions", "feat", "run.toml"))

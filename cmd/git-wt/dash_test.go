@@ -25,7 +25,7 @@ func TestDashWithoutATerminal(t *testing.T) {
 // exists.
 func waitArgv(path string) []string {
 	if runtime.GOOS == "windows" {
-		return []string{"powershell", "-NoProfile", "-Command", "while (-not (Test-Path '" + path + "')) { Start-Sleep -Milliseconds 50 }"}
+		return []string{"powershell", "-NoProfile", "-Command", "while (-not (Test-Path '" + path + "')) {{ Start-Sleep -Milliseconds 50 }}"}
 	}
 	return []string{"sh", "-c", "while [ ! -f '" + path + "' ]; do sleep 0.05; done"}
 }

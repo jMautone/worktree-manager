@@ -521,7 +521,7 @@ func TestMCPCloseSession(t *testing.T) {
 		lead := h.sb.Path("repo.worktrees", "lead")
 		h.sb.AddWorktree(repo, lead, "topic/lead")
 		ran := h.sb.Path("ran.txt")
-		h.userConfig("[hooks]\npre-remove = [\"touch '" + ran + "'\"]\n")
+		h.userConfig("[hooks]\npre-remove = [\"touch '" + filepath.ToSlash(ran) + "'\"]\n")
 		h.cwd = lead
 		s := h.orchestrate()
 		for _, target := range []string{"@", "lead", "topic/lead"} {

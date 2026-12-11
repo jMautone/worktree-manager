@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -147,7 +148,9 @@ func TestDashLaunchFails(t *testing.T) {
 	if !strings.Contains(status, "b") || strings.Contains(status, "launched") {
 		t.Errorf("status %q", status)
 	}
-	if rowOf(screen, "feat") == "" {
+	// On Windows, the faked linux splits paths on / only, so the row names
+	// feat by its whole path.
+	if rowOf(screen, "feat") == "" && !regexp.MustCompile(`(?m)^> .*[\\/]feat\s`).MatchString(screen) {
 		t.Errorf("the dashboard closed:\n%s", screen)
 	}
 }
@@ -299,6 +302,9 @@ func TestDashClose(t *testing.T) {
 		// The filter still holds feat: clear it to see every row.
 		keysThen(t, w, sc, "", "/", `esc clear`, "\x1b")
 		waitScreen(t, sc, `enter resume`)
+		// The board reads the worktrees again after the close, which can
+		// end after the status (slow on Windows): wait for one row.
+		waitScreen(t, sc, `(?m)^wt dash.* 1/1\s*$`)
 		after = sc.String()
 		io.WriteString(w, "q")
 	}).mustCode(t, 0)
