@@ -8,6 +8,8 @@
 
 > **Nota (2026-11-29)**: [0004-rama-de-milestone.md](0004-rama-de-milestone.md) cambia el camino de los changes: entran a una rama `mN/<slug>` del milestone y llegan a `main` juntos, en el PR de `release/vX.Y.0`. Los changes ya no publican alphas, un final ya no necesita una alpha antes, y el CI corre la matrix completa solo hacia `main`. Las tablas de abajo describen el flujo hasta M4 `list-worktrees`.
 
+> **Nota (2026-12-11)**: `Milestones` en `tools/relcheck` ya llega a M7 (`1.2.0`), como la tabla de abajo: publicar `v1.1.0` abre el minor `1.2` y `m7/<slug>` es una rama de milestone válida. M7 vuelve a ser el último de la tabla. Si aparece un M8, se suma acá y en `Milestones` antes de publicar `v1.2.0`; si no, el primer PR después de esa versión falla en `relcheck`.
+
 ## Contexto
 
 Hasta `walking-skeleton` el repo no tenía una convención explícita, y se notaba:
