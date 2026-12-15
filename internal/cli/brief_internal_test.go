@@ -72,7 +72,26 @@ func TestBrief(t *testing.T) {
 				"created   2026-12-01T10:00:00Z",
 				"last used 2026-12-02T18:00:00Z",
 				"record    " + store.Path("feat"),
+				"context   " + store.ContextPath("feat"),
+				"journal   " + store.JournalPath("feat"),
 			},
+		},
+		{
+			name: "next step after the marker",
+			v: sessionView{
+				title: "feat", w: feat, store: store,
+				record:  session.State{Marker: &session.Marker{Text: "review"}, Agent: "claude"},
+				context: "## Goal\nFix it.\n## Next step\n\n- Write the expiry test\n- Ask about the clock skew\n## Links\n",
+			},
+			want: []string{"feat", "path      /src/repo.worktrees/feat", "branch    feat", "marker    review", "next      Write the expiry test", "agent     claude"},
+		},
+		{
+			name: "context without a next step",
+			v: sessionView{
+				title: "feat", w: feat, store: store,
+				context: "## Goal\nFix it.\n",
+			},
+			want: []string{"feat", "path      /src/repo.worktrees/feat", "branch    feat", "agent     none"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

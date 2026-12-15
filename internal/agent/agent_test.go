@@ -42,6 +42,13 @@ func TestPresets(t *testing.T) {
 		if !reflect.DeepEqual(a.Detect, []string{name, "--version"}) {
 			t.Errorf("%s: detect %v", name, a.Detect)
 		}
+		wantContext := []string{}
+		if name == "claude" {
+			wantContext = []string{"--append-system-prompt-file", "{context_file}"}
+		}
+		if !reflect.DeepEqual(a.Context, wantContext) {
+			t.Errorf("%s: context %#v, want %#v", name, a.Context, wantContext)
+		}
 		if v, _ := cfg.Get("agents." + name + ".command"); v.Source != config.SourceDefault {
 			t.Errorf("%s: source %s", name, v.Source)
 		}
@@ -146,5 +153,59 @@ func TestEnviron(t *testing.T) {
 	}
 	if got := Environ(base, nil, "darwin"); !reflect.DeepEqual(got, base) {
 		t.Errorf("no env: %v", got)
+	}
+}
+
+func TestWithContext(t *testing.T) {
+	a := Agent{Name: "claude", Context: []string{"--append-system-prompt-file", "/s/context.md"}}
+	argv := []string{"claude", "--continue"}
+	got := WithContext(argv, a, true)
+	want := []string{"claude", "--continue", "--append-system-prompt-file", "/s/context.md"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("with a context = %v, want %v", got, want)
+	}
+	if !reflect.DeepEqual(argv, []string{"claude", "--continue"}) {
+		t.Errorf("WithContext changed its argument: %v", argv)
+	}
+	if got := WithContext(argv, a, false); !reflect.DeepEqual(got, argv) {
+		t.Errorf("without a context = %v", got)
+	}
+	if got := WithContext(argv, Agent{Name: "codex"}, true); !reflect.DeepEqual(got, argv) {
+		t.Errorf("agent without context arguments = %v", got)
+	}
+}
+
+func TestResumeRef(t *testing.T) {
+	a := Agent{Name: "claude", Command: []string{"claude"}, Resume: []string{"claude", "--resume", "{agent_state.resume_ref}"}}
+	if !UsesResumeRef(a.Resume) || UsesResumeRef(a.Command) {
+		t.Error("UsesResumeRef")
+	}
+	plan := ResumePlan{Agent: &a, Argv: a.Resume}
+	if p, fell := plan.WithResumeRef("abc"); fell || !reflect.DeepEqual(p.Argv, a.Resume) {
+		t.Errorf("with an id: %v, %v", p.Argv, fell)
+	}
+	if p, fell := plan.WithResumeRef(""); !fell || !reflect.DeepEqual(p.Argv, a.Command) {
+		t.Errorf("without an id: %v, %v", p.Argv, fell)
+	}
+	fresh := ResumePlan{Agent: &a, Argv: a.Command}
+	if _, fell := fresh.WithResumeRef(""); fell {
+		t.Error("--fresh fell back")
+	}
+	plain := Agent{Name: "codex", Command: []string{"codex"}, Resume: []string{"codex", "resume", "--last"}}
+	if _, fell := (ResumePlan{Agent: &plain, Argv: plain.Resume}).WithResumeRef(""); fell {
+		t.Error("a resume without the variable fell back")
+	}
+	if _, fell := (ResumePlan{}).WithResumeRef(""); fell {
+		t.Error("no agent fell back")
+	}
+	got, err := Argv(a.Resume, map[string]string{"agent_state.resume_ref": "abc"})
+	if err != nil || !reflect.DeepEqual(got, []string{"claude", "--resume", "abc"}) {
+		t.Errorf("Argv = %v, %v", got, err)
+	}
+	// No preset uses it.
+	for name, p := range FromConfig(resolve(t, nil)) {
+		if UsesResumeRef(p.Resume) || UsesResumeRef(p.Command) {
+			t.Errorf("preset %s uses the conversation id", name)
+		}
 	}
 }

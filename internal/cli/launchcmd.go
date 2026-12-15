@@ -18,7 +18,6 @@ import (
 	"github.com/jMautone/worktree-manager/internal/git"
 	"github.com/jMautone/worktree-manager/internal/launch"
 	"github.com/jMautone/worktree-manager/internal/profile"
-	"github.com/jMautone/worktree-manager/internal/shell"
 	"github.com/jMautone/worktree-manager/internal/template"
 )
 
@@ -33,6 +32,12 @@ type launchFlags struct {
 	editor   string
 	profile  string
 	noLaunch bool
+
+	// What a tool of the MCP server asks, never a flag: noEditor drops the
+	// profile's editor, and a non-empty terminalFor, the tool's name,
+	// requires a terminal.
+	noEditor    bool
+	terminalFor string
 }
 
 func (f *launchFlags) register(cmd *cobra.Command, a *app) {
@@ -76,12 +81,20 @@ type launchStep struct {
 
 // selectLaunches selects the launchers of f and of the profile p (nil for
 // none), editor first: a flag replaces the profile's, --no-launch drops
-// the profile's, and stay (-x or --cd of wt create) its terminal. A
+// the profile's, and stay (-x or --cd of wt create) its terminal; a
+// tool of the MCP server may drop the editor and require a terminal. A
 // launcher a flag names fails with the usage errors of launch.Select; one
 // the profile names, with exit 1 naming its field.
 func selectLaunches(cfg *config.Config, p *profile.Profile, f launchFlags, stay bool) ([]launchStep, error) {
 	ls := launch.FromConfig(cfg)
-	editor, term := profile.Launches(p, profile.LaunchFlags{In: f.in, Editor: f.editor, NoLaunch: f.noLaunch, Stay: stay})
+	editor, term := profile.Launches(p, profile.LaunchFlags{In: f.in, Editor: f.editor, NoLaunch: f.noLaunch, NoEditor: f.noEditor, Stay: stay})
+	if f.terminalFor != "" && term.Name == "" {
+		return nil, &Error{
+			Code:  ExitUsage,
+			Msg:   f.terminalFor + " needs a terminal: name a launcher or a profile with one",
+			Hints: []string{"the launchers: list_launchers; the profiles: list_profiles"},
+		}
+	}
 	var steps []launchStep
 	for _, s := range []struct {
 		choice profile.Choice
@@ -175,7 +188,7 @@ func previewLaunches(w io.Writer, steps []launchStep) {
 // writes a launched line after each, unless out is nil. session gives the
 // wt.session.v1 document a plugin receives, read once it is needed.
 func (a *app) runLaunches(steps []launchStep, path string, session func() (json.RawMessage, error), out io.Writer) error {
-	environ := shell.ChildEnviron(a.env.Environ, a.env.GOOS)
+	environ := launchEnviron(a.env.Environ, a.env.GOOS)
 	for _, s := range steps {
 		action := s.action
 		if s.launcher.Plugin != "" {

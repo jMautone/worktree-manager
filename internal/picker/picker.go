@@ -180,6 +180,13 @@ func (m *Model) typeText(s string) {
 	}
 }
 
+// Matches reports whether a row with the texts search matches filter:
+// every word of filter, split at spaces, appears, ignoring letter case, in
+// at least one of them. An empty filter matches every row.
+func Matches(search []string, filter string) bool {
+	return match(Row{Search: search}, strings.Fields(strings.ToLower(filter)))
+}
+
 // match reports whether every word of the filter appears, ignoring letter
 // case, in at least one of the row's search texts.
 func match(r Row, words []string) bool {
@@ -267,19 +274,26 @@ func (m *Model) resize(w, h int) {
 // measure computes the width of each column over the header and every row,
 // shown or not, so that filtering does not move the columns.
 func (m *Model) measure() {
-	m.widths = m.widths[:0]
-	add := func(cells []Cell) {
+	rows := make([][]Cell, 0, len(m.rows)+1)
+	rows = append(rows, m.header)
+	for _, r := range m.rows {
+		rows = append(rows, r.Cells)
+	}
+	m.widths = Widths(rows)
+}
+
+// Widths is the width of each column over rows, as a terminal shows it.
+func Widths(rows [][]Cell) []int {
+	var widths []int
+	for _, cells := range rows {
 		for i, c := range cells {
-			if i >= len(m.widths) {
-				m.widths = append(m.widths, 0)
+			if i >= len(widths) {
+				widths = append(widths, 0)
 			}
-			m.widths[i] = max(m.widths[i], textwidth.Width(c.Text))
+			widths[i] = max(widths[i], textwidth.Width(c.Text))
 		}
 	}
-	add(m.header)
-	for _, r := range m.rows {
-		add(r.Cells)
-	}
+	return widths
 }
 
 // View implements tea.Model: the picker on the alternate screen.
@@ -333,6 +347,14 @@ type part struct{ text, style string }
 // line ends in spaces. A highlighted line is drawn in reverse video, with
 // color.
 func (m Model) line(mark string, cells []Cell, highlighted bool) string {
+	return Line(mark, cells, m.widths, highlighted, m.color, m.width)
+}
+
+// Line draws cells as aligned columns of widths, separated by two spaces,
+// after mark, cut at width with an ellipsis. Trailing empty cells are not
+// padded, so no line ends in spaces. With color, cells have their style
+// and a highlighted line is in reverse video.
+func Line(mark string, cells []Cell, widths []int, highlighted, color bool, width int) string {
 	last := len(cells) - 1
 	for last >= 0 && cells[last].Text == "" {
 		last--
@@ -343,8 +365,8 @@ func (m Model) line(mark string, cells []Cell, highlighted bool) string {
 			parts = append(parts, part{text: "  "})
 		}
 		parts = append(parts, part{c.Text, c.Style})
-		if i < last {
-			if pad := m.widths[i] - textwidth.Width(c.Text); pad > 0 {
+		if i < last && i < len(widths) {
+			if pad := widths[i] - textwidth.Width(c.Text); pad > 0 {
 				parts = append(parts, part{text: strings.Repeat(" ", pad)})
 			}
 		}
@@ -354,40 +376,44 @@ func (m Model) line(mark string, cells []Cell, highlighted bool) string {
 			parts[i].style = joinStyle(styleReverse, parts[i].style)
 		}
 	}
-	return m.draw(parts)
+	return draw(parts, color, width)
 }
 
 // draw writes parts, cutting them at the terminal's width with an
 // ellipsis at the end.
-func (m Model) draw(parts []part) string {
+func draw(parts []part, color bool, width int) string {
+	styled := func(s, style string) string { return Styled(s, style, color) }
 	total := 0
 	for _, p := range parts {
 		total += textwidth.Width(p.text)
 	}
 	var b strings.Builder
-	if total <= m.width {
+	if total <= width {
 		for _, p := range parts {
-			b.WriteString(m.styled(p.text, p.style))
+			b.WriteString(styled(p.text, p.style))
 		}
 		return b.String()
 	}
-	budget := m.width - 1
+	budget := width - 1
 	for _, p := range parts {
 		w := textwidth.Width(p.text)
 		if w > budget {
-			b.WriteString(m.styled(textwidth.Cut(p.text, budget), p.style))
-			b.WriteString(m.styled(textwidth.Ellipsis, p.style))
+			b.WriteString(styled(textwidth.Cut(p.text, budget), p.style))
+			b.WriteString(styled(textwidth.Ellipsis, p.style))
 			return b.String()
 		}
-		b.WriteString(m.styled(p.text, p.style))
+		b.WriteString(styled(p.text, p.style))
 		budget -= w
 	}
 	return b.String()
 }
 
 // styled wraps s in style, only with color.
-func (m Model) styled(s, style string) string {
-	if !m.color || style == "" || s == "" {
+func (m Model) styled(s, style string) string { return Styled(s, style, m.color) }
+
+// Styled wraps s in the SGR style, only with color.
+func Styled(s, style string, color bool) string {
+	if !color || style == "" || s == "" {
 		return s
 	}
 	return "\x1b[" + style + "m" + s + "\x1b[0m"

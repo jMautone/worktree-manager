@@ -130,3 +130,23 @@ func TestVarApplyAndLines(t *testing.T) {
 		t.Errorf("dry lines: %q", got)
 	}
 }
+
+func TestMarkApplyWithASource(t *testing.T) {
+	now := time.Date(2026, 12, 6, 20, 0, 0, 0, time.UTC)
+	got := session.MarkOp{Text: "review", Source: session.SourceMCP}.Apply(session.State{}, now)
+	if got.Marker == nil || got.Marker.Text != "review" || got.Marker.Source != "mcp" {
+		t.Errorf("apply: %+v", got.Marker)
+	}
+	if op, _ := session.ParseMark("feat", "review", true, false); op.Apply(session.State{}, now).Marker.Source != session.SourceUser {
+		t.Error("wt mark does not set the user's source")
+	}
+	// A marker of the MCP server is not an agent's: clearing it keeps the
+	// loose end of the agent of agent_state.
+	s := session.State{
+		Marker:     &session.Marker{Text: "review", Source: session.SourceMCP, Time: now},
+		AgentState: &session.AgentState{Agent: "claude", LooseEnd: &session.LooseEnd{Kind: session.LoosePending, Text: "x"}},
+	}
+	if got := (session.MarkOp{Clear: true, Source: session.SourceMCP}).Apply(s, now); got.Marker != nil || got.AgentState.LooseEnd == nil {
+		t.Errorf("clear: %+v %+v", got.Marker, got.AgentState)
+	}
+}

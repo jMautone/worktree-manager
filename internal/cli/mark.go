@@ -60,13 +60,9 @@ type stateTarget struct {
 	store session.Store
 }
 
-// resolveState resolves target as wt lock does, without its checks: any
-// worktree has state.
-func (a *app) resolveState(ctx context.Context, target string) (stateTarget, error) {
-	dir, err := a.workdir()
-	if err != nil {
-		return stateTarget{}, err
-	}
+// resolveState resolves target from dir as wt lock does, without its
+// checks: any worktree has state.
+func (a *app) resolveState(ctx context.Context, dir, target string) (stateTarget, error) {
 	res, _, err := a.resolve(ctx, dir, target, modeWorktree)
 	if err != nil {
 		return stateTarget{}, err
@@ -102,31 +98,20 @@ func (t stateTarget) change(dryRun bool, change func(session.State) session.Stat
 }
 
 func (a *app) mark(ctx context.Context, target string, op session.MarkOp) error {
-	t, err := a.resolveState(ctx, target)
+	dir, err := a.workdir()
 	if err != nil {
 		return err
 	}
-	var s session.State
-	if op.Changes() {
-		s, err = t.change(a.dryRun, func(s session.State) session.State { return op.Apply(s, a.now()) })
-	} else {
-		s, err = loadState(t.store, t.w)
-	}
+	res, err := a.markOp(ctx, dir, target, op, a.dryRun)
 	if err != nil {
-		return stateError(err)
+		return err
 	}
-
 	if a.json {
-		return a.writeJSON(struct {
-			Schema string      `json:"schema"`
-			Name   string      `json:"name"`
-			Path   string      `json:"path"`
-			Marker *markerJSON `json:"marker"`
-		}{"wt.mark.v1", t.w.Name, t.w.Path, toMarkerJSON(s.Marker)})
+		return a.writeJSON(res.document())
 	}
-	lines := op.Lines(t.w.Path, a.dryRun)
-	if op.Read && s.Marker != nil {
-		lines = []string{s.Marker.Text}
+	lines := op.Lines(res.w.Path, a.dryRun)
+	if op.Read && res.state.Marker != nil {
+		lines = []string{res.state.Marker.Text}
 	}
 	for _, l := range lines {
 		if _, err := fmt.Fprintln(a.env.Stdout, l); err != nil {
@@ -134,4 +119,43 @@ func (a *app) mark(ctx context.Context, target string, op session.MarkOp) error 
 		}
 	}
 	return nil
+}
+
+// markResult is the worktree wt mark acted on and its state after the
+// change: the one it would have, in a dry run.
+type markResult struct {
+	w     worktree.Worktree
+	state session.State
+}
+
+// markJSON is the wt.mark.v1 document.
+type markJSON struct {
+	Schema string      `json:"schema"`
+	Name   string      `json:"name"`
+	Path   string      `json:"path"`
+	Marker *markerJSON `json:"marker"`
+}
+
+func (r markResult) document() markJSON {
+	return markJSON{"wt.mark.v1", r.w.Name, r.w.Path, toMarkerJSON(r.state.Marker)}
+}
+
+// markOp applies op to the marker of the worktree target names, resolved
+// from dir, or only reads it when op changes nothing. dryRun writes
+// nothing.
+func (a *app) markOp(ctx context.Context, dir, target string, op session.MarkOp, dryRun bool) (markResult, error) {
+	t, err := a.resolveState(ctx, dir, target)
+	if err != nil {
+		return markResult{}, err
+	}
+	var s session.State
+	if op.Changes() {
+		s, err = t.change(dryRun, func(s session.State) session.State { return op.Apply(s, a.now()) })
+	} else {
+		s, err = loadState(t.store, t.w)
+	}
+	if err != nil {
+		return markResult{}, stateError(err)
+	}
+	return markResult{w: t.w, state: s}, nil
 }

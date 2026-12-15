@@ -60,6 +60,7 @@ Without `--format`, the line SHALL be these parts, in this order, separated by o
 | `{head}` | the first 7 characters of the HEAD commit id; empty for a bare repository |
 | `{path}` | the worktree's root, absolute and in the operating system's native form |
 | `{marker}` | the text of the worktree's marker; empty when it has none |
+| `{loose_end}` | the text of the worktree's loose end when it is shown (see the `agent-integrations` capability, "Loose ends"); empty otherwise |
 | `{var.<key>}` | the value of the worktree's variable `<key>`; empty when it is not set |
 | `{changes}` | `CHANGES`, as `wt list` shows it |
 | `{base}` | the name of the base; empty when there is none to use |
@@ -93,6 +94,11 @@ After rendering, every run of spaces (U+0020) SHALL be replaced by one space, an
 #### Scenario: Invalid template outside a repository
 - **WHEN** the user runs `wt statusline --format "{name"` outside any repository
 - **THEN** the exit code is 2
+
+#### Scenario: Loose end in the line
+- **WHEN** the hooks of `claude` closed the session of the current worktree `feat` after the last message `¿Borro las notas viejas o las archivo?`, and the user runs `wt statusline --format "{name} {marker} {loose_end}"`
+- **THEN** stdout is `feat 💬 ¿Borro las notas viejas o las archivo?`
+- **AND** `wt statusline` without `--format` prints `feat 💬`
 
 ### Requirement: Time budget
 `wt statusline` SHALL finish within its time budget, plus the time needed to stop what is still running: by default 500 milliseconds, measured from the moment the command starts, or the duration given with `--timeout <duration>`, written as a positive whole number followed by `ms` or `s`. A `--timeout` written otherwise, or zero, SHALL be a usage error (exit 2). When the budget runs out, every read still running SHALL be stopped, including the git processes it started; the parts it would have filled SHALL be empty; the line SHALL end with ` …` (a space and U+2026), or be `…` when everything else is empty; and the exit code SHALL be 0. The reads of different parts SHALL NOT wait for each other more than the state requires: a slow reading of the changes SHALL NOT keep the comparison with the base out of the line.

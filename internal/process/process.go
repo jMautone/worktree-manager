@@ -51,6 +51,12 @@ func Command(goos, cmdline, comspec string) (path string, args []string, rawCmdL
 // command decides whether to end and wt reports its exit code. Notify and
 // not Ignore: an ignored signal would be inherited by the command.
 func Run(dir, cmdline string, env []string, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
+	return RunStarted(dir, cmdline, env, stdin, stdout, stderr, nil)
+}
+
+// RunStarted is Run, calling started, when it is not nil, with the process
+// id of the interpreter once it has started and before wt waits for it.
+func RunStarted(dir, cmdline string, env []string, stdin io.Reader, stdout, stderr io.Writer, started func(pid int)) (int, error) {
 	path, args, raw := Command(goos, cmdline, lookupEnv(env, "ComSpec"))
 	if lp, err := exec.LookPath(path); err == nil {
 		path = lp
@@ -64,6 +70,9 @@ func Run(dir, cmdline string, env []string, stdin io.Reader, stdout, stderr io.W
 
 	if err := cmd.Start(); err != nil {
 		return 0, err
+	}
+	if started != nil {
+		started(cmd.Process.Pid)
 	}
 	err := cmd.Wait()
 	if cmd.ProcessState == nil {

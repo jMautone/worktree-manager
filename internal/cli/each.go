@@ -192,7 +192,7 @@ func (a *app) each(plan worktree.EachPlan, line string, interrupts <-chan os.Sig
 			break
 		}
 		a.eachHeader(t, color)
-		code, err := runCommand(t.Worktree.Path, line, env, a.env.Stdin, a.env.Stdout, a.env.Stderr)
+		code, err := runCommand(t.Worktree.Path, line, env, a.env.Stdin, a.env.Stdout, a.env.Stderr, nil)
 		results = append(results, eachResult{Label: t.Label, Code: code, Err: err})
 	}
 	// Also when the interrupt came while the last command ran.

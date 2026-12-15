@@ -14,7 +14,7 @@ The value SHALL be a template with the syntax and filters of the `path-templates
 |---|---|
 | `{args}` | the arguments given after the alias's name (see "Arguments of an alias") |
 | `{repo}`, `{repo_parent}`, `{repo_path}`, `{name}`, `{branch}`, `{path}` | as in the hooks (see the `hooks` capability, "Variables of hook commands"), for the worktree that contains the working directory |
-| `{marker}`, `{var.<key>}` | as in the hooks (see the `hooks` capability, "Variables of the worktree's state"), for the same worktree |
+| `{marker}`, `{loose_end}`, `{var.<key>}` | as in the hooks (see the `hooks` capability, "Variables of the worktree's state"), for the same worktree |
 
 The variables other than `{args}` SHALL be the worktree variables. A `{var.<key>}` whose `<key>` breaks the rules of variable names of the `branch-state` capability SHALL be an invalid template.
 

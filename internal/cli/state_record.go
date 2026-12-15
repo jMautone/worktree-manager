@@ -43,6 +43,14 @@ func loadState(st session.Store, w worktree.Worktree) (session.State, error) {
 	return st.Load(w.ID)
 }
 
+// withRun adds to rec the run file of w, whose id is filled, and whether
+// its process is alive (see wt.list.v1's run).
+func withRun(st session.Store, w worktree.Worktree, rec *session.State) {
+	if w.ID != "" {
+		rec.Run = st.ReadRunState(w.ID)
+	}
+}
+
 // stateError maps the errors of a record to the exit-code contract.
 func stateError(err error) error {
 	var ue *session.UsageError

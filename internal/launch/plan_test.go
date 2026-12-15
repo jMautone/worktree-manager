@@ -16,6 +16,8 @@ func TestSessionArgv(t *testing.T) {
 	}{
 		{Agent{Name: "claude"}, []string{"--agent=claude"}},
 		{Agent{Name: "claude", Fresh: true}, []string{"--agent=claude", "--fresh"}},
+		{Agent{Name: "claude", PromptFile: "/r/.git/wt/prompts/x 1.txt"}, []string{"--agent=claude", "--fresh", "--prompt-file=/r/.git/wt/prompts/x 1.txt"}},
+		{Agent{Name: "claude", Fresh: true, PromptFile: "/p.txt"}, []string{"--agent=claude", "--fresh", "--prompt-file=/p.txt"}},
 		{Agent{}, []string{"--no-agent"}},
 	} {
 		if got := SessionArgv("/bin/git-wt", "/src/a b", tc.a); !reflect.DeepEqual(got, append(append([]string{}, base...), tc.tail...)) {

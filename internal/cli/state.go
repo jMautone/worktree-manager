@@ -88,6 +88,7 @@ func readRecord(j stateJob) (*session.State, string) {
 	if err != nil {
 		return nil, recordWarning(j.w, err)
 	}
+	withRun(*j.store, j.w, &rec)
 	if j.profiles != nil {
 		rec = j.profiles.effective(rec)
 	}

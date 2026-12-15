@@ -14,6 +14,7 @@ import (
 	"github.com/jMautone/worktree-manager/internal/config"
 	"github.com/jMautone/worktree-manager/internal/git"
 	"github.com/jMautone/worktree-manager/internal/session"
+	"github.com/jMautone/worktree-manager/internal/textwidth"
 	"github.com/jMautone/worktree-manager/internal/worktree"
 )
 
@@ -37,8 +38,12 @@ wt list never fetches.
             merge), which wt remove also takes as merged
 
 --full adds DIFF, the lines the branch adds and deletes compared with the
-base, and SUBJECT, the subject of the HEAD commit. The variables of
-"wt var" are in --json only.
+base, and SUBJECT, the subject of the HEAD commit, and puts after a
+marker of ⏸️, 💬 or ✂️ left by an agent the phrase it found, cut to 40
+columns (see "wt agent --help"). The variables of "wt var" are in --json
+only, and so is run: the agent that wt started there, from the run file
+kept next to the record, with its pid, when it started and whether that
+process is still alive (see "wt dash --help").
 
 --all-repos lists, from anywhere, the worktrees of every repository under
 the roots in repos_root (as in "wt repos"), with the REPO column naming
@@ -57,33 +62,17 @@ func (a *app) listCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if allRepos {
-				return a.listAll(cmd.Context(), dir, full)
-			}
-			repo, err := a.loadRepository(cmd.Context(), dir)
-			var notRepo *git.NotRepoError
-			if errors.As(err, &notRepo) {
-				e := gitError(err).(*Error)
-				if base, err := a.loadConfigQuiet(""); err == nil && len(reposRoot(base)) > 0 {
-					e.Hints = append(e.Hints, hintListAll)
-				}
-				return e
-			}
-			if err != nil {
-				return gitError(err)
-			}
-			cfg, err := a.loadConfig(repo.root())
-			if err != nil {
-				return err
-			}
-			states, err := a.listStates(cmd.Context(), []listRepo{{dir: dir, cfg: cfg, worktrees: repo.worktrees}}, full)
+			res, err := a.listOp(cmd.Context(), dir, allRepos, full)
 			if err != nil {
 				return err
 			}
 			if a.json {
-				return a.writeJSON(listDocument(repo.worktrees, states, full))
+				return a.writeJSON(res.document())
 			}
-			return a.writeTable(listRows(repo.worktrees, states, nil, full, a.now()))
+			if res.all && len(res.worktrees) == 0 {
+				return nil
+			}
+			return a.writeTable(listRows(res.worktrees, res.states, res.repoNames, full, a.now()))
 		}),
 	}
 	cmd.Flags().BoolVar(&allRepos, "all-repos", false, "list the worktrees of every repository under the roots")
@@ -91,12 +80,62 @@ func (a *app) listCommand() *cobra.Command {
 	return cmd
 }
 
-// listAll is wt list --all-repos: the worktrees of every repository under
-// the roots, which need no current repository.
-func (a *app) listAll(ctx context.Context, dir string, full bool) error {
+// listResult is what wt list read: the worktrees, the state of each, in
+// their order, and, with --all-repos, the name of each one's repository
+// and every repository scanned, the unreadable ones included.
+type listResult struct {
+	full      bool
+	all       bool
+	worktrees []worktree.Worktree
+	states    []worktree.State
+	repoNames []string        // nil without --all-repos
+	scanned   []repoWorktrees // with --all-repos
+}
+
+// document is the wt.list.v1 document of the result.
+func (r listResult) document() any {
+	if r.all {
+		return listAllDocument(r.scanned, r.states, r.full)
+	}
+	return listDocument(r.worktrees, r.states, r.full)
+}
+
+// listOp reads the worktrees of the repository of dir and their state or,
+// with allRepos, those of every repository under the roots; full adds the
+// diff and the subject.
+func (a *app) listOp(ctx context.Context, dir string, allRepos, full bool) (listResult, error) {
+	if allRepos {
+		return a.listAll(ctx, dir, full)
+	}
+	repo, err := a.loadRepository(ctx, dir)
+	var notRepo *git.NotRepoError
+	if errors.As(err, &notRepo) {
+		e := gitError(err).(*Error)
+		if base, err := a.loadConfigQuiet(""); err == nil && len(reposRoot(base)) > 0 {
+			e.Hints = append(e.Hints, hintListAll)
+		}
+		return listResult{}, e
+	}
+	if err != nil {
+		return listResult{}, gitError(err)
+	}
+	cfg, err := a.loadConfig(repo.root())
+	if err != nil {
+		return listResult{}, err
+	}
+	states, err := a.listStates(ctx, []listRepo{{dir: dir, cfg: cfg, worktrees: repo.worktrees}}, full)
+	if err != nil {
+		return listResult{}, err
+	}
+	return listResult{full: full, worktrees: repo.worktrees, states: states}, nil
+}
+
+// listAll is listOp with --all-repos: the worktrees of every repository
+// under the roots, which need no current repository.
+func (a *app) listAll(ctx context.Context, dir string, full bool) (listResult, error) {
 	scanned, names, err := a.workspaceWorktrees(ctx, dir)
 	if err != nil {
-		return err
+		return listResult{}, err
 	}
 	var repos []listRepo
 	for i, sc := range scanned {
@@ -106,29 +145,22 @@ func (a *app) listAll(ctx context.Context, dir string, full bool) error {
 		r := &repository{worktrees: sc.Worktrees}
 		cfg, err := a.loadConfigQuiet(otherRoot(r))
 		if err != nil {
-			return err
+			return listResult{}, err
 		}
 		repos = append(repos, listRepo{dir: sc.Repo.Path, cfg: cfg, worktrees: sc.Worktrees, name: names.names[i]})
 	}
 	states, err := a.listStates(ctx, repos, full)
 	if err != nil {
-		return err
+		return listResult{}, err
 	}
-	if a.json {
-		return a.writeJSON(listAllDocument(scanned, states, full))
-	}
-	var ws []worktree.Worktree
-	var repoNames []string
+	res := listResult{full: full, all: true, states: states, scanned: scanned, repoNames: []string{}}
 	for _, r := range repos {
 		for _, w := range r.worktrees {
-			ws = append(ws, w)
-			repoNames = append(repoNames, r.name)
+			res.worktrees = append(res.worktrees, w)
+			res.repoNames = append(res.repoNames, r.name)
 		}
 	}
-	if len(ws) == 0 {
-		return nil
-	}
-	return a.writeTable(listRows(ws, states, repoNames, full, a.now()))
+	return res, nil
 }
 
 // listRepo is one repository whose worktrees wt list shows: a directory of
@@ -293,6 +325,9 @@ func listRows(ws []worktree.Worktree, states []worktree.State, repos []string, f
 		mark := cell{}
 		if s.Session != nil && s.Session.Marker != nil {
 			mark.text = s.Session.Marker.Text
+			if l, ok := s.Session.ShownLooseEnd(); ok && full {
+				mark.text += ` "` + textwidth.Truncate(l.Text, looseEndColumns) + `"`
+			}
 		}
 		row = append(row, name, branch, mark,
 			cell{text: worktree.ChangesText(s.Changes), style: styleWarn},
@@ -310,6 +345,10 @@ func listRows(ws []worktree.Worktree, states []worktree.State, repos []string, f
 	}
 	return rows
 }
+
+// looseEndColumns is the most columns of the text of a loose end in the
+// MARK column of wt list --full.
+const looseEndColumns = 40
 
 // countsCell colors a comparison: green when only ahead, red when only
 // behind, yellow when both, plain when even.
@@ -486,10 +525,48 @@ type sessionFields struct {
 	Profile  *string `json:"profile"`
 	Created  *string `json:"created"`
 	LastUsed *string `json:"last_used"`
+	// AgentState is what the hooks of an agent recorded (see the
+	// agent-integrations capability), with words, never the markers.
+	AgentState *agentStateJSON `json:"agent_state"`
+	// Run is the session's run file, a hint that an agent wt started runs
+	// there (see the sessions capability, "Run file").
+	Run *runJSON `json:"run"`
+}
+
+type runJSON struct {
+	Agent   string `json:"agent"`
+	PID     int    `json:"pid"`
+	Started string `json:"started"`
+	Alive   bool   `json:"alive"`
+}
+
+type agentStateJSON struct {
+	Agent     string  `json:"agent"`
+	State     *string `json:"state"`
+	Time      *string `json:"time"`
+	ResumeRef *string `json:"resume_ref"`
+	// LooseEnd is what the agent's session left open, null for nothing.
+	LooseEnd *looseEndJSON `json:"loose_end"`
+}
+
+type looseEndJSON struct {
+	Kind string  `json:"kind"`
+	Text *string `json:"text"`
+	Time *string `json:"time"`
 }
 
 func toSessionFields(s session.State) sessionFields {
-	return sessionFields{Agent: nullable(s.Agent), Profile: nullable(s.Profile), Created: jsonTime(s.Created), LastUsed: jsonTime(s.LastUsed)}
+	f := sessionFields{Agent: nullable(s.Agent), Profile: nullable(s.Profile), Created: jsonTime(s.Created), LastUsed: jsonTime(s.LastUsed)}
+	if a := s.AgentState; a != nil {
+		f.AgentState = &agentStateJSON{Agent: a.Agent, State: nullable(a.State), Time: jsonTime(a.Time), ResumeRef: nullable(a.ResumeRef)}
+		if l := a.LooseEnd; l != nil {
+			f.AgentState.LooseEnd = &looseEndJSON{Kind: l.Kind, Text: nullable(l.Text), Time: jsonTime(l.Time)}
+		}
+	}
+	if r := s.Run; r != nil {
+		f.Run = &runJSON{Agent: r.Agent, PID: r.PID, Started: r.Started.UTC().Format(time.RFC3339), Alive: r.Alive}
+	}
+	return f
 }
 
 // jsonTime is t in RFC 3339 in UTC, or nil when t is zero.

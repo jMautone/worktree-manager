@@ -60,8 +60,8 @@ func TestNamedTableEntries(t *testing.T) {
 		tail = append(tail, v.Key)
 	}
 	want := []string{
-		"agents.aider.command", "agents.aider.resume", "agents.aider.env", "agents.aider.detect",
-		"agents.claude.command", "agents.claude.resume", "agents.claude.env", "agents.claude.detect",
+		"agents.aider.command", "agents.aider.resume", "agents.aider.env", "agents.aider.context", "agents.aider.prompt", "agents.aider.detect",
+		"agents.claude.command", "agents.claude.resume", "agents.claude.env", "agents.claude.context", "agents.claude.prompt", "agents.claude.detect",
 	}
 	if !reflect.DeepEqual(tail, want) {
 		t.Errorf("fields in order %v, want %v", tail, want)
@@ -90,6 +90,11 @@ func TestNamedTableErrors(t *testing.T) {
 		{"unknown variable", agents(map[string]any{"aider": map[string]any{"command": []any{"aider", "{nope}"}}}), []string{`"agents.aider.command"`, "nope"}},
 		{"env not a table", agents(map[string]any{"aider": map[string]any{"command": []any{"aider"}, "env": "X=1"}}), []string{`"agents.aider.env"`}},
 		{"env value not a string", agents(map[string]any{"aider": map[string]any{"command": []any{"aider"}, "env": map[string]any{"DEBUG": int64(1)}}}), []string{`"agents.aider.env"`, "DEBUG"}},
+		{"task variable in command", agents(map[string]any{"x": map[string]any{"command": []any{"x", "{prompt}"}}}), []string{`"agents.x.command"`, "prompt"}},
+		{"task variable in resume", agents(map[string]any{"x": map[string]any{"command": []any{"x"}, "resume": []any{"x", "{prompt}"}}}), []string{`"agents.x.resume"`}},
+		{"task variable in context", agents(map[string]any{"x": map[string]any{"command": []any{"x"}, "context": []any{"{prompt}"}}}), []string{`"agents.x.context"`}},
+		{"empty task argument", agents(map[string]any{"x": map[string]any{"command": []any{"x"}, "prompt": []any{""}}}), []string{`"agents.x.prompt"`, "element 1"}},
+		{"unknown variable in prompt", agents(map[string]any{"x": map[string]any{"command": []any{"x"}, "prompt": []any{"{nope}"}}}), []string{`"agents.x.prompt"`, "nope"}},
 		{"unknown default agent", map[string]any{"agent": "cluade"}, []string{`"agent"`, "cluade", "/u/config.toml"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -110,9 +115,9 @@ func TestNamedTableWarnings(t *testing.T) {
 	reg := Keys("darwin")
 	t.Run("unknown field", func(t *testing.T) {
 		cfg := mustResolve(t, reg, userLayer(agents(map[string]any{
-			"aider": map[string]any{"command": []any{"aider"}, "prompt": []any{"aider", "--message"}},
+			"aider": map[string]any{"command": []any{"aider"}, "message": []any{"--message"}},
 		})))
-		if len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0], `"agents.aider.prompt"`) {
+		if len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0], `"agents.aider.message"`) {
 			t.Errorf("warnings = %v", cfg.Warnings)
 		}
 	})
@@ -209,5 +214,20 @@ func TestValidateStringTable(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%#v = %#v, %v", tc.value, got, err)
 		}
+	}
+}
+
+func TestTaskArguments(t *testing.T) {
+	reg := Keys("darwin")
+	cfg := mustResolve(t, reg, presetLayer(), userLayer(agents(map[string]any{
+		"aider": map[string]any{"command": []any{"aider"}, "prompt": []any{"--message", "{prompt}", "{branch}"}},
+	})))
+	v, _ := cfg.Get("agents.aider.prompt")
+	if !reflect.DeepEqual(v.Value, []string{"--message", "{prompt}", "{branch}"}) || v.Source != SourceUser {
+		t.Errorf("agents.aider.prompt = %+v", v)
+	}
+	v, _ = cfg.Get("agents.claude.prompt")
+	if !reflect.DeepEqual(v.Value, []string{}) || v.Source != SourceDefault {
+		t.Errorf("agents.claude.prompt = %+v, want the empty default of this test's preset", v)
 	}
 }

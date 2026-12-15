@@ -24,6 +24,7 @@ type sessionView struct {
 	record   session.State
 	store    session.Store
 	profiles profileSet // to show the session's profile and its agent
+	context  string     // the session's context.md; "" when it has none
 }
 
 // effective is the record as the brief and the document show it: with the
@@ -39,6 +40,23 @@ func (v sessionView) recordPath() string {
 		return ""
 	}
 	return v.store.Path(v.w.ID)
+}
+
+// contextPath and journalPath are the paths of the session's context and
+// journal, whether they exist or not; "" when git has no entry for the
+// worktree.
+func (v sessionView) contextPath() string {
+	if v.w.ID == "" {
+		return ""
+	}
+	return v.store.ContextPath(v.w.ID)
+}
+
+func (v sessionView) journalPath() string {
+	if v.w.ID == "" {
+		return ""
+	}
+	return v.store.JournalPath(v.w.ID)
 }
 
 // readSession reads the session of w, a worktree of repo, whose git runs at
@@ -63,6 +81,7 @@ func (a *app) readSession(ctx context.Context, cfg *config.Config, repo *reposit
 	if err != nil {
 		return sessionView{}, stateError(err)
 	}
+	withRun(st, w, &rec)
 	v := sessionView{
 		title:    w.Name,
 		repoName: filepath.Base(main.Path),
@@ -74,6 +93,13 @@ func (a *app) readSession(ctx context.Context, cfg *config.Config, repo *reposit
 	}
 	if other {
 		v.title = v.repoName + ":" + w.Name
+	}
+	if w.ID != "" {
+		ctxt, _, err := st.ReadContext(w.ID)
+		if err != nil {
+			a.warn(fmt.Sprintf("cannot read %s: %v", st.ContextPath(w.ID), pathless(err)))
+		}
+		v.context = ctxt
 	}
 
 	b, err := a.readBase(ctx, gitDir, cfg, *main)
@@ -141,8 +167,13 @@ func briefOf(v sessionView, now time.Time, full bool) brief {
 	}
 	add("state", strings.Join(worktree.StateWords(w, s), ","))
 	if rec.Marker != nil {
-		add("marker", rec.Marker.Text)
+		text := rec.Marker.Text
+		if l, ok := rec.ShownLooseEnd(); ok {
+			text += ` "` + l.Text + `"`
+		}
+		add("marker", text)
 	}
+	add("next", session.FirstLine(session.NextStep(v.context)))
 	add("profile", rec.Profile)
 	agent := rec.Agent
 	if agent == "" {
@@ -169,6 +200,8 @@ func briefOf(v sessionView, now time.Time, full bool) brief {
 		add("last used", rec.LastUsed.UTC().Format(time.RFC3339))
 	}
 	add("record", v.recordPath())
+	add("context", v.contextPath())
+	add("journal", v.journalPath())
 	return b
 }
 
@@ -203,6 +236,9 @@ type sessionJSON struct {
 	LastCommit  *lastCommitJSON   `json:"last_commit"`
 	Operation   *string           `json:"operation"`
 	Integration *string           `json:"integration"`
+	ContextFile *string           `json:"context_file"`
+	JournalFile *string           `json:"journal_file"`
+	NextStep    *string           `json:"next_step"`
 }
 
 // sessionDocument is the wt.session.v1 document of v: the state fields
@@ -230,5 +266,8 @@ func sessionDocument(v sessionView) sessionJSON {
 		LastCommit:    j.LastCommit,
 		Operation:     j.Operation,
 		Integration:   j.Integration,
+		ContextFile:   nullable(v.contextPath()),
+		JournalFile:   nullable(v.journalPath()),
+		NextStep:      nullable(session.NextStep(v.context)),
 	}
 }

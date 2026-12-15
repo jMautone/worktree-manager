@@ -76,7 +76,10 @@ type resumeFlags struct {
 	noAgent  bool
 	noHooks  bool
 	allRepos bool
+	prompt   string // the task of --prompt
 	launchFlags
+
+	promptGiven bool // --prompt was given, whatever its value
 }
 
 func (a *app) resumeCommand() *cobra.Command {
@@ -88,6 +91,7 @@ func (a *app) resumeCommand() *cobra.Command {
 		Args:              resumeArgs(&f),
 		ValidArgsFunction: a.completeTargets(modeNavigate, canEnter),
 		RunE: action(func(cmd *cobra.Command, args []string) error {
+			f.promptGiven = cmd.Flags().Changed("prompt")
 			if err := a.validateResume(cmd, f, args); err != nil {
 				return err
 			}
@@ -99,6 +103,8 @@ func (a *app) resumeCommand() *cobra.Command {
 	fs.Lookup("agent").NoOptDefVal = agentDefault
 	fs.BoolVar(&f.fresh, "fresh", false, "start the agent's command instead of its resume")
 	fs.BoolVar(&f.noAgent, "no-agent", false, "run no agent")
+	fs.StringVar(&f.prompt, "prompt", "", "start the agent with `task`, in a new conversation; write --prompt=<task>")
+	_ = cmd.RegisterFlagCompletionFunc("prompt", cobra.NoFileCompletions)
 	fs.BoolVar(&f.noHooks, "no-hooks", false, "run no hook")
 	fs.BoolVar(&f.allRepos, "all-repos", false, "without <target>, pick among the sessions of every repository under the roots")
 	_ = cmd.RegisterFlagCompletionFunc("agent", a.completeAgents)
@@ -129,6 +135,8 @@ func (a *app) validateResume(cmd *cobra.Command, f resumeFlags, args []string) e
 		return usageError(cmd, "--no-agent cannot be used with --agent")
 	case f.noAgent && f.fresh:
 		return usageError(cmd, "--no-agent cannot be used with --fresh")
+	case f.noAgent && f.promptGiven:
+		return usageError(cmd, "--no-agent cannot be used with --prompt: a task is for an agent")
 	case a.json && !f.noAgent:
 		e := usageError(cmd, "--json needs --no-agent: an agent and a JSON document cannot share stdout")
 		e.Hints = []string{"to resume without an agent, add --no-agent", "to read a session as JSON, run: wt session show <target> --json"}
@@ -202,105 +210,30 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 	} else if t, err = a.cdDestination(ctx, dir, args[0]); err != nil {
 		return err
 	}
+	return a.resumeAt(ctx, t, f)
+}
 
-	if err := mustExist(t.dest); err != nil {
-		return err
-	}
-	if t.w == nil {
-		// A repository: its main worktree.
-		w, repo, err := a.containingWorktree(ctx, t.dest)
-		if err != nil {
-			return gitError(err)
-		}
-		if w != nil {
-			t.w, t.repo = w, repo
-		}
-	}
-	if t.w == nil || t.w.Bare {
-		return &Error{Code: ExitNotFound, Msg: fmt.Sprintf("%s is not a worktree", t.dest)}
-	}
-	if t.repo == nil {
-		if t.repo, err = a.loadRepository(ctx, t.w.Path); err != nil {
-			return gitError(err)
-		}
-	}
-
-	v, err := a.readSession(ctx, t.cfg, t.repo, t.w.Path, *t.w, t.other)
+// resumeAt resumes the session of t as wt resume does once it knows it:
+// with --dry-run it prints what it would do; otherwise it runs the hooks,
+// moves the shell or launches, prints the brief and runs the agent.
+func (a *app) resumeAt(ctx context.Context, t cdTarget, f resumeFlags) error {
+	run, err := a.planResumeRun(ctx, t, f)
 	if err != nil {
 		return err
 	}
-	// The session's profile: --profile's, which is recorded, or its own.
-	var prof *profile.Profile
-	if f.profile != "" {
-		if prof, err = a.selectProfile(t.cfg, f.profile); err != nil {
-			return err
-		}
-		if t.cfg, err = withProfile(t.cfg, prof); err != nil {
-			return err
-		}
-		v.record.Profile = f.profile
-	} else if t.cfg, prof, err = a.applySessionProfile(t.cfg, v.profiles, v.record.Profile, v.w.Name); err != nil {
-		return err
-	}
-	t.profiled = true
-	profAgent := ""
-	if !f.noAgent && f.agent == "" && v.record.Agent == "" {
-		if profAgent, err = a.profileAgent(t.cfg, prof); err != nil {
-			return err
-		}
-	}
-	plan, err := agent.PlanResume(agent.ResumeFlags{
-		Name:    strings.TrimPrefix(f.agent, agentDefault),
-		Agent:   f.agent != "",
-		Bare:    f.agent == agentDefault,
-		Fresh:   f.fresh,
-		NoAgent: f.noAgent,
-	}, v.record.Agent, profAgent, agent.FromConfig(t.cfg), configString(t.cfg, "agent"))
-	if err != nil {
-		return resumeAgentError(err, v)
-	}
-	line := ""
-	if plan.Agent != nil {
-		argv, err := agent.Argv(plan.Argv, agentValues(v, a.env.GOOS))
-		if err != nil {
-			return fmt.Errorf("agents.%s: %w", plan.Agent.Name, err)
-		}
-		line = process.ArgvLine(a.env.GOOS, argv)
-	}
-
-	// The launchers of --editor and --in, checked before any hook.
-	launches, err := selectLaunches(t.cfg, prof, f.launchFlags, false)
-	if err != nil {
-		return err
-	}
-	elsewhere := terminal(launches) // the session runs in another terminal
-	if !elsewhere && !shell.Active(a.env.Getenv) {
-		return shellInactiveError()
-	}
-	ag := launch.Agent{}
-	if plan.Agent != nil {
-		ag = launch.Agent{Name: plan.Agent.Name, Fresh: f.fresh}
-	}
-	if err := a.planLaunches(ctx, launches, agentValues(v, a.env.GOOS), v.w.Path, v.w.Path, ag); err != nil {
-		return err
-	}
-
-	t, pre, post, err := a.prepareCD(ctx, t, f.noHooks)
-	if err != nil {
-		return err
-	}
+	v, line, elsewhere := run.v, run.line, run.elsewhere
 	if a.dryRun {
 		if a.json {
 			return a.writeJSON(sessionDocument(v))
 		}
 		var b strings.Builder
-		previewHook(&b, pre)
+		previewHook(&b, run.pre)
 		if !elsewhere {
-			fmt.Fprintf(&b, "would change directory to %s\n", t.dest)
+			fmt.Fprintf(&b, "would change directory to %s\n", run.t.dest)
 			b.WriteString(briefOf(v, a.now(), false).render())
 		}
-		previewLaunches(&b, launches)
-		previewHook(&b, post)
+		previewLaunches(&b, run.launches)
+		previewHook(&b, run.post)
 		if line != "" && !elsewhere {
 			fmt.Fprintf(&b, "would run %s\n", line)
 		}
@@ -308,40 +241,220 @@ func (a *app) resume(ctx context.Context, f resumeFlags, args []string) error {
 		return err
 	}
 
-	if elsewhere {
-		err = a.runBlocking(pre)
+	launched := a.env.Stdout
+	if a.json {
+		launched = nil
+	}
+	report := func(v sessionView) error {
+		var err error
+		switch {
+		case a.json:
+			err = a.writeJSON(sessionDocument(v))
+		case !elsewhere:
+			_, err = fmt.Fprint(a.env.Stdout, briefOf(v, a.now(), false).render())
+		}
+		return err
+	}
+	if v, err = a.resumeRun(ctx, run, f, report, launched); err != nil {
+		return err
+	}
+	if run.plan.Agent == nil || elsewhere {
+		return nil
+	}
+	return a.runExec(v.w.Path, line, sessionEnv(v.repoName, v.w.Name, v.store, v.w.ID), run.plan.Agent.Env, run.plan.Agent.Name)
+}
+
+// resumeRunPlan is what wt resume does once it knows its session: the plan
+// of resumePlan, its launches, and its cd hooks.
+type resumeRunPlan struct {
+	resumePlanned
+	launches  []launchStep
+	elsewhere bool // the session runs in another terminal
+	pre, post hook.Run
+	taskFile  string // the file of the task for the terminal of --in
+}
+
+// planResumeRun plans the resumption of t with f, checking everything
+// before any hook runs: the agent, the launchers of --editor and --in, the
+// shell integration when the session stays in this terminal, and the cd
+// hooks.
+func (a *app) planResumeRun(ctx context.Context, t cdTarget, f resumeFlags) (resumeRunPlan, error) {
+	r, err := a.resumePlan(ctx, t, f)
+	if err != nil {
+		return resumeRunPlan{}, err
+	}
+	v, prof, plan := r.v, r.prof, r.plan
+
+	// The launchers of --editor and --in, checked before any hook.
+	launches, err := selectLaunches(r.t.cfg, prof, f.launchFlags, false)
+	if err != nil {
+		return resumeRunPlan{}, err
+	}
+	run := resumeRunPlan{resumePlanned: r, launches: launches, elsewhere: terminal(launches)}
+	if !run.elsewhere && !shell.Active(a.env.Getenv) {
+		return resumeRunPlan{}, shellInactiveError()
+	}
+	ag := launch.Agent{}
+	if plan.Agent != nil {
+		ag = launch.Agent{Name: plan.Agent.Name, Fresh: f.fresh || f.promptGiven}
+		if f.promptGiven && run.elsewhere {
+			if run.taskFile, err = a.taskFile(ctx, v.w.Path); err != nil {
+				return resumeRunPlan{}, err
+			}
+			ag.PromptFile = run.taskFile
+		}
+	}
+	if err := a.planLaunches(ctx, launches, agentValues(v, a.env.GOOS), v.w.Path, v.w.Path, ag); err != nil {
+		return resumeRunPlan{}, err
+	}
+	if run.t, run.pre, run.post, err = a.prepareCD(ctx, r.t, f.noHooks); err != nil {
+		return resumeRunPlan{}, err
+	}
+	return run, nil
+}
+
+// resumeRun resumes the session of run, without its agent: the pre-cd
+// hook and the move of the shell when it stays in this terminal, the
+// record of its use, report with the session, the launches, which write
+// their lines to launched (nil for none), and the post-cd hook. It
+// returns the session as it is recorded now.
+func (a *app) resumeRun(ctx context.Context, run resumeRunPlan, f resumeFlags, report func(sessionView) error, launched io.Writer) (sessionView, error) {
+	v, plan := run.v, run.plan
+	var err error
+	if run.elsewhere {
+		err = a.runBlocking(run.pre)
 	} else {
-		err = a.enterCD(pre, t.dest)
+		err = a.enterCD(run.pre, run.t.dest)
 	}
 	if err != nil {
-		return err
+		return v, err
 	}
 	a.touch(v.store, v.w, recordChange{agent: recordedAgent(plan), profile: f.profile})
 	v.record = session.Touch(v.record, a.now())
 	if plan.Record {
 		v.record.Agent = plan.Agent.Name
 	}
-	var launched io.Writer = a.env.Stdout
-	switch {
-	case a.json:
-		launched = nil
-		err = a.writeJSON(sessionDocument(v))
-	case !elsewhere:
-		_, err = fmt.Fprint(a.env.Stdout, briefOf(v, a.now(), false).render())
-	}
-	if err != nil {
-		a.finishCD(post)
-		return err
+	if report != nil {
+		if err := report(v); err != nil {
+			a.finishCD(run.post)
+			return v, err
+		}
 	}
 	session := func() (json.RawMessage, error) { return json.Marshal(sessionDocument(v)) }
-	if err := a.runLaunches(launches, v.w.Path, session, launched); err != nil {
-		return err
+	task := ""
+	if run.taskFile != "" {
+		task = f.prompt
 	}
-	a.finishCD(post)
-	if plan.Agent == nil || elsewhere {
-		return nil
+	if err := a.launchWithTask(run.launches, v.w.Path, session, launched, task, run.taskFile); err != nil {
+		return v, err
 	}
-	return a.runExec(v.w.Path, line, plan.Agent.Env, plan.Agent.Name)
+	a.finishCD(run.post)
+	return v, nil
+}
+
+// resumePlanned is what wt resume plans before it acts: the session's
+// destination, with the configuration of its profile, the session, its
+// profile, the agent it runs and that agent's command line, "" when it
+// runs none.
+type resumePlanned struct {
+	t    cdTarget
+	v    sessionView
+	prof *profile.Profile
+	plan agent.ResumePlan
+	line string
+}
+
+// resumeOp plans the resumption of the session target names, resolved
+// from dir as wt resume resolves it, without running a hook, moving a
+// shell, recording the use or opening anything. Of f it reads the agent
+// flags (--agent, --fresh, --no-agent) and --profile.
+func (a *app) resumeOp(ctx context.Context, dir, target string, f resumeFlags) (resumePlanned, error) {
+	if target == "-" {
+		return resumePlanned{}, &Error{Code: ExitUsage, Msg: "- is not a session: wt resume takes a worktree"}
+	}
+	t, err := a.cdDestination(ctx, dir, target)
+	if err != nil {
+		return resumePlanned{}, err
+	}
+	return a.resumePlan(ctx, t, f)
+}
+
+// resumePlan is resumeOp once the destination is known: from a <target>
+// or from the picker.
+func (a *app) resumePlan(ctx context.Context, t cdTarget, f resumeFlags) (resumePlanned, error) {
+	if err := mustExist(t.dest); err != nil {
+		return resumePlanned{}, err
+	}
+	if t.w == nil {
+		// A repository: its main worktree.
+		w, repo, err := a.containingWorktree(ctx, t.dest)
+		if err != nil {
+			return resumePlanned{}, gitError(err)
+		}
+		if w != nil {
+			t.w, t.repo = w, repo
+		}
+	}
+	if t.w == nil || t.w.Bare {
+		return resumePlanned{}, &Error{Code: ExitNotFound, Msg: fmt.Sprintf("%s is not a worktree", t.dest)}
+	}
+	var err error
+	if t.repo == nil {
+		if t.repo, err = a.loadRepository(ctx, t.w.Path); err != nil {
+			return resumePlanned{}, gitError(err)
+		}
+	}
+
+	v, err := a.readSession(ctx, t.cfg, t.repo, t.w.Path, *t.w, t.other)
+	if err != nil {
+		return resumePlanned{}, err
+	}
+	// The session's profile: --profile's, which is recorded, or its own.
+	var prof *profile.Profile
+	if f.profile != "" {
+		if prof, err = a.selectProfile(t.cfg, f.profile); err != nil {
+			return resumePlanned{}, err
+		}
+		if t.cfg, err = withProfile(t.cfg, prof); err != nil {
+			return resumePlanned{}, err
+		}
+		v.record.Profile = f.profile
+	} else if t.cfg, prof, err = a.applySessionProfile(t.cfg, v.profiles, v.record.Profile, v.w.Name); err != nil {
+		return resumePlanned{}, err
+	}
+	t.profiled = true
+	profAgent := ""
+	if !f.noAgent && f.agent == "" && v.record.Agent == "" {
+		if profAgent, err = a.profileAgent(t.cfg, prof); err != nil {
+			return resumePlanned{}, err
+		}
+	}
+	plan, err := agent.PlanResume(agent.ResumeFlags{
+		Name:    strings.TrimPrefix(f.agent, agentDefault),
+		Agent:   f.agent != "",
+		Bare:    f.agent == agentDefault,
+		Fresh:   f.fresh || f.promptGiven,
+		NoAgent: f.noAgent,
+	}, v.record.Agent, profAgent, agent.FromConfig(t.cfg), configString(t.cfg, "agent"))
+	if err != nil {
+		return resumePlanned{}, resumeAgentError(err, v)
+	}
+	task := ""
+	if f.promptGiven {
+		if err := checkTask(f.prompt, plan.Agent); err != nil {
+			return resumePlanned{}, err
+		}
+		task = f.prompt
+	}
+	line := ""
+	if plan.Agent != nil {
+		argv, err := a.resumeArgv(plan, v, task)
+		if err != nil {
+			return resumePlanned{}, err
+		}
+		line = process.ArgvLine(a.env.GOOS, argv)
+	}
+	return resumePlanned{t: t, v: v, prof: prof, plan: plan, line: line}, nil
 }
 
 // recordedAgent is the name plan records, "" when it records none.
@@ -357,13 +470,31 @@ func recordedAgent(plan agent.ResumePlan) string {
 func agentValues(v sessionView, goos string) map[string]string {
 	main := worktree.Worktree{Path: v.repoPath}
 	values := worktree.HookVars(main, v.w, v.state.Base, goos)
-	if v.record.Marker != nil {
-		values["marker"] = v.record.Marker.Text
-	}
-	for k, val := range v.record.Vars {
-		values[hook.VarPrefix+k] = val
-	}
+	addContextFile(values, v.store, v.w.ID)
+	addStateValues(values, v.record)
 	return values
+}
+
+// resumeArgv is the argv of the agent plan runs in the session v, rendered:
+// its resume with the id of its conversation, or its command when resume
+// needs an id the session lacks, with a warning; its context arguments
+// when the session has a context; and, with a task (plan is then fresh),
+// its prompt arguments.
+func (a *app) resumeArgv(plan agent.ResumePlan, v sessionView, task string) ([]string, error) {
+	ref := v.record.ResumeRef(plan.Agent.Name)
+	plan, fell := plan.WithResumeRef(ref)
+	if fell {
+		a.warn(fmt.Sprintf("session %s has no conversation of agent %s to resume: starting a new one", v.title, plan.Agent.Name))
+	}
+	values := agentValues(v, a.env.GOOS)
+	if ref != "" {
+		values[session.ResumeRefVar] = ref
+	}
+	argv, err := taskArgv(plan.Argv, *plan.Agent, v.context != "", task, values, a.env.GOOS)
+	if err != nil {
+		return nil, fmt.Errorf("agents.%s: %w", plan.Agent.Name, err)
+	}
+	return argv, nil
 }
 
 // resumeAgentError maps the errors of agent.PlanResume to the exit-code

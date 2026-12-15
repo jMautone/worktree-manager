@@ -69,6 +69,8 @@ type removeFlags struct {
 	// committing skips the check of pending changes when planning: wt
 	// merge commits them before it removes the worktree.
 	committing bool
+	// stay never moves a shell: the MCP server has none.
+	stay bool
 }
 
 func (a *app) removeCommand() *cobra.Command {
@@ -101,6 +103,21 @@ func (a *app) removeCommand() *cobra.Command {
 	fs.BoolVarP(&f.force, "force", "f", false, "remove the worktree even if it has modified or untracked files")
 	fs.BoolVar(&f.noHooks, "no-hooks", false, "run no hook")
 	return cmd
+}
+
+// removeOp removes the worktree target names, resolved from dir, as wt
+// remove does, without writing anything to stdout; under --dry-run it only
+// plans. It returns the plan, which wt.remove.v1 reports.
+func (a *app) removeOp(ctx context.Context, dir, target string, f removeFlags) (worktree.RemovePlan, error) {
+	res, cfg, err := a.resolve(ctx, dir, target, modeWorktree)
+	if err != nil {
+		return worktree.RemovePlan{}, err
+	}
+	plan, main, err := a.planRemoveOf(ctx, res, cfg, f)
+	if err != nil || a.dryRun {
+		return plan, err
+	}
+	return plan, a.remove(ctx, plan, main, func(worktree.RemovePlan) error { return nil })
 }
 
 // planRemove reads everything wt remove needs and decides what it would do.
@@ -170,7 +187,7 @@ func (a *app) planRemoveOf(ctx context.Context, res resolved, cfg *config.Config
 	if real, err := filepath.EvalSymlinks(cwd); err == nil {
 		cwd = real
 	}
-	if worktree.Contains(w.Path, cwd, a.env.GOOS) {
+	if worktree.Contains(w.Path, cwd, a.env.GOOS) && !f.stay {
 		cd = main.Path
 	}
 

@@ -52,7 +52,11 @@ func (a *app) varCommand() *cobra.Command {
 }
 
 func (a *app) vars(ctx context.Context, target string, op session.VarOp) error {
-	t, err := a.resolveState(ctx, target)
+	dir, err := a.workdir()
+	if err != nil {
+		return err
+	}
+	t, err := a.resolveState(ctx, dir, target)
 	if err != nil {
 		return err
 	}
@@ -117,7 +121,11 @@ func (a *app) completeVarKeys(cmd *cobra.Command, args []string, toComplete stri
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
 	var keys []cobra.Completion
-	if t, err := a.resolveState(cmd.Context(), args[0]); err == nil {
+	dir, err := a.workdir()
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	if t, err := a.resolveState(cmd.Context(), dir, args[0]); err == nil {
 		if s, err := loadState(t.store, t.w); err == nil {
 			for _, k := range slices.Sorted(maps.Keys(s.Vars)) {
 				if strings.HasPrefix(k, toComplete) {

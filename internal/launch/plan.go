@@ -17,17 +17,23 @@ import (
 type Agent struct {
 	Name  string // "" for no agent
 	Fresh bool   // its command instead of its resume
+	// PromptFile is the file of the task the agent starts with, "" for
+	// none; a task implies Fresh.
+	PromptFile string
 }
 
 // SessionArgv is the argv a terminal runs for the session of the worktree
 // at path: self, the absolute path of the running git-wt, with -C path and
 // session run @, and the agent explicitly, so that the new terminal neither
-// resolves a name again nor depends on the record.
+// resolves a name again nor depends on the record. A task goes in a file,
+// not in the argv: a terminal's command line may not carry it intact.
 func SessionArgv(self, path string, a Agent) []string {
 	argv := []string{self, "-C", path, "session", "run", "@"}
 	switch {
 	case a.Name == "":
 		argv = append(argv, "--no-agent")
+	case a.PromptFile != "":
+		argv = append(argv, "--agent="+a.Name, "--fresh", "--prompt-file="+a.PromptFile)
 	case a.Fresh:
 		argv = append(argv, "--agent="+a.Name, "--fresh")
 	default:

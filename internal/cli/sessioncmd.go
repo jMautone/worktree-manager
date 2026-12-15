@@ -21,8 +21,15 @@ agent that resumes it, when "wt create" created it, and its last use, the
 last time "wt create", "wt cd" or "wt resume" left the shell in it. Every
 worktree is a session, also one without a record: it has no agent yet.
 
+Next to the record, a session may keep two files of its own: context.md,
+its goal, decisions and next step, which "wt session edit" writes; and
+journal.md, its notes, which "wt session note" adds to. An agent that wt
+starts finds them in WT_CONTEXT_FILE and WT_SESSION_DIR, and the claude
+preset adds the context to Claude Code's system prompt.
+
 "wt resume" moves the shell to a session and resumes its agent; "wt
-session show" prints it; "wt session run" is what a terminal that "--in"
+session show" prints it; "wt session edit" and "wt session note" keep its
+context and journal; "wt session run" is what a terminal that "--in"
 opens runs.`
 
 const sessionShowLong = `Print a session: its brief, as "wt resume" prints it, and its variables,
@@ -43,13 +50,18 @@ The brief has a line per field, each with the notation of "wt list":
   commit     the AGE of the last commit and its subject
   state      the STATE column
   marker     the marker of "wt mark"
+  next       the first line under "## Next step" in the session's context
   profile    the session's profile: recorded, else default_profile
   agent      the session's agent: recorded, else its profile's, or none
 
-A field without a value is left out, except agent. With --json, print the
-wt.session.v1 document instead: repo, repo_path, name, path, branch, main,
-record, agent, profile, created, last_used, marker, vars, and the state fields of
-"wt list --json".`
+A field without a value is left out, except agent. "wt session show" adds
+the paths of the session's context and journal, when it has them. With
+--json, print the wt.session.v1 document instead: repo, repo_path, name,
+path, branch, main, record, agent, profile, created, last_used, marker,
+vars, context_file, journal_file, next_step, run, and the state fields
+of "wt list --json". run is the agent that wt started in the session,
+with its pid, when it started and whether that process is still alive;
+it is null when wt runs no agent there.`
 
 func (a *app) sessionCommand() *cobra.Command {
 	cmd := &cobra.Command{
@@ -62,7 +74,7 @@ func (a *app) sessionCommand() *cobra.Command {
 		}),
 	}
 	cmd.SuggestionsMinimumDistance = 2
-	cmd.AddCommand(a.sessionShowCommand(), a.sessionRunCommand())
+	cmd.AddCommand(a.sessionEditCommand(), a.sessionNoteCommand(), a.sessionShowCommand(), a.sessionRunCommand())
 	return cmd
 }
 
@@ -79,11 +91,7 @@ func (a *app) sessionShowCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, cfg, err := a.resolve(ctx, dir, args[0], modeWorktree)
-			if err != nil {
-				return err
-			}
-			v, err := a.readSession(ctx, cfg, res.Repo, res.GitDir, *res.Worktree, res.Other)
+			v, err := a.sessionShowOp(ctx, dir, args[0])
 			if err != nil {
 				return err
 			}
@@ -96,6 +104,17 @@ func (a *app) sessionShowCommand() *cobra.Command {
 	}
 }
 
+// sessionShowOp reads the session target names, resolved from dir as wt
+// mark resolves it. The adapter shows it as the brief or the wt.session.v1
+// document (sessionDocument).
+func (a *app) sessionShowOp(ctx context.Context, dir, target string) (sessionView, error) {
+	res, cfg, err := a.resolve(ctx, dir, target, modeWorktree)
+	if err != nil {
+		return sessionView{}, err
+	}
+	return a.readSession(ctx, cfg, res.Repo, res.GitDir, *res.Worktree, res.Other)
+}
+
 const sessionRunLong = `Run a session in this terminal: print its brief, run its agent in the
 foreground and then open your shell in the worktree.
 
@@ -103,6 +122,7 @@ This is what a terminal that "wt create --in" or "wt resume --in" opens
 runs, as
 
   <path of git-wt> -C <worktree> session run @ --agent=<name> [--fresh]
+      [--prompt-file=<path>]
 
 and you can run it too. <target> is resolved as in "wt mark": @ is the
 current worktree.
@@ -113,6 +133,11 @@ session's agent; else none. It runs its resume command, or its command
 with --fresh or when it has no resume. Nothing is recorded, no hook runs
 and the shell integration is not needed.
 
+--prompt-file=<path> starts the agent with the task in that file, in a new
+conversation, as "wt create --prompt" does; wt reads the file and deletes
+it, so that the task runs once. It is how --prompt reaches the terminal of
+--in.
+
 When stdin and stdout are a terminal, once the agent exits, or right after
 the brief without an agent, wt session run opens your shell in the
 worktree, so that the window stays open: $SHELL -l on macOS and Linux
@@ -122,9 +147,12 @@ code. Without a terminal it opens no shell, and exits with the agent's
 exit code.`
 
 type sessionRunFlags struct {
-	agent   string // agentDefault for --agent without a name
-	fresh   bool
-	noAgent bool
+	agent      string // agentDefault for --agent without a name
+	fresh      bool
+	noAgent    bool
+	promptFile string
+
+	promptFileGiven bool // --prompt-file was given, whatever its value
 }
 
 // runShell runs the user's shell; tests replace it.
@@ -161,6 +189,7 @@ func (a *app) sessionRunCommand() *cobra.Command {
 	fs.Lookup("agent").NoOptDefVal = agentDefault
 	fs.BoolVar(&f.fresh, "fresh", false, "start the agent's command instead of its resume")
 	fs.BoolVar(&f.noAgent, "no-agent", false, "run no agent")
+	fs.StringVar(&f.promptFile, "prompt-file", "", "start the agent with the task in `path`, in a new conversation, and delete the file; write --prompt-file=<path>")
 	_ = cmd.RegisterFlagCompletionFunc("agent", a.completeAgents)
 	return cmd
 }
@@ -177,7 +206,12 @@ func (a *app) sessionRun(cmd *cobra.Command, f sessionRunFlags, args []string) (
 	if err := exactArgs("target")(cmd, args); err != nil {
 		return dir, err
 	}
+	f.promptFileGiven = cmd.Flags().Changed("prompt-file")
 	switch {
+	case f.noAgent && f.promptFileGiven:
+		return dir, usageError(cmd, "--no-agent cannot be used with --prompt-file: a task is for an agent")
+	case f.promptFileGiven && f.promptFile == "":
+		return dir, usageError(cmd, "--prompt-file needs the path of a file")
 	case f.noAgent && f.agent != "":
 		return dir, usageError(cmd, "--no-agent cannot be used with --agent")
 	case f.noAgent && f.fresh:
@@ -197,6 +231,13 @@ func (a *app) runSession(ctx context.Context, dir, target string, f sessionRunFl
 		return dir, err
 	}
 	dir = res.Worktree.Path
+	task := ""
+	if f.promptFileGiven {
+		// Read and deleted first: a task that fails runs never, not later.
+		if task, err = readTask(f.promptFile); err != nil {
+			return dir, err
+		}
+	}
 	v, err := a.readSession(ctx, cfg, res.Repo, res.GitDir, *res.Worktree, res.Other)
 	if err != nil {
 		return dir, err
@@ -215,11 +256,16 @@ func (a *app) runSession(ctx context.Context, dir, target string, f sessionRunFl
 		Name:    strings.TrimPrefix(f.agent, agentDefault),
 		Agent:   f.agent != "",
 		Bare:    f.agent == agentDefault,
-		Fresh:   f.fresh,
+		Fresh:   f.fresh || f.promptFileGiven,
 		NoAgent: f.noAgent,
 	}, v.record.Agent, profAgent, agent.FromConfig(cfg), configString(cfg, "agent"))
 	if err != nil {
 		return dir, resumeAgentError(err, v)
+	}
+	if f.promptFileGiven {
+		if err := checkTask(task, plan.Agent); err != nil {
+			return dir, err
+		}
 	}
 	if _, err := fmt.Fprint(a.env.Stdout, briefOf(v, a.now(), false).render()); err != nil {
 		return dir, err
@@ -227,11 +273,11 @@ func (a *app) runSession(ctx context.Context, dir, target string, f sessionRunFl
 	if plan.Agent == nil {
 		return dir, nil
 	}
-	argv, err := agent.Argv(plan.Argv, agentValues(v, a.env.GOOS))
+	argv, err := a.resumeArgv(plan, v, task)
 	if err != nil {
-		return dir, fmt.Errorf("agents.%s: %w", plan.Agent.Name, err)
+		return dir, err
 	}
-	return dir, a.runExec(dir, process.ArgvLine(a.env.GOOS, argv), plan.Agent.Env, plan.Agent.Name)
+	return dir, a.runExec(dir, process.ArgvLine(a.env.GOOS, argv), sessionEnv(v.repoName, v.w.Name, v.store, v.w.ID), plan.Agent.Env, plan.Agent.Name)
 }
 
 // openShell runs the user's shell in dir, in the foreground, and ends wt

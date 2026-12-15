@@ -6,6 +6,9 @@ type LaunchFlags struct {
 	In       string // --in
 	Editor   string // --editor
 	NoLaunch bool   // --no-launch
+	// NoEditor drops the profile's editor only: the MCP server opens a
+	// terminal and never an editor.
+	NoEditor bool
 	// Stay keeps the session in this terminal: -x or --cd of wt create.
 	Stay bool
 }
@@ -20,13 +23,13 @@ type Choice struct {
 
 // Launches decides the editor and the terminal of a session of p (nil for
 // none): a flag replaces the profile's field, --no-launch drops both of the
-// profile's, and Stay drops its terminal.
+// profile's, NoEditor its editor, and Stay its terminal.
 func Launches(p *Profile, f LaunchFlags) (editor, terminal Choice) {
 	editor, terminal = Choice{Name: f.Editor}, Choice{Name: f.In}
 	if p == nil || f.NoLaunch {
 		return editor, terminal
 	}
-	if editor.Name == "" && p.Editor != "" {
+	if editor.Name == "" && p.Editor != "" && !f.NoEditor {
 		editor = Choice{Name: p.Editor, Field: p.Field("editor")}
 	}
 	if terminal.Name == "" && p.Terminal != "" && !f.Stay {
