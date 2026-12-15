@@ -268,7 +268,7 @@ Veintinueve capabilities. Cada una responde una pregunta, y ese es el criterio p
 | `mcp-server` | ¿Cómo opera un agente a `wt`, y orquesta las sesiones de otros agentes, sin parsear texto? |
 | `dashboard` | ¿Cómo veo N sesiones con agentes, en vivo, y actúo sobre ellas? |
 
-Más dos que no son de producto pero sí de contrato: `distribution` (brew/scoop/winget, binarios firmados) y `docs-generation` (docs por comando derivadas de `cli-contract`).
+Más dos que no son de producto pero sí de contrato: `distribution` (brew/scoop/winget, binarios con checksums, firmados solo donde es gratis) y `docs-generation` (docs por comando derivadas de `cli-contract`).
 
 ---
 
@@ -302,8 +302,8 @@ El orden es **vertical**, no por capas. La tentación en greenfield es construir
        mcp-server, dashboard
          |
   M7  PRODUCTO              objetivo: que lo instale alguien mas
-       distribution, docs-generation, forge,
-       llm-commits
+       docs-generation, distribution, llm-commits
+       (context-summary y forge, a decidir al cerrar llm-commits)
 ```
 
 M4 no cambia de alcance con las sesiones: solo `branch-state`, que guarda en el registro por worktree y es su semilla. Los milestones M5 a M7 y su orden salen de [`0003`](../decisions/0003-orquestacion-de-sesiones.md).
@@ -432,11 +432,31 @@ Escenarios de partida para la spec, con transcripts inventados de "Mate & Co." c
 - El hook recibe un JSON corrupto: no marca nada y sale con 0.
 - El usuario había puesto su propio `wt mark`: el hook no lo toca.
 
+### M7, desglosado en changes
+
+Tres cortes, el núcleo que fija D9: dos de contrato (`docs-generation`, `distribution`), que cumplen el objetivo del milestone, y uno de producto (`llm-commits`), el de más valor diario. El resto de lo que `0003` puso en M7 (el resumen automático de contexto y `forge`) queda en las ideas registradas, abajo, y se decide al cerrar `llm-commits`. Rama del milestone: `m7/product` (D16).
+
+| Change | Entrega | Por qué en ese orden |
+|---|---|---|
+| `docs-generation` | Una referencia por comando que sale del mismo árbol de cobra que `--help`, como delta de `cli-contract`: páginas man (`git-wt(1)`, `git-wt-create(1)`, …), así que `man git-wt-create` y `git wt --help` (git busca `man git-wt`) andan; una página Markdown por comando en el repo; y un chequeo en CI que falla si lo generado no está al día. De paso, el texto del help se revisa para leerse fuera de la terminal, y lo que hoy solo vive en las specs y le sirve al usuario (exit codes, `--json`, variables de entorno) entra al help. Sin sitio web (D15). La dependencia nueva (`cobra/doc` con `go-md2man`) se registra en el design. | No depende de nada, y sus páginas man las empaqueta `distribution`. Es el más chico, y el que deja el help en condiciones antes de que lo lea alguien más. |
+| `distribution` | Instalar con el gestor de cada OS: `brew install jmautone/tap/git-wt` (un cask de un tap propio, que GoReleaser genera con `homebrew_casks`, porque `brews` está deprecado desde v2.10), `scoop install git-wt` desde un bucket propio y `winget install` por un PR a `winget-pkgs`. Los paquetes instalan las páginas man y las completions, y muestran la línea de `wt shell init`. Una spec mínima (capability nueva, `distribution`) fija qué trae cada archivo del release (D11). Firma sin costo (D10): macOS sin firma, con un hook del cask que saca la cuarentena (`xattr`) y los pasos de Gatekeeper en el README; Windows firmado por SignPath Foundation si aprueba el proyecto, y si no, sin firma; `checksums.txt` en todos. | Es el objetivo del milestone. Necesita las páginas man de `docs-generation`. Lo que no es código (los repos del tap y del bucket, un token con escritura en ellos como secret de Actions, el fork de `winget-pkgs` y la solicitud a SignPath) arranca el día uno, en paralelo con `docs-generation`, porque sus plazos no dependen del proyecto. |
+| `llm-commits` | El mensaje de `wt step commit`, `wt step squash` y `wt merge --squash` escrito por un agente que el usuario ya tiene, como delta de `merge-steps` y `agents`. Un campo nuevo de `[agents.<nombre>]` (el nombre lo fija el propose) dice cómo correrlo en una sola vuelta, con presets para los cinco (`claude -p`, `codex exec`, `gemini -p`, `copilot -p`, `opencode run`). `--generate` (o una clave de la config del usuario, nunca de `.wt.toml`) arma el prompt con el diff, los mensajes de la rama y los últimos títulos de la base, y abre el editor de git con la propuesta (D12). Sin terminal, o con `--json`, solo con `--generate` explícito, y commitea lo generado. Un tope de tamaño del diff, `--dry-run` que muestra el prompt sin correr el agente, y `doctor` que verifica el comando. `wt` no llama ninguna API ni suma ningún pago: corre el comando configurado, con el plan del agente que ya tiene el usuario. | Necesita `merge-steps` (M4) y `agents` (M5). Va último porque es producto y no contrato, y porque deja listo el mecanismo de una sola vuelta que usaría el resumen de contexto. |
+
+Tres reglas del corte:
+
+- **Nada pago (D10).** Ningún change depende de una cuenta, un certificado o un servicio con costo: ni el Apple Developer Program, ni un certificado OV, ni Azure Artifact Signing. Si SignPath no aprueba el proyecto, Windows también sale sin firma.
+- **Sin pedirlo, `wt` hace lo de hoy.** `llm-commits` solo corre un agente con `--generate` o con la clave de la config del usuario; nunca por defecto y nunca desde `.wt.toml`, porque manda el diff a un proveedor.
+- **`wt` nunca ejecuta lo que devuelve el agente.** La salida de `llm-commits` es solo un mensaje de commit, que el usuario revisa en el editor cuando hay terminal.
+
 ### Ideas registradas para milestones sin desglosar
 
 Ideas aceptadas para el roadmap cuyo milestone todavía no tiene tabla. Cada una entra a la tabla de su milestone cuando abre, con su lugar en el orden; hasta entonces, esto fija qué es, de qué depende y qué queda por decidir (§9).
 
-Hoy no hay ninguna: `agent-loose-ends` entró a la tabla de M6.
+| Change | Milestone | Entrega | Depende de |
+|---|---|---|---|
+| `context-summary` | M7, se decide al cerrar `llm-commits` | El "resumen automático de contexto" de `0003`, como delta de `session-context`: `wt context summarize` (el nombre lo fija el propose) le pide al agente de una sola vuelta que actualice el Siguiente paso de `context.md` y sume una nota al journal. Lee solo lo que `wt` ya guarda (el contexto, el journal, el último mensaje que registra el hook) y el diff, nunca una transcripción (D13). Primero el comando a mano; el disparo en el cierre de la sesión, opt-in. | El mecanismo de una sola vuelta de `llm-commits`, `session-context` y `agent-integrations` (M6) |
+| `forge-checkout` | M7, se decide al cerrar `llm-commits` | `wt create pr:123` (y `mr:45`, también `<repo>:pr:123`): un worktree con el código de un PR, solo con git (`refs/pull/N/head` en GitHub y Gitea, `refs/merge-requests/N/head` en GitLab), sin API ni token. La forge sale de la URL del remoto. La rama local se llama `pr-123` salvo `-b`. | `create-worktree`, `cross-repo-resolution` |
+| `forge-status` | 1.3 o nunca (D14) | El estado del PR y del CI en `list --full`, `dash`, `statusline` y MCP, delegando en `gh` y `glab` como datos de config, con el resultado guardado en el registro y refrescado solo a pedido, porque `wt list` no contacta remotos (`list-worktrees`). Es lo que más mantenimiento pide del plan. | `list-worktrees`, `dashboard`, `mcp-server` |
 
 ### Definición de "listo" por milestone
 
@@ -482,6 +502,14 @@ Cada milestone sale como un minor. Sus changes se juntan en una rama `mN/<slug>`
 | D6 | ¿⏸ y ✂ son los definitivos? ¿Qué muestran `--no-color` y `--json`? | **Sí**, junto a 🤖 y 💬, en la salida para humanos (`list`, `dash`, `statusline`). `--json` usa palabras (`working`, `waiting`, `pending`, `question`, `interrupted`), nunca emojis. `--no-color` no los cambia, porque solo apaga el color ANSI (`cli-contract`). Decidido en el desglose de M6. | `agent-loose-ends` (M6) |
 | D7 | ¿Cuánto del final del último mensaje se mira? | **Los últimos 500 caracteres**, como constante en el código, con tests en el borde. Cubren el párrafo de cierre, que es donde aparecen las promesas, y dejan afuera un "TODO" citado en medio de un resumen largo. Decidido en el desglose de M6. | `agent-loose-ends` (M6) |
 | D8 | ¿El marcador se limpia solo con una sesión nueva, o también con un commit nuevo en la rama? | **Solo cuando el agente vuelve a trabajar en el worktree** (el primer prompt, no el solo hecho de abrir la sesión), o a mano con `wt mark`. Un commit no prueba que la promesa se cumplió, y verlo pediría un hook de git que `wt` no instala. Decidido en el desglose de M6. | `agent-loose-ends` (M6) |
+| D9 | ¿Qué alcance tiene M7? | **El núcleo: `docs-generation`, `distribution` y `llm-commits`.** El resumen de contexto y `forge` quedan en las ideas registradas de §7 y se deciden al cerrar `llm-commits`. Decidido en el desglose de M7. | M7 |
+| D10 | ¿Se firman los binarios, y con qué? | **Nada pago.** macOS sin firma, con el hook del cask que saca la cuarentena y los pasos de Gatekeeper en el README; Windows con SignPath Foundation si aprueba el proyecto, y si no, sin firma; `checksums.txt` siempre. Decidido en el desglose de M7. | `distribution` (M7) |
+| D11 | ¿`distribution` es un change de OpenSpec o PRs `ci/` fuera de change? | **Un change**, con una spec mínima de qué trae cada archivo del release, para que quede en el contrato y en el CHANGELOG. Decidido en el desglose de M7. | `distribution` (M7) |
+| D12 | ¿El mensaje generado pasa siempre por el editor? | **Sí cuando hay terminal.** Sin terminal, o con `--json`, solo con `--generate` explícito, y commitea lo generado. Nunca por defecto. Decidido en el desglose de M7. | `llm-commits` (M7) |
+| D13 | ¿El resumen de contexto lee la transcripción del agente? | **No**: solo lo que `wt` ya guarda y el diff, porque la transcripción es del agente (§8). Primero el comando a mano; el disparo en el cierre, opt-in. Decidido en el desglose de M7. | `context-summary` |
+| D14 | ¿Qué parte de `forge` entra en 1.2? | **A lo sumo `forge-checkout`**, que es solo git. `forge-status` va a 1.3 o no se hace. Decidido en el desglose de M7. | `forge-checkout`, `forge-status` |
+| D15 | ¿Las docs tienen un sitio web? | **No**: Markdown en el repo y páginas man. Decidido en el desglose de M7. | `docs-generation` (M7) |
+| D16 | ¿Cómo se llama la rama de M7? | **`m7/product`**, del nombre del milestone. Decidido en el desglose de M7. | M7 |
 
 ## 10. Riesgos
 
