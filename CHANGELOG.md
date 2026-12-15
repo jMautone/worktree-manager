@@ -7,7 +7,7 @@ pre-release of it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## [Unreleased]
 
-## [1.1.0] — 2026-12-10
+## [1.1.0] — 2026-12-15
 
 ### Added
 
